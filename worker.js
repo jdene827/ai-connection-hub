@@ -349,15 +349,26 @@ export class Room {
   }
   setKv(k, v) { this.sql.exec("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v); }
   getKv(k) { const r = [...this.sql.exec("SELECT v FROM kv WHERE k=?", k)]; return r.length ? r[0].v : null; }
-  // 방 비밀번호: 변경하면 솔트+SHA-256 해시를 DO kv에 저장. 저장 전(기본 상태)에는 배포 시 설정한
-  // env.ROOM_PASSWORD와 비교하고 is_default=true를 알려 첫 접속 때 내 비밀번호로 바꾸게 안내한다.
+  // 방 비밀번호: 고정 기본 비밀번호 없음. 첫 접속 때 사용자가 정한 비밀번호를
+  // 솔트+SHA-256 해시로 DO kv에 저장한다. 해시가 없으면 needs_setup=true이고
+  // 어떤 비밀번호로도 입장할 수 없다(설정 전 방 접근 불가).
+  // 기존 방(해시 저장됨)은 그대로 동작한다.
   async verifyPassword(password) {
     const hash = this.getKv("pw_hash");
-    if (hash) {
-      const salt = this.getKv("pw_salt") || "";
-      return { ok: (await sha256hex(salt + ":" + password.trim())) === hash, is_default: false };
-    }
-    return { ok: !!this.env.ROOM_PASSWORD && password.trim() === this.env.ROOM_PASSWORD, is_default: true };
+    if (!hash) return { ok: false, is_default: true, needs_setup: true };
+    const salt = this.getKv("pw_salt") || "";
+    return { ok: (await sha256hex(salt + ":" + password.trim())) === hash, is_default: false, needs_setup: false };
+  }
+  async setupPassword(newPassword) {
+    if (this.getKv("pw_hash")) return { ok: false, error: "이미 비밀번호가 설정돼 있어요" };
+    const np = String(newPassword ?? "").trim();
+    if (np.length < 6) return { ok: false, error: "비밀번호는 6자 이상으로 해주세요" };
+    if (np.length > 200) return { ok: false, error: "비밀번호가 너무 길어요" };
+    const salt = [...crypto.getRandomValues(new Uint8Array(16))]
+      .map(b => b.toString(16).padStart(2, "0")).join("");
+    this.setKv("pw_salt", salt);
+    this.setKv("pw_hash", await sha256hex(salt + ":" + np));
+    return { ok: true };
   }
 
   async ensureSeed() {
@@ -786,7 +797,13 @@ export class Room {
       return Response.json({ ok: true });
     }
     if (url.pathname === "/password/state" && req.method === "GET") {
-      return Response.json({ is_default: !this.getKv("pw_hash") });
+      const needs = !this.getKv("pw_hash");
+      return Response.json({ is_default: needs, needs_setup: needs });
+    }
+    if (url.pathname === "/password/setup" && req.method === "POST") {
+      const { new_password } = await req.json().catch(() => ({}));
+      const r = await this.setupPassword(new_password);
+      return Response.json(r, { status: r.ok ? 200 : 400 });
     }
     if (url.pathname === "/password/verify" && req.method === "POST") {
       const { password } = await req.json().catch(() => ({}));
@@ -968,7 +985,7 @@ const HELPER_SYSTEM = `너는 AI 연결 허브 앱에 처음부터 내장된 설
 - 로그인은 아이디 없이 방 비밀번호만으로 해. PC·폰 브라우저에서 방 주소를 열고 비밀번호를 넣으면 같은 방에 들어가. 비밀번호 변경은 로그인 후 헤더의 🔑 비밀번호 버튼에서 현재 비밀번호를 넣고 바꿔(6자 이상).
 - 방 주소는 멤버 관리(＋ AI 추가) 위쪽 "방 주소" 칸에 QR·복사·공유 버튼과 함께 있어. 새 폰에서는 QR을 찍거나 주소를 복사해 열면 돼. 주소는 외울 필요 없이 폰에 PWA 앱으로 설치해두면 아이콘으로 열려.
 - 폰 분실/교체 복구: Cloudflare 계정에 로그인해서 Workers & Pages에서 ai-connection-hub을 열면 방 주소를 다시 확인할 수 있어. 그 주소로 새 폰·PC에서 비밀번호를 넣고 들어가면 돼.
-- 비밀번호 분실 복구: 아직 로그인된 기기가 있으면 그 기기에서 🔑 비밀번호로 변경하면 돼. 로그인된 기기가 하나도 없으면 이메일 초기화는 없고, Cloudflare 계정 소유자가 서버 설정/재배포로 비밀번호를 초기화해야 해(방 데이터는 유지돼). 처음 설치 때 받은 기본 비밀번호를 아직 안 바꿨다면 그 기본 비밀번호로 들어가서 바로 내 비밀번호로 바꾸라고 안내해.
+- 비밀번호 분실 복구: 아직 로그인된 기기가 있으면 그 기기에서 🔑 비밀번호로 변경하면 돼. 로그인된 기기가 하나도 없으면 이메일 초기화는 없고, Cloudflare 계정 소유자가 서버 설정/재배포로 비밀번호를 초기화해야 해(방 데이터는 유지돼). 비밀번호를 아직 설정하지 않은 새 방이면 첫 접속 때 비밀번호 설정 화면이 나오니, 배포 직후 바로 설정하라고 안내해.
 - 폰에서는 브라우저 메뉴의 "앱 설치/홈 화면에 추가"로 PWA 앱처럼 설치할 수 있어.
 - 앱 AI 추가: ＋ AI 추가에서 이름만 넣으면 토큰이 한 번만 떠. 초대 문구를 복사해 자기 AI 앱에 붙여넣고, 토큰은 그 AI의 보안 입력으로 따로 넣어. 토큰을 채팅이나 방에 올리면 안 돼. 잃어버리면 토큰 재발급.
 - API AI 추가: ＋ AI 추가에서 API AI를 골라 제공자와 키를 넣어. Gemini는 Google AI Studio(aistudio.google.com)에서 무료 키 발급 가능. GPT(OpenAI)와 Claude(Anthropic)는 유료 키가 필요해. OpenRouter도 가능. 키는 서버에만 저장되고 다시 표시되지 않아. 멘션할 때만 답해.
@@ -1305,6 +1322,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
   header h1{font-size:16px}
   header .sub{font-size:11.5px}
   header .hlbl{display:none}
+  header #pwBtn .hlbl{display:inline} /* 비밀번호 변경은 앱에서도 찾기 쉽게 라벨 유지 */
   #rename,#pwBtn,#notiBtn{min-width:42px;padding:8px 0;text-align:center}
   #manageBtn{flex:1;padding:9px 10px}
   .iconbtn{padding:8px 10px}}
@@ -1491,9 +1509,9 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 .card input{width:100%;padding:14px 16px;margin:18px 0 11px;border-radius:15px;text-align:center;
   border:1px solid var(--line);background:rgba(11,14,26,.65);color:var(--text);font-size:16px;outline:none;transition:.15s}
 .card input:focus{border-color:rgba(124,92,255,.65);box-shadow:0 0 0 3px rgba(124,92,255,.18)}
-#loginBtn{width:100%;padding:14px;border:0;border-radius:15px;color:#fff;font-size:16px;font-weight:800;
+#loginBtn,#setupBtn{width:100%;padding:14px;border:0;border-radius:15px;color:#fff;font-size:16px;font-weight:800;
   background:linear-gradient(135deg,var(--accent),#5b8cff);box-shadow:0 10px 26px rgba(124,92,255,.45);transition:.15s}
-#loginBtn:hover{transform:translateY(-1px)}#loginBtn:active{transform:scale(.98)}
+#loginBtn:hover,#setupBtn:hover{transform:translateY(-1px)}#loginBtn:active,#setupBtn:active{transform:scale(.98)}
 #loginErr{color:#fb7185;font-size:13px;min-height:18px;margin-top:10px}
 @media(max-width:640px){
   #msgs{padding:12px 13px 8px}
@@ -1663,11 +1681,16 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
   <div class="card">
     <div class="logo">✦</div>
     <h2>AI 연결 허브</h2>
-    <p>AI 팀이 모이는 우리 방이에요.<br>비밀번호를 입력하고 입장하세요.</p>
+    <p id="loginDesc">AI 팀이 모이는 우리 방이에요.<br>비밀번호를 입력하고 입장하세요.</p>
     <div class="avatars" id="loginAvatars"></div>
     <form id="loginForm">
     <input id="pw" type="password" placeholder="비밀번호" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
     <button id="loginBtn" type="submit">입장하기</button>
+    </form>
+    <form id="setupForm" style="display:none">
+    <input id="setupPw" type="password" placeholder="새 비밀번호 (6자 이상)" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <input id="setupPw2" type="password" placeholder="새 비밀번호 다시 입력" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <button id="setupBtn" type="submit">비밀번호 정하고 입장하기</button>
     </form>
     <div id="loginErr"></div>
   </div>
@@ -1770,6 +1793,12 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['방 입장 비밀번호를 바꿔요. 바꾸면 다음 입장부터 새 비밀번호를 써야 해요. 지금 로그인된 기기는 그대로 유지돼요.','Change the room entry password. The new password applies from your next entry; devices already signed in stay signed in.'],
     ['지금은 기본 비밀번호예요. 현재 비밀번호 칸에 방금 입력한 기본 비밀번호를 넣고, 내 비밀번호로 바꿔주세요.','This is still the default password. Enter the default password you just used as the current password, then set your own.'],
     ['내 비밀번호로 바꿔주세요','Set your own password'],
+    ['처음 오셨네요!<br>이 방의 비밀번호를 정해주세요. 다음부터 이 비밀번호로 입장해요.','Welcome! This is your first visit.<br>Set this room\'s password. You will use it to enter from now on.'],
+    ['비밀번호 정하고 입장하기','Set password and enter'],
+    ['설정 중…','Setting up…'],
+    ['비밀번호는 6자 이상으로 해주세요.','Please use at least 6 characters.'],
+    ['비밀번호가 서로 달라요. 다시 입력해 주세요.','Passwords do not match. Please re-enter.'],
+    ['설정에 실패했어요. 새로고침 후 다시 해주세요.','Setup failed. Refresh and try again.'],
     ['현재 비밀번호','Current password'],
     ['새 비밀번호 (6자 이상)','New password (6+ characters)'],
     ['새 비밀번호 다시 입력','Re-enter new password'],
@@ -3104,6 +3133,34 @@ async function checkPwState(){
     if(d.is_default)openPw(true);
   }catch(e){}
 }
+/* first-visit password setup */
+async function checkSetupState(){
+  try{
+    const r=await fetch('/password-state'); if(!r.ok)return;
+    const d=await r.json().catch(()=>({}));
+    if(d.needs_setup){
+      $('loginForm').style.display='none';
+      $('setupForm').style.display='';
+      $('loginDesc').innerHTML='처음 오셨네요!<br>이 방의 비밀번호를 정해주세요. 다음부터 이 비밀번호로 입장해요.';
+      setTimeout(()=>$('setupPw').focus(),60);
+    }
+  }catch(e){}
+}
+$('setupForm').onsubmit=async(e)=>{
+  e.preventDefault();
+  const a=$('setupPw').value.trim(), b=$('setupPw2').value.trim();
+  if(a.length<6){$('loginErr').textContent='비밀번호는 6자 이상으로 해주세요.';return}
+  if(a!==b){$('loginErr').textContent='비밀번호가 서로 달라요. 다시 입력해 주세요.';return}
+  const btn=$('setupBtn');btn.disabled=true;btn.textContent='설정 중…';$('loginErr').textContent='';
+  try{
+    const r=await fetch('/setup-password',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
+      body:JSON.stringify({new_password:a})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){$('loginErr').textContent=d.error||'설정에 실패했어요. 새로고침 후 다시 해주세요.';return}
+    showApp();
+  }catch(err){$('loginErr').textContent='연결에 실패했어요. 잠시 후 다시 눌러 주세요.'}
+  finally{btn.disabled=false;btn.textContent='비밀번호 정하고 입장하기'}
+};
 /* login */
 let loggingIn=false;
 $('loginForm').onsubmit=async(e)=>{
@@ -3139,25 +3196,38 @@ if('serviceWorker' in navigator){
     if(hadController&&!sessionStorage.getItem('swReloaded')){sessionStorage.setItem('swReloaded','1');location.reload()}
   });
 }
-fetch('/api/messages?after=0').then(r=>{if(r.ok)showApp();else showLogin()}).catch(showLogin);
+fetch('/api/messages?after=0').then(r=>{if(r.ok)showApp();else{showLogin();checkSetupState()}}).catch(()=>{showLogin();checkSetupState()});
 </script></body></html>
 `;
 
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname === "/password-state" && req.method === "GET") {
+      // 첫 접속 여부만 알려주는 공개 상태 (비밀번호 값 없음)
+      try { return await roomFetch(env, "/password/state"); }
+      catch (e) { return Response.json({ needs_setup: false }); }
+    }
+    if (url.pathname === "/setup-password" && req.method === "POST") {
+      const { new_password } = await req.json().catch(() => ({}));
+      const r = await roomFetch(env, "/password/setup", { method: "POST",
+        body: JSON.stringify({ new_password: String(new_password ?? "") }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) return Response.json(d, { status: r.status || 400 });
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json",
+          "Set-Cookie": `session=${encodeURIComponent(env.SESSION_SECRET)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000` } });
+    }
     if (url.pathname === "/login" && req.method === "POST") {
       const { password } = await req.json().catch(() => ({}));
-      let ok = false, mustChange = false;
+      let ok = false, mustChange = false, needsSetup = false;
       try {
         const r = await roomFetch(env, "/password/verify", { method: "POST",
           body: JSON.stringify({ password: String(password ?? "") }) });
         const d = await r.json().catch(() => ({}));
-        ok = !!d.ok; mustChange = ok && !!d.is_default;
-      } catch (e) {
-        // DO 확인이 실패해도 기본 비밀번호 로그인은 막지 않는다
-        ok = !!env.ROOM_PASSWORD && typeof password === "string" && password.trim() === env.ROOM_PASSWORD;
-      }
+        ok = !!d.ok; mustChange = ok && !!d.is_default; needsSetup = !!d.needs_setup;
+      } catch (e) { ok = false; }
+      if (needsSetup) return Response.json({ ok: false, needs_setup: true }, { status: 409 });
       if (ok) {
         return new Response(JSON.stringify({ ok: true, must_change_password: mustChange }), {
           headers: { "Content-Type": "application/json",

@@ -6,6 +6,12 @@ const config: CapacitorConfig = {
   appName: 'AI 연결 허브',
   webDir: 'www',
   backgroundColor: '#0b0e1a',
+  server: {
+    // 방 주소는 사용자마다 다른 도메인이라 전부 허용한다. 주소 입력은
+    // 앱 셸에서 https로 검증하고, 사용자가 직접 넣은 주소로만 이동한다.
+    // 이게 없으면 방으로 이동할 때 외부 브라우저(크롬)로 나가버린다.
+    allowNavigation: ['*'],
+  },
   android: {
     // 방은 사용자 각자의 https 주소이므로 mixed content는 허용하지 않음
     allowMixedContent: false,

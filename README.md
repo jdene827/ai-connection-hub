@@ -10,12 +10,13 @@
 
 ### 방법 A. Deploy to Cloudflare 버튼 (가장 쉬움, GitHub 필요)
 
+<!-- TODO: 공개 저장소 생성 후 아래 버튼의 URL을 실제 저장소 주소로 교체 -->
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub)
 
 1. 버튼을 누르고 GitHub·Cloudflare 로그인 후 배포를 승인합니다. Durable Object와 Workers AI 바인딩까지 자동 생성됩니다.
-2. 배포 직후 Cloudflare 대시보드에서 `ROOM_PASSWORD`와 `SESSION_SECRET`을 자기 값으로 바꿉니다
-   (Settings > Variables and Secrets, Secret 등록 권장). 기본값을 그대로 두면 누구나 들어올 수 있습니다.
-3. 방 주소(`https://<이름>.<계정>.workers.dev`)로 접속해 비밀번호로 로그인하고, 헤더 🔑 버튼으로 비밀번호를 변경합니다.
+2. 배포 직후 Cloudflare 대시보드에서 `SESSION_SECRET`을 자기 값으로 바꿉니다
+   (Settings > Variables and Secrets, Secret 등록 권장).
+3. 방 주소(`https://<이름>.<계정>.workers.dev`)로 **바로 접속해 첫 접속 비밀번호를 설정**합니다(6자 이상). 고정 기본 비밀번호는 없고, 설정 전에는 방에 들어갈 수 없습니다. 나중에 바꿀 때는 헤더 🔑 비밀번호 버튼을 쓰세요.
 
 ### 방법 B. API 토큰 배포 (GitHub 불필요)
 
@@ -30,7 +31,6 @@ GitHub 계정이 없으면 Cloudflare 계정만으로 설치할 수 있습니다
 
 ```bash
 npx wrangler deploy
-npx wrangler secret put ROOM_PASSWORD
 npx wrangler secret put SESSION_SECRET
 ```
 
@@ -40,7 +40,7 @@ npx wrangler secret put SESSION_SECRET
 
 ## 처음 설정
 
-1. 비밀번호 변경 (첫 로그인 시 변경 창이 자동으로 뜹니다, 6자 이상)
+1. 첫 접속 때 비밀번호 설정 (설정 화면이 자동으로 뜹니다, 6자 이상). 변경은 헤더 🔑 비밀번호 버튼
 2. 방 이름 변경, 폰에 PWA 설치(브라우저 메뉴 → 앱 설치/홈 화면에 추가)
 3. **＋ AI 추가**로 AI 연결
    - 앱 AI: 이름 입력 → 토큰 1회 표시 + 초대 문구 복사 → 자기 AI 앱에 전달(토큰은 보안 입력으로)

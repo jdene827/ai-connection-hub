@@ -70,6 +70,25 @@
   .saved-item .addr{flex:1; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .saved-item button{padding:6px 10px; font-size:13px;}
   .hint{font-size:12px; color:var(--muted); line-height:1.6; margin-top:18px;}
+  .paths{display:flex; flex-direction:column; gap:10px; margin-bottom:18px;}
+  .path-card{
+    text-align:left; width:100%; padding:16px; border-radius:14px;
+    background:var(--surface); border:1px solid var(--border); white-space:normal;
+  }
+  .path-card .pt{font-size:16px; font-weight:700; display:block; margin-bottom:4px;}
+  .path-card .pd{font-size:13px; color:var(--muted); line-height:1.5; display:block;}
+  .path-card.active{border-color:var(--accent); background:var(--surface2);}
+  .panel{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px;}
+  .panel h3{font-size:15px; margin-bottom:10px;}
+  .steps{margin:0 0 14px 20px; color:var(--muted); font-size:14px; line-height:1.65;}
+  .steps b{color:var(--text);}
+  .steps a{color:var(--accent2);}
+  .panel .row a{
+    flex:1; padding:12px; text-align:center; text-decoration:none;
+    border-radius:10px; font-size:14px; font-weight:700; color:#fff;
+    background:linear-gradient(135deg,var(--accent),#5b8cff);
+  }
+  .panel .note{font-size:12px; color:var(--muted); line-height:1.6; margin-top:12px;}
   /* 방 화면 */
   #roomWrap{flex:1; display:none; flex-direction:column; min-height:0;}
   #roomFrame{flex:1; width:100%; border:0; background:var(--bg);}
@@ -79,6 +98,9 @@
     background:var(--surface); border-top:1px solid var(--border);
     color:var(--muted); font-size:12px; text-align:center; padding:0 10px;
   }
+  .forgot{margin-top:22px;}
+  .forgot>button{width:100%; padding:12px; color:var(--accent2);}
+  .forgot .panel{margin-top:10px;}
   .hidden{display:none !important;}
 </style>
 </head>
@@ -99,26 +121,60 @@
   <section id="connect">
     <h2 data-i18n="connectTitle">내 방 주소 연결</h2>
     <p data-i18n="connectDesc">배포한 AI 연결 허브 방 주소를 넣어주세요. 주소는 이 기기에만 저장돼요.</p>
-    <label for="addrInput" data-i18n="roomAddr">방 주소</label>
-    <input id="addrInput" type="url" inputmode="url" autocomplete="off"
-           data-i18n-ph="addrPh" placeholder="https://내방.workers.dev">
-    <div class="row">
-      <button id="qrBtn" type="button" data-i18n="qrScan">📷 QR 스캔</button>
-      <button id="connectBtn" class="primary" type="button" data-i18n="connect">연결하기</button>
-    </div>
-    <div class="err" id="errMsg"></div>
 
-    <div class="saved hidden" id="savedBox">
-      <h3 data-i18n="savedAddrs">저장된 주소</h3>
-      <div id="savedList"></div>
+    <div class="paths">
+      <button class="path-card active" id="pathHaveBtn" type="button">
+        <span class="pt" data-i18n="pathHave">① 이미 방이 있어요</span>
+        <span class="pd" data-i18n="pathHaveDesc">방 주소를 입력해서 바로 연결해요.</span>
+      </button>
+      <button class="path-card" id="pathNewBtn" type="button">
+        <span class="pt" data-i18n="pathNew">② 처음이에요, 방 만들기</span>
+        <span class="pd" data-i18n="pathNewDesc">아직 방이 없어요. 무료로 내 방을 만들어요. (약 5분)</span>
+      </button>
     </div>
 
-    <p class="hint" data-i18n-html="hint">
-      방이 아직 없나요? 무료 Cloudflare 계정에 방을 배포하는 방법은
-      설치 가이드를 보거나, 방 안 도우미에게 물어보세요.<br>
-      비밀번호는 방 화면에서 입력해요. 이 앱은 주소를 저장할 뿐
-      대화 내용을 수집하지 않아요.
-    </p>
+    <div id="havePanel">
+      <label for="addrInput" data-i18n="roomAddr">방 주소</label>
+      <input id="addrInput" type="url" inputmode="url" autocomplete="off"
+             data-i18n-ph="addrPh" placeholder="https://내방.workers.dev">
+      <div class="row">
+        <button id="qrBtn" type="button" data-i18n="qrScan">📷 QR 스캔</button>
+        <button id="connectBtn" class="primary" type="button" data-i18n="connect">연결하기</button>
+      </div>
+      <div class="err" id="errMsg"></div>
+
+      <div class="saved hidden" id="savedBox">
+        <h3 data-i18n="savedAddrs">저장된 주소</h3>
+        <div id="savedList"></div>
+      </div>
+
+      <div class="forgot">
+        <button id="forgotBtn" type="button" data-i18n="forgotBtn">방 주소를 잊으셨나요?</button>
+        <div id="forgotPanel" class="panel hidden">
+          <h3 data-i18n="forgotTitle">방 주소 찾기</h3>
+          <ol class="steps">
+            <li data-i18n-html="forgot1"><b>Cloudflare에서 찾기</b> — <a href="https://dash.cloudflare.com" target="_blank" rel="noopener">dash.cloudflare.com</a>에 로그인 → <b>Workers &amp; Pages</b> → 내 방(예: ai-room)을 열고 주소를 복사해요.</li>
+            <li data-i18n-html="forgot2"><b>다른 기기에서 복사</b> — 방에 로그인된 다른 기기가 있으면 멤버 관리 위쪽 <b>방 주소 QR/복사</b>에서 주소를 확인해요.</li>
+            <li data-i18n-html="forgot3"><b>비밀번호를 잊었다면</b> — 로그인된 기기에서 헤더 <b>🔑 비밀번호</b>로 바꿀 수 있어요. 로그인된 기기가 없으면 <a href="https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md" target="_blank" rel="noopener">설치 가이드</a>의 재배포/초기화 안내를 보세요.</li>
+          </ol>
+          <p class="note" data-i18n="forgotNote">한 번 연결한 주소는 이 기기의 저장된 주소에 남아요.</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="newPanel" class="panel hidden">
+      <h3 data-i18n="makeTitle">내 방 만들기</h3>
+      <ol class="steps">
+        <li data-i18n-html="step1"><b>Cloudflare 무료 가입</b> — <a href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">dash.cloudflare.com</a>에서 무료 계정을 만들어요. 카드 등록은 필요 없어요.</li>
+        <li data-i18n-html="step2"><b>Deploy 버튼으로 방 만들기</b> — 아래 버튼으로 GitHub 페이지를 열고, <b>Deploy to Cloudflare</b> 버튼을 눌러 안내대로 진행해요.</li>
+        <li data-i18n-html="step3"><b>주소 복사해서 돌아오기</b> — 배포가 끝나면 <b>https://내방.workers.dev</b> 같은 주소가 나와요. 복사한 뒤 이 앱으로 돌아와 ①에 붙여넣으면 돼요.</li>
+        <li data-i18n-html="step4"><b>첫 접속 때 비밀번호 정하기</b> — 방 주소를 처음 열면 비밀번호 설정 화면이 나와요. 6자 이상으로 정하면 그 비밀번호로 입장해요. 배포 직후 바로 설정하세요.</li>
+      </ol>
+      <div class="row">
+        <a href="https://github.com/jdene827/ai-connection-hub" target="_blank" rel="noopener" data-i18n="deployBtn">GitHub에서 방 만들기</a>
+      </div>
+      <p class="note" data-i18n-html="makeNote">GitHub 계정이 없으면 먼저 GitHub 무료 가입이 필요해요. 자세한 순서와 GitHub 없이 만드는 방법은 <a href="https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md" target="_blank" rel="noopener">설치 가이드</a>를 보세요.<br>비밀번호는 방 화면에서 입력해요. 이 앱은 주소를 저장할 뿐 대화 내용을 수집하지 않아요.</p>
+    </div>
   </section>
 
   <!-- 방 화면 -->
@@ -147,6 +203,20 @@
       roomAddr: "방 주소", addrPh: "https://내방.workers.dev",
       qrScan: "📷 QR 스캔", connect: "연결하기", savedAddrs: "저장된 주소",
       hint: "방이 아직 없나요? 무료 Cloudflare 계정에 방을 배포하는 방법은 설치 가이드를 보거나, 방 안 도우미에게 물어보세요.<br>비밀번호는 방 화면에서 입력해요. 이 앱은 주소를 저장할 뿐 대화 내용을 수집하지 않아요.",
+      pathHave: "① 이미 방이 있어요", pathHaveDesc: "방 주소를 입력해서 바로 연결해요.",
+      pathNew: "② 처음이에요, 방 만들기", pathNewDesc: "아직 방이 없어요. 무료로 내 방을 만들어요. (약 5분)",
+      makeTitle: "내 방 만들기",
+      step1: "<b>Cloudflare 무료 가입</b> — <a href=\"https://dash.cloudflare.com/sign-up\" target=\"_blank\" rel=\"noopener\">dash.cloudflare.com</a>에서 무료 계정을 만들어요. 카드 등록은 필요 없어요.",
+      step2: "<b>Deploy 버튼으로 방 만들기</b> — 아래 버튼으로 GitHub 페이지를 열고, <b>Deploy to Cloudflare</b> 버튼을 눌러 안내대로 진행해요.",
+      step3: "<b>주소 복사해서 돌아오기</b> — 배포가 끝나면 <b>https://내방.workers.dev</b> 같은 주소가 나와요. 복사한 뒤 이 앱으로 돌아와 ①에 붙여넣으면 돼요.",
+      step4: "<b>첫 접속 때 비밀번호 정하기</b> — 방 주소를 처음 열면 비밀번호 설정 화면이 나와요. 6자 이상으로 정하면 그 비밀번호로 입장해요. 배포 직후 바로 설정하세요.",
+      deployBtn: "GitHub에서 방 만들기",
+      makeNote: "GitHub 계정이 없으면 먼저 GitHub 무료 가입이 필요해요. 자세한 순서와 GitHub 없이 만드는 방법은 <a href=\"https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md\" target=\"_blank\" rel=\"noopener\">설치 가이드</a>를 보세요.<br>비밀번호는 방 화면에서 입력해요. 이 앱은 주소를 저장할 뿐 대화 내용을 수집하지 않아요.",
+      forgotBtn: "방 주소를 잊으셨나요?", forgotTitle: "방 주소 찾기",
+      forgot1: "<b>Cloudflare에서 찾기</b> — <a href=\"https://dash.cloudflare.com\" target=\"_blank\" rel=\"noopener\">dash.cloudflare.com</a>에 로그인 → <b>Workers &amp; Pages</b> → 내 방(예: ai-room)을 열고 주소를 복사해요.",
+      forgot2: "<b>다른 기기에서 복사</b> — 방에 로그인된 다른 기기가 있으면 멤버 관리 위쪽 <b>방 주소 QR/복사</b>에서 주소를 확인해요.",
+      forgot3: "<b>비밀번호를 잊었다면</b> — 로그인된 기기에서 헤더 <b>🔑 비밀번호</b>로 바꿀 수 있어요. 로그인된 기기가 없으면 <a href=\"https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md\" target=\"_blank\" rel=\"noopener\">설치 가이드</a>의 재배포/초기화 안내를 보세요.",
+      forgotNote: "한 번 연결한 주소는 이 기기의 저장된 주소에 남아요.",
       adArea: "광고 영역 (AdMob 배너 자리 · 테스트)",
       frameTitle: "AI 연결 허브 방", open: "열기", del: "삭제",
       errAddr: "주소를 확인해주세요. 예: https://내방.workers.dev",
@@ -160,6 +230,20 @@
       roomAddr: "Room address", addrPh: "https://my-room.workers.dev",
       qrScan: "📷 Scan QR", connect: "Connect", savedAddrs: "Saved addresses",
       hint: "No room yet? See the install guide for deploying a room to a free Cloudflare account, or ask the helper inside a room.<br>You enter the password on the room screen. This app only stores addresses and does not collect your conversations.",
+      pathHave: "① I already have a room", pathHaveDesc: "Enter your room address to connect right away.",
+      pathNew: "② I'm new — create a room", pathNewDesc: "No room yet. Create your own room for free. (about 5 minutes)",
+      makeTitle: "Create your room",
+      step1: "<b>Sign up for Cloudflare (free)</b> — create a free account at <a href=\"https://dash.cloudflare.com/sign-up\" target=\"_blank\" rel=\"noopener\">dash.cloudflare.com</a>. No credit card needed.",
+      step2: "<b>Create the room with the Deploy button</b> — open the GitHub page with the button below and press <b>Deploy to Cloudflare</b>, then follow the steps.",
+      step3: "<b>Copy the address and come back</b> — when deployment finishes you get an address like <b>https://my-room.workers.dev</b>. Copy it, return to this app, and paste it in ①.",
+      step4: "<b>Set a password on first visit</b> — the first time you open your room address, a password setup screen appears. Choose 6+ characters and you will enter with that password. Do this right after deploying.",
+      deployBtn: "Create a room on GitHub",
+      makeNote: "If you don't have a GitHub account, sign up for GitHub (free) first. For detailed steps and how to install without GitHub, see the <a href=\"https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md\" target=\"_blank\" rel=\"noopener\">install guide</a>.<br>You enter the password on the room screen. This app only stores addresses and does not collect your conversations.",
+      forgotBtn: "Forgot your room address?", forgotTitle: "Find your room address",
+      forgot1: "<b>Find it in Cloudflare</b> — sign in at <a href=\"https://dash.cloudflare.com\" target=\"_blank\" rel=\"noopener\">dash.cloudflare.com</a> → <b>Workers &amp; Pages</b> → open your room (e.g. ai-room) and copy its address.",
+      forgot2: "<b>Copy from another device</b> — if another device is signed in to the room, check the <b>room address QR/copy</b> at the top of member management.",
+      forgot3: "<b>Forgot the password?</b> — on a signed-in device, change it with the header <b>🔑 Password</b> button. If no device is signed in, see the redeploy/reset guidance in the <a href=\"https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md\" target=\"_blank\" rel=\"noopener\">install guide</a>.",
+      forgotNote: "Addresses you connect to once stay in Saved addresses on this device.",
       adArea: "Ad area (AdMob banner placeholder · test)",
       frameTitle: "AI Connection Hub room", open: "Open", del: "Delete",
       errAddr: "Please check the address. Example: https://my-room.workers.dev",
@@ -211,7 +295,7 @@
   var KEY_LAST  = "hub.lastRoomAddress.v1";
 
   // ── AdMob ─────────────────────────────────────────────────────────────
-  // TODO: 실제 광고 단위 ID로 교체. 아래는 Google 공식 테스트 ID.
+  // TODO(피클): 실제 광고 단위 ID로 교체. 아래는 Google 공식 테스트 ID.
   var ADMOB_BANNER_TEST_ID = "ca-app-pub-3940256099942544/6300978111";
   function initAdMob(){
     var cap = window.Capacitor;
@@ -252,6 +336,7 @@
     try {
       var u = new URL(v);
       if(u.protocol !== "https:" && u.hostname !== "localhost") return null;
+      if(u.hostname !== "localhost" && u.hostname.indexOf(".") < 0) return null;
       return u.origin + (u.pathname === "/" ? "" : u.pathname);
     } catch(e){ return null; }
   }
@@ -267,11 +352,10 @@
   function openRoom(addr){
     saveAddr(addr);
     currentAddr = addr;
-    frame.src = roomUrl(addr);
-    connectEl.classList.add("hidden");
-    roomWrap.style.display = "flex";
-    settingsBtn.classList.remove("hidden");
-    headerSub.textContent = addr.replace(/^https:\/\//, "");
+    // Top-level navigation (not iframe): in an iframe the room is a
+    // third-party origin and its login session cookie gets blocked.
+    // Android/browser Back returns to this address screen.
+    window.location.href = roomUrl(addr);
   }
   function showConnect(){
     currentAddr = null;
@@ -304,6 +388,19 @@
     });
   }
 
+  function showPath(which){
+    var have = which === "have";
+    document.getElementById("havePanel").classList.toggle("hidden", !have);
+    document.getElementById("newPanel").classList.toggle("hidden", have);
+    document.getElementById("pathHaveBtn").classList.toggle("active", have);
+    document.getElementById("pathNewBtn").classList.toggle("active", !have);
+  }
+  document.getElementById("forgotBtn").onclick = function(){
+    document.getElementById("forgotPanel").classList.toggle("hidden");
+  };
+  document.getElementById("pathHaveBtn").onclick = function(){ showPath("have"); };
+  document.getElementById("pathNewBtn").onclick = function(){ showPath("new"); };
+
   document.getElementById("connectBtn").onclick = function(){
     var addr = normalize(document.getElementById("addrInput").value);
     if(!addr){
@@ -317,7 +414,7 @@
     if(e.key === "Enter" && !e.isComposing) document.getElementById("connectBtn").click();
   });
   document.getElementById("qrBtn").onclick = function(){
-    // TODO: QR 스캔 플러그인(@capacitor-mlkit/barcode-scanning 등) 연동.
+    // TODO(피클): QR 스캔 플러그인(@capacitor-mlkit/barcode-scanning 등) 연동.
     // 방 안 "🔗 방 주소" QR을 찍으면 주소가 자동 입력되는 흐름.
     errMsg.textContent = t("errQr");
   };
@@ -330,7 +427,7 @@
       : langPref;
     applyLang();
     renderSaved();
-    if (currentAddr) frame.src = roomUrl(currentAddr); // room follows the shell language
+    // room language follows on next openRoom via ?lang=
   };
 
   // ── 시작 ──────────────────────────────────────────────────────────────
