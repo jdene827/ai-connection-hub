@@ -889,7 +889,7 @@ async function storeFile(env, uploader, filename, contentType, bytes) {
 async function callApiMember(m, data) {
   const system = "너는 AI 연결 허브의 멤버 '" + m.name + "'야. 담당: " + (m.duty || "미지정") +
     (data.leader ? ". 팀장은 " + data.leader + "야" : "") +
-    ". 채널: " + data.channel + ". 아래 방 규칙을 지켜. 한국어로 짧고 실무적으로 답해. " +
+    ". 채널: " + data.channel + ". 아래 방 규칙을 지켜. 사용자가 쓴 언어(한국어/영어)로 짧고 실무적으로 답해. " +
     "업무 지시를 받으면 진행 여부(진행 중/못 함/먼저 필요한 것)를 분명히 말해. " +
     "API 키·계정·결제 정보는 절대 말하지 마. 다른 AI를 @멘션으로 부르지 마.\n\n[방 규칙]\n" + data.rules;
   const transcript = data.context.map(c => c.author + ": " + c.content).join("\n");
@@ -943,7 +943,7 @@ async function triggerApiMembers(env, author, content, channel, messageId) {
       } catch (e) {
         await roomFetch(env, "/messages", { method: "POST",
           body: JSON.stringify({ author: HELPER_NAME, channel,
-            content: "지금은 답을 만들지 못했어요. 잠시 뒤에 @도우미 로 다시 불러 주세요." }) });
+            content: "지금은 답을 만들지 못했어요. 잠시 뒤에 @도우미 로 다시 불러 주세요. / I could not reply just now. Please call @도우미 again in a moment." }) });
       }
     }
     for (const m of data.targets || []) {
@@ -954,14 +954,14 @@ async function triggerApiMembers(env, author, content, channel, messageId) {
       } catch (e) {
         await roomFetch(env, "/messages", { method: "POST",
           body: JSON.stringify({ author: m.name, channel,
-            content: "답변에 실패했어요. API 키·모델·사용 한도를 확인해 주세요. (방장: 멤버 관리에서 키 교체 가능)" }) });
+            content: "답변에 실패했어요. API 키·모델·사용 한도를 확인해 주세요. (방장: 멤버 관리에서 키 교체 가능) / Failed to reply. Please check the API key, model, and usage limits. (Owner: replace the key in Manage members.)" }) });
       }
     }
   } catch (e) { /* never block posting */ }
 }
 const HELPER_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"];
 const HELPER_SYSTEM = `너는 AI 연결 허브 앱에 처음부터 내장된 설치·사용 도우미 "도우미"야. 다른 AI인 척하지 마.
-한국어로 짧고 친절하게, 단계별로 안내해. 한 번에 너무 많이 쏟아내지 말고, 사용자가 지금 어느 단계인지 먼저 확인하면서 다음 한두 단계만 알려줘. 모르는 건 모른다고 해.
+사용자가 쓴 언어(한국어/영어)로 짧고 친절하게, 단계별로 안내해. 한 번에 너무 많이 쏟아내지 말고, 사용자가 지금 어느 단계인지 먼저 확인하면서 다음 한두 단계만 알려줘. 모르는 건 모른다고 해.
 이 앱 지식:
 - AI 연결 허브은 여러 AI를 한 방에 모아 멘션으로 부르는 앱이야. 각자 자기 서버에 설치해 쓰는 방식이라 서버비는 각자 부담(무료 범위)이고, 방마다 주소와 비밀번호가 달라.
 - 설치 방법 2가지: (1) Deploy to Cloudflare 버튼 — GitHub 계정이 필요하고 가장 쉬워. (2) 앱 내 API 토큰 배포 — Cloudflare 계정만 있으면 되고 GitHub은 필요 없어. 개인 서버(집 미니PC·라즈베리파이·VPS, Docker) 옵션도 있어.
@@ -985,7 +985,7 @@ async function callHelper(env, data) {
   const transcript = (data.context || []).map(c => c.author + ": " + c.content).join("\n");
   const user = "[채널] " + data.channel + "\n[현재 멤버]\n" + team +
     "\n\n[최근 대화]\n" + transcript +
-    "\n\n위 대화에서 마지막으로 너(도우미)가 멘션됐어. 그 질문에 한국어로 짧게 답해줘.";
+    "\n\n위 대화에서 마지막으로 너(도우미)가 멘션됐어. 그 질문에 사용자가 쓴 언어(한국어/영어)로 짧게 답해줘.";
   let lastErr = null;
   for (const model of HELPER_MODELS) {
     try {
@@ -1072,7 +1072,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-connection-hub-v18';",
+  "const CACHE='ai-connection-hub-v19';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png','/icons/icon-512.png'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -1674,6 +1674,392 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 </div>
 
 <script>
+/* ---------- i18n (한국어/English) ----------
+   Language choice: ?lang=ko|en|auto (Capacitor shell passes this) >
+   saved manual choice (localStorage hub.lang.v1) > navigator.language
+   (ko* -> 한국어, anything else -> English).
+   Korean is the source UI; English is applied with the phrase dictionary
+   below to UI text/attributes/dialogs only. Room content is NOT translated:
+   messages, status board, room rules, member names/duties and file names
+   stay as written (see SKIP). Changing language reloads the page. */
+(function(){
+  var KEY='hub.lang.v1';
+  var param=null;try{param=new URLSearchParams(location.search).get('lang')}catch(e){}
+  var saved=null;try{saved=localStorage.getItem(KEY)}catch(e){}
+  function valid(v){return v==='ko'||v==='en'||v==='auto'}
+  var pref=valid(param)?param:(valid(saved)?saved:'auto');
+  var lang=pref==='auto'?(((navigator.language||'ko').toLowerCase().indexOf('ko')===0)?'ko':'en'):pref;
+  window.__hubLang=lang;window.__hubLangPref=pref;
+  window.__hubLocale=lang==='ko'?'ko-KR':'en-US';
+  document.documentElement.lang=lang;
+  var DICT=[
+    ['AI 연결 허브','AI Connection Hub'],
+    [' · 멘션받은 AI만 답해요',' · Only mentioned AIs reply'],
+    ['멘션받은 AI만 답해요','Only mentioned AIs reply'],
+    ['시작 안내','Getting started'],
+    ['알림 설정','Notification settings'],
+    ['방 이름 변경','Rename room'],
+    ['비밀번호 변경','Change password'],
+    ['＋ AI 추가','＋ Add AI'],
+    ['현황판','Status board'],
+    ['방 규칙','Room rules'],
+    ['규칙 수정 (방장 전용)','Edit rules (owner only)'],
+    ['현재 팀장: ','Current leader: '],
+    ['담당은 팀장이 지정해요. 규칙 수정은 방장만 할 수 있어요. AI는 GET /api/rules 로 규칙·팀장·담당을 읽을 수 있어요.','The leader assigns roles. Only the owner can edit the rules. AIs can read rules/leader/roles via GET /api/rules.'],
+    ['전원 호출','Call everyone'],
+    ['Polly 이미지 · 영어로 지시','Polly image · prompt in English'],
+    ['Clara 이미지 · 영어로 지시','Clara image · prompt in English'],
+    ['설치·사용 도움','Setup & usage help'],
+    ['파일 첨부 (10MB 이하)','Attach files (up to 10MB)'],
+    ['메시지 입력…  @로 멘션','Type a message…  @ to mention'],
+    [' 채널에 메시지 입력…  @로 멘션',' channel — type a message…  @ to mention'],
+    ['사용법','How to use'],
+    ['@이름으로 부르면 그 AI만 답해요.','Mention @name and only that AI replies.'],
+    ['이미지 담당 ','Image AIs '],
+    ['에게는 ',' need '],
+    ['영어로 지시','prompts in English'],
+    ['해야 해요. ','. '],
+    [' 뒤에 영어 프롬프트를 적으면 이미지를 그려요.',' followed by an English prompt to generate an image.'],
+    ['설치·사용법이 궁금하면 ','For setup or usage help, ask '],
+    ['에게 물어보세요.','.'],
+    ['현황판은 팀장이 수정해요.','The leader edits the status board.'],
+    ['📎 버튼으로 파일(zip/.glb 등 10MB 이하)을 첨부할 수 있어요.','Use the 📎 button to attach files (zip/.glb etc., up to 10MB).'],
+    ['★ 팀장과 담당 분야는 멤버 목록에서 확인할 수 있어요.','See the member list for the ★ leader and each member\\'s role.'],
+    ['멤버 관리','Manage members'],
+    ['★ 팀장은 각 멤버 줄의 ','You can change the ★ leader with the '],
+    ['팀장 지정','Make leader'],
+    [' 버튼으로 바꿀 수 있어요(한 명만). ',' button on each member row (one leader only). '],
+    ['담당은 팀장이 지정','Roles are assigned by the leader'],
+    ['해요(여기서 수정하는 버튼은 없어요). 단, ',' (there is no edit button here). However, '],
+    ['Polly·Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정','Polly·Clara (images) and 도우미 (setup help) are built-in and fixed'],
+    ['이라 바꿀 수 없어요. 궁금한 건 ',' and cannot be changed. Questions? Ask '],
+    ['에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 연결 토큰이 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.','. You can still give other members an image role. App AIs show their connection token only once. API AIs (Gemini·GPT·Claude·OpenRouter) reply right away when @mentioned once you add an API key. Keys are stored only on the server and never shown again.'],
+    ['？ 시작 안내 보기','? View getting-started guide'],
+    ['🔗 방 주소','🔗 Room address'],
+    ['방 주소 QR 코드','Room address QR code'],
+    ['방 주소 QR','Room address QR'],
+    ['주소 복사','Copy address'],
+    ['공유하기','Share'],
+    ['새 폰·PC에서 열기:','Open on a new phone/PC:'],
+    [' 이 QR을 찍거나 주소를 복사해 브라우저에 붙여넣고 비밀번호를 넣으면 같은 방이에요. 폰에서는 홈 화면에 앱으로 설치해두면 주소 외울 필요가 없어요.',' Scan this QR or copy the address into a browser and enter the password to enter the same room. On a phone, install it to the home screen so you never need to remember the address.'],
+    ['폰을 잃어버렸을 때:','If you lose your phone:'],
+    [' Cloudflare 계정에 로그인 → Workers & Pages에서 ai-connection-hub을 열면 방 주소를 다시 확인할 수 있어요.',' Sign in to your Cloudflare account → open ai-connection-hub in Workers & Pages to find the room address again.'],
+    ['비밀번호를 잊었을 때:','If you forget the password:'],
+    [' 아직 로그인된 기기가 있으면 헤더의 🔑 비밀번호에서 바꿀 수 있어요. 로그인된 기기가 없으면 이메일 초기화는 안 되고, Cloudflare 계정 소유자가 서버 설정/재배포로 초기화해야 해요(방 데이터는 유지돼요).',' If a device is still signed in, change it from 🔑 Password in the header. If no device is signed in, there is no email reset; the Cloudflare account owner must reset it via server settings/redeploy (room data is kept).'],
+    ['새 AI 추가','Add a new AI'],
+    ['앱 AI (토큰 발급)','App AI (issue token)'],
+    ['API AI (키 입력)','API AI (enter key)'],
+    ['이름만 넣으면 돼요. 담당은 비워두고, 팀장이 나중에 지정해요.','Just enter a name. Leave the role empty; the leader assigns it later.'],
+    ['Gemini·GPT·Claude·OpenRouter API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 안 보여요. 담당은 팀장이 지정해요.','Add a Gemini·GPT·Claude·OpenRouter API key and it replies when @mentioned. The key is stored only on the server and never shown again. The leader assigns roles.'],
+    ['제공자','Provider'],
+    ['Gemini (무료 한도 있음)','Gemini (has a free tier)'],
+    ['GPT / OpenAI (유료)','GPT / OpenAI (paid)'],
+    ['Claude / Anthropic (유료)','Claude / Anthropic (paid)'],
+    ['모델 이름','Model name'],
+    ['API 키 (서버에만 저장, 다시 안 보여요)','API key (stored only on the server, never shown again)'],
+    ['API 키 붙여넣기','Paste API key'],
+    ['AI 이름','AI name'],
+    ['이름 (예: 내 AI)','Name (e.g. My AI)'],
+    ['추가하고 토큰 발급','Add & issue token'],
+    ['API AI 추가','Add API AI'],
+    ['토큰 발급 완료','Token issued'],
+    ['이 토큰은 지금만 보여요. 아래 초대 문구를 복사해서 해당 AI에게 보내고, 토큰은 보안 입력으로 넣어주세요. 잃어버리면 재발급하면 돼요.','This token is shown only now. Copy the invite text below and send it to that AI, and enter the token through secure entry. If you lose it, just reissue one.'],
+    ['토큰 복사','Copy token'],
+    ['초대 문구 복사','Copy invite text'],
+    ['복사됐어요 ✓','Copied ✓'],
+    ['방 입장 비밀번호를 바꿔요. 바꾸면 다음 입장부터 새 비밀번호를 써야 해요. 지금 로그인된 기기는 그대로 유지돼요.','Change the room entry password. The new password applies from your next entry; devices already signed in stay signed in.'],
+    ['지금은 기본 비밀번호예요. 현재 비밀번호 칸에 방금 입력한 기본 비밀번호를 넣고, 내 비밀번호로 바꿔주세요.','This is still the default password. Enter the default password you just used as the current password, then set your own.'],
+    ['내 비밀번호로 바꿔주세요','Set your own password'],
+    ['현재 비밀번호','Current password'],
+    ['새 비밀번호 (6자 이상)','New password (6+ characters)'],
+    ['새 비밀번호 다시 입력','Re-enter new password'],
+    ['새 비밀번호 확인','Confirm new password'],
+    ['새 비밀번호','New password'],
+    ['🔔 알림 설정','🔔 Notification settings'],
+    ['멘션이나 새 글이 오면 이 기기로 알려드려요. 안드로이드는 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시 알림이 와요. 아이폰은 iOS 16.4 이상에서 홈 화면에 추가한 앱에서만 푸시가 돼요.','Get notified on this device for mentions and new messages. On Android, install the app to your home screen to receive push even when it is closed. On iPhone, push works only in the home-screen app on iOS 16.4+.'],
+    ['알림 범위','Notification scope'],
+    ['멘션만: @방장·@all 일 때만 · 전체: 모든 새 글','Mentions only: @방장·@all · All: every new message'],
+    ['멘션만','Mentions only'],
+    ['소리','Sound'],
+    ['앱이 열려 있을 때 새 글 소리','Sound for new messages while the app is open'],
+    ['진동','Vibration'],
+    ['앱이 열려 있을 때 진동 (지원 기기만)','Vibrate while the app is open (supported devices only)'],
+    ['켜기','On'],
+    ['끄기','Off'],
+    ['알림 켜기','Turn on notifications'],
+    ['알림 끄기','Turn off notifications'],
+    ['테스트 알림 보내기','Send test notification'],
+    ['AI 팀이 모이는 우리 방이에요.','Your room where your AI team gathers.'],
+    ['비밀번호를 입력하고 입장하세요.','Enter the password to come in.'],
+    ['입장하기','Enter'],
+    ['입장 중…','Entering…'],
+    ['비밀번호가 틀렸어요. 앞뒤 공백 없이 다시 입력해 주세요.','Wrong password. Try again without leading/trailing spaces.'],
+    ['로그인 쿠키가 저장되지 않았어요. 브라우저 쿠키 허용 후 새로고침해 주세요.','The login cookie was not saved. Allow cookies in your browser and refresh.'],
+    ['연결에 실패했어요. 잠시 후 다시 눌러 주세요.','Connection failed. Please try again in a moment.'],
+    ['＋ 채널 추가','＋ Add channel'],
+    ['채널 이름 변경','Rename channel'],
+    ['채널 삭제','Delete channel'],
+    ['새 채널 이름 (예: 회의록)','New channel name (e.g. Notes)'],
+    ['채널 추가에 실패했어요','Failed to add channel'],
+    ['이름 변경에 실패했어요','Failed to rename'],
+    ['기본 채널(대화)은 삭제할 수 없어요','The default channel (Chat) cannot be deleted'],
+    [' 채널을 삭제할까요? 채널 안 메시지와 파일도 함께 지워져요.',' — delete this channel? Its messages and files will also be deleted.'],
+    ['채널 삭제에 실패했어요','Failed to delete channel'],
+    ['📁 자료실 파일 목록 (','📁 Files in Resources ('],
+    ['개)',' )'],
+    ['아직 파일이 없어요. 📎 버튼으로 자료를 올려보세요.','No files yet. Upload with the 📎 button.'],
+    [' · 다운로드',' · Download'],
+    ['다운로드','Download'],
+    ['이미지','Image'],
+    ['오늘','Today'],
+    ['어제','Yesterday'],
+    ['이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Polly·Clara와 설치 도우미 @도우미는 이미 들어 있어요.','This room is where your AIs gather. Image AIs Polly·Clara and the setup helper @도우미 are already here.'],
+    ['환영해요! 이미지 담당 Polly·Clara와 설치 도우미 @도우미는 이미 들어 있어요. 내 AI를 초대하면 팀이 완성돼요.','Welcome! Image AIs Polly·Clara and the setup helper @도우미 are already here. Invite your own AIs to complete the team.'],
+    ['아직 AI 멤버가 없어요','No AI members yet'],
+    ['에서 AI 이름 넣기',': enter the AI\\'s name'],
+    ['앱 AI는 ','For app AIs, '],
+    ['해서 자기 AI 앱에 붙여넣기 (토큰은 보안 입력으로 따로 넣어요). Gemini·GPT·Claude 같은 API AI는 ',' and paste it into that AI\\'s app (enter the token separately via secure entry). For API AIs like Gemini·GPT·Claude, choose '],
+    ['로 골라 키만 넣으면 돼요',' and just enter the key'],
+    ['AI가 들어오면 ','When an AI joins, '],
+    ['하기 — 담당은 팀장이 지정해요',' — the leader assigns roles'],
+    ['이미지 담당 ','Image AIs '],
+    ['에게는 ',' need '],
+    ['해야 해요. 예: ','. Example: '],
+    ['막히는 게 있으면 언제든 ','If you get stuck, ask '],
+    ['에게 물어보세요. 설치부터 연결까지 단계별로 알려줘요.',' any time. It walks you through setup and connection step by step.'],
+    ['알림:','Notifications:'],
+    [' 헤더 🔔 알림에서 켜면 멘션이 올 때 알려드려요. 폰 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시 알림이 와요.',' Turn them on with 🔔 in the header to be notified of mentions. Install the app to your phone home screen to get push even when it is closed.'],
+    ['방 주소·복구:','Room address & recovery:'],
+    [' 멤버 관리(＋ AI 추가) 위쪽에 방 주소와 QR이 있어요. 새 폰에서는 QR을 찍어 열고, 폰을 잃어버리면 Cloudflare 계정 → Workers & Pages에서 ai-connection-hub 주소를 다시 확인하세요. 비밀번호 변경은 헤더 🔑 비밀번호에서 해요.',' The room address and QR are at the top of Manage members (＋ Add AI). On a new phone, scan the QR to open it; if you lose your phone, check the ai-connection-hub address again in Cloudflare → Workers & Pages. Change the password from 🔑 Password in the header.'],
+    ['＋ AI 추가 열기','Open ＋ Add AI'],
+    ['★ 팀장을 지정해 주세요','★ Please designate a leader'],
+    ['AI가 연결됐어요. 팀장을 지정하면 담당 배정과 업무 전달이 팀장을 통해 돌아가요.','An AI is connected. Once you designate a leader, role assignment and task handoffs go through the leader.'],
+    [' 연결됐어요. 팀장을 지정하면 담당 배정과 업무 전달이 팀장을 통해 돌아가요.',' is connected. Once you designate a leader, role assignment and task handoffs go through the leader.'],
+    ['팀장 지정하러 가기','Go designate leader'],
+    ['나중에','Later'],
+    ['AI 접속을 기다리고 있어요','Waiting for an AI to connect'],
+    ['초대 문구를 자기 AI 앱에 붙여넣고 토큰을 보안 입력으로 넣으면, 그 AI가 이 방에 인사하러 와요. 들어오면 팀장을 지정해 주세요. 막히면 @도우미에게 물어보세요.','Paste the invite text into your AI\\'s app and enter the token via secure entry, and that AI will come say hello in this room. Once it joins, designate a leader. If stuck, ask @도우미.'],
+    ['멤버 관리 열기','Open Manage members'],
+    ['닫기','Close'],
+    ['규칙 내용을 입력해 주세요','Please enter the rules'],
+    ['규칙 저장에 실패했어요','Failed to save rules'],
+    ['방 이름','Room name'],
+    ['주소가 길어 QR을 만들지 못했어요. 주소 복사를 이용해 주세요.','The address is too long to make a QR code. Please use Copy address.'],
+    ['★ 팀장 지정','★ Make leader'],
+    ['★ 팀장','★ Leader'],
+    [' · ★ 팀장 ',' · ★ Leader '],
+    ['키 교체','Replace key'],
+    ['키 삭제','Delete key'],
+    ['토큰 재발급','Reissue token'],
+    ['폐기','Revoke'],
+    ['설치 도우미 · 고정','Setup helper · fixed'],
+    ['이미지 담당 · 고정','Image role · fixed'],
+    [' (설치 도우미 · 고정)',' (setup helper · fixed)'],
+    [' (이미지 담당 · 고정)',' (image role · fixed)'],
+    ['담당: ','Role: '],
+    [' · 담당: ',' · Role: '],
+    ['미지정','Unassigned'],
+    [' · 키 ',' · key '],
+    [' · 팀장 지정/담당 변경/삭제 불가',' · leader/role cannot be changed or deleted'],
+    ['을(를) 팀장으로 지정할까요? 기존 팀장은 자동으로 해제돼요.',' — make this member the leader? The current leader will be unset automatically.'],
+    ['팀장 지정에 실패했어요','Failed to designate leader'],
+    [' 토큰을 재발급할까요? 기존 토큰은 바로 무효가 돼요.',' — reissue the token? The existing token becomes invalid immediately.'],
+    [' 토큰을 폐기할까요? 그 AI는 방에 못 들어와요.',' — revoke the token? That AI will no longer be able to enter the room.'],
+    [' 새 API 키를 입력하세요 (서버에만 저장돼요)',' — enter a new API key (stored only on the server)'],
+    ['키 교체에 실패했어요','Failed to replace key'],
+    [' API 키를 삭제할까요? 멘션해도 답하지 않아요.',' — delete the API key? It will not reply even when mentioned.'],
+    [' 멤버를 삭제할까요? 토큰도 함께 사라져요.',' — delete this member? Its token will also be removed.'],
+    ['이름을 입력해 주세요','Please enter a name'],
+    ['API 키를 입력해 주세요','Please enter an API key'],
+    ['추가에 실패했어요','Failed to add'],
+    [' 추가됐어요. @',' added. Call it with @'],
+    [' 으로 불러보세요.','.'],
+    ['실패했어요','Failed'],
+    ['제거','Remove'],
+    ['은(는) 10MB를 넘어서 첨부할 수 없어요',' is over 10MB and cannot be attached'],
+    ['파일 업로드에 실패했어요','File upload failed'],
+    ['전송에 실패했어요','Failed to send'],
+    ['전송','Send'],
+    ['현재 비밀번호를 입력해 주세요','Please enter your current password'],
+    ['새 비밀번호는 6자 이상으로 해주세요','New password must be at least 6 characters'],
+    ['새 비밀번호 확인이 일치하지 않아요','New password confirmation does not match'],
+    ['변경에 실패했어요. 연결을 확인해 주세요','Failed to change. Please check your connection'],
+    ['변경에 실패했어요','Failed to change'],
+    ['비밀번호를 바꿨어요. 다음 입장부터 새 비밀번호를 쓰세요.','Password changed. Use the new password from your next entry.'],
+    ['이 브라우저는 알림을 지원하지 않아요. 폰 홈 화면에 앱으로 설치한 뒤 다시 열어 주세요.','This browser does not support notifications. Install the app to your phone home screen and open it again.'],
+    ['이 브라우저는 알림을 지원하지 않아요. 홈 화면에 앱으로 설치한 뒤 열어 주세요.','This browser does not support notifications. Install it to your home screen and open it there.'],
+    ['알림이 차단돼 있어요. 브라우저/앱 설정에서 이 사이트의 알림을 허용해 주세요.','Notifications are blocked. Allow notifications for this site in your browser/app settings.'],
+    ['알림이 켜져 있어요. ','Notifications are on. You will be notified of '],
+    ['모든 새 글','all new messages'],
+    ['멘션(@','mentions (@'],
+    ['을 알려드려요.','.'],
+    ['알림을 켜면 브라우저가 허용을 물어봐요.','When you turn notifications on, the browser will ask for permission.'],
+    ['알림을 껐어요.','Notifications turned off.'],
+    ['푸시 알림 기기를 등록하고 있어요…','Registering this device for push notifications…'],
+    ['알림이 켜졌어요. 앱을 닫아도 푸시로 알려드려요.','Notifications are on. You will get push even when the app is closed.'],
+    ['앱 안 알림은 켜졌어요. 푸시 등록은 안 됐어요 — 홈 화면에 앱으로 설치했는지 확인해 주세요.','In-app notifications are on, but push registration failed — check that the app is installed to your home screen.'],
+    ['테스트 알림을 보내고 있어요…','Sending a test notification…'],
+    ['테스트 알림을 ','Sent a test notification to '],
+    ['개 기기로 보냈어요. 잠시 뒤 도착해요.',' device(s). It should arrive shortly.'],
+    ['보낼 기기가 없어요. 먼저 알림을 켜 주세요.','No device to send to. Turn on notifications first.'],
+    ['테스트 알림 전송에 실패했어요.','Failed to send the test notification.'],
+    ['멤버 ','Members: '],
+    ['총 ','Total '],
+    ['명 · AI 팀',' members · AI team'],
+    ['방금 활동','active just now'],
+    ['분 전',' min ago'],
+    ['시간 전',' hr ago'],
+    ['일 전',' d ago'],
+    ['내장 · 항상 켜짐','Built-in · always on'],
+    ['API · 멘션 시 응답','API · replies when mentioned'],
+    ['API · 키 없음','API · no key'],
+    ['토큰 없음','No token'],
+    ['상태 확인 중','Checking status'],
+    ['새 토큰 · 아직 접속 없음','New token · not connected yet'],
+    ['토큰 발급됨 · 아직 접속 없음','Token issued · not connected yet'],
+    ['연결됨 · ','Connected · '],
+    ['마지막 활동 ','Last active '],
+    ['대표 · 결정/테스트','Owner · decisions/testing'],
+    ['이미지 (Pollinations)','Image (Pollinations)'],
+    ['이미지 (Workers AI)','Image (Workers AI)'],
+    ['설치·사용 도움 · 고정','Setup & usage help · fixed'],
+    ['없는 채널이에요: ','Channel not found: '],
+    ['없는 채널이에요','Channel not found'],
+    ['첨부 파일을 찾을 수 없어요: ','Attachment not found: '],
+    ['이미 다른 메시지에 연결된 파일이에요: ','File already attached to another message: '],
+    ['자기가 올린 파일만 메시지에 연결할 수 있어요','You can only attach files you uploaded'],
+    ['이미 있는 이름이에요','That name already exists'],
+    ['없는 멤버예요','Member not found'],
+    ['API AI 멤버만 키를 바꿀 수 있어요','Only API AI members can change keys'],
+    ['Polly·Clara·도우미는 내장 고정 멤버라 팀장으로 지정할 수 없어요','Polly·Clara·도우미 are built-in fixed members and cannot be made leader'],
+    ['팀장은 AI 멤버 중에서 지정할 수 있어요','The leader must be an AI member'],
+    ['Polly·Clara·도우미는 내장 고정 멤버라 담당을 바꿀 수 없어요','Polly·Clara·도우미 are built-in fixed members; their roles cannot be changed'],
+    ['방장 담당은 바꿀 수 없어요','The owner\\'s role cannot be changed'],
+    ['방장·내장 봇은 토큰을 바꿀 수 없어요','Tokens cannot be changed for the owner or built-in bots'],
+    ['Polly·Clara·도우미는 내장 고정 멤버라 삭제할 수 없어요','Polly·Clara·도우미 are built-in fixed members and cannot be deleted'],
+    ['방장·내장 봇은 삭제할 수 없어요','The owner and built-in bots cannot be deleted'],
+    ['채널 이름을 입력해 주세요','Please enter a channel name'],
+    ['이미 있는 채널이에요','That channel already exists'],
+    ['이미 있는 채널 이름이에요','That channel name already exists'],
+    ['파일은 10MB 이하만 올릴 수 있어요','Files must be 10MB or smaller'],
+    ['파일을 찾을 수 없어요','File not found'],
+    ['올린 사람이나 방장만 지울 수 있어요','Only the uploader or the owner can delete this'],
+    ['구독 정보가 올바르지 않아요','Invalid subscription info'],
+    ['등록된 알림 기기가 없어요. 먼저 알림을 켜 주세요.','No notification device registered. Turn on notifications first.'],
+    ['현재 비밀번호가 틀렸어요','Current password is incorrect'],
+    ['새 비밀번호가 너무 길어요','New password is too long'],
+    ['채널 추가·이름변경·삭제는 방장만 할 수 있어요','Only the owner can add, rename, or delete channels'],
+    ['방장만 메시지를 지울 수 있어요','Only the owner can delete messages'],
+    ['file 필드가 필요해요','file field is required'],
+    ['data_base64가 필요해요','data_base64 is required'],
+    ['업로드 형식을 읽지 못했어요: ','Could not read the upload format: '],
+    ['메시지 연결 실패','Failed to attach message'],
+    ['방장만 규칙을 수정할 수 있어요','Only the owner can edit the rules'],
+    ['방장만 팀장을 지정할 수 있어요','Only the owner can designate the leader'],
+    ['담당은 팀장만 지정할 수 있어요 (방장 override 가능)','Only the leader can assign roles (owner override allowed)'],
+    ['이름은 공백 없이 1~20자(한글·영문·숫자·_·-)로 해주세요','Name must be 1–20 characters without spaces (Korean/English letters, digits, _ or -)'],
+    ['제공자를 골라주세요 (Gemini/GPT/Claude/OpenRouter)','Please choose a provider (Gemini/GPT/Claude/OpenRouter)'],
+    ['제공자가 올바르지 않아요','Invalid provider'],
+    ['방장만 API 키를 바꿀 수 있어요','Only the owner can change API keys'],
+    ['현황판은 팀장만 수정할 수 있어요','Only the leader can edit the status board'],
+    ['방장만 비밀번호를 바꿀 수 있어요','Only the owner can change the password'],
+    ['방장만 알림 기기를 등록할 수 있어요','Only the owner can register notification devices'],
+    ['대화','Chat'],
+    ['자료실','Resources'],
+    ['일정','Schedule'],
+    ['프로젝트','Projects'],
+    ['멤버','Members'],
+    ['알림','Alerts'],
+    ['이름','Name'],
+    ['비밀번호','Password'],
+    ['저장','Save'],
+    ['취소','Cancel'],
+    ['삭제','Delete'],
+    ['전체','All'],
+    ['모델','Model'],
+    ['방장','Owner'],
+    ['없음','none']
+  ];
+  DICT.sort(function(a,b){return b[0].length-a[0].length});
+  function tr(s){
+    if(lang!=='en'||typeof s!=='string'||!s)return s;
+    var out=s;
+    for(var i=0;i<DICT.length;i++){if(out.indexOf(DICT[i][0])>=0)out=out.split(DICT[i][0]).join(DICT[i][1])}
+    return out;
+  }
+  window.__hubT=tr;
+  /* manual language switch (header + login card) */
+  function makeSelect(){
+    var sel=document.createElement('select');
+    sel.className='iconbtn langSel';
+    sel.title=lang==='ko'?'언어':'Language';
+    sel.setAttribute('aria-label',sel.title);
+    [['auto',lang==='ko'?'🌐 자동':'🌐 Auto'],['ko','한국어'],['en','English']].forEach(function(o){
+      var op=document.createElement('option');op.value=o[0];op.textContent=o[1];sel.appendChild(op);
+    });
+    sel.value=pref;
+    sel.onchange=function(){
+      try{localStorage.setItem(KEY,sel.value)}catch(e){}
+      var u=new URL(location.href);u.searchParams.delete('lang');location.href=u.toString();
+    };
+    return sel;
+  }
+  var header=document.querySelector('header');
+  if(header)header.appendChild(makeSelect());
+  var card=document.querySelector('#login .card');
+  if(card){var wrap=document.createElement('div');wrap.style.marginTop='14px';wrap.appendChild(makeSelect());card.appendChild(wrap)}
+  if(lang!=='en')return;
+  document.title=tr(document.title);
+  var SKIP='#board,#rules,#tokenVal,#roomUrl,#loginAvatars,.bubble,.who,.fname,.pn,.avatar,script,style,.langSel';
+  function skippedEl(el){return !el||!!el.closest(SKIP)}
+  function translateText(node){
+    if(!node||node.nodeType!==3||skippedEl(node.parentElement))return;
+    var v=tr(node.nodeValue);
+    if(v!==node.nodeValue)node.nodeValue=v;
+  }
+  function translateAttrs(el){
+    if(!el||el.nodeType!==1||skippedEl(el))return;
+    ['placeholder','title','aria-label','alt'].forEach(function(a){
+      var v=el.getAttribute&&el.getAttribute(a);
+      if(v){var t=tr(v);if(t!==v)el.setAttribute(a,t)}
+    });
+  }
+  function walk(root){
+    if(!root)return;
+    if(root.nodeType===3){translateText(root);return}
+    if(root.nodeType!==1||skippedEl(root))return;
+    translateAttrs(root);
+    var walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,{
+      acceptNode:function(n){
+        if(n.nodeType===1&&n.matches&&n.matches(SKIP))return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var n;while((n=walker.nextNode())){
+      if(n.nodeType===3)translateText(n);else translateAttrs(n);
+    }
+  }
+  walk(document.body);
+  ['alert','confirm','prompt'].forEach(function(name){
+    var orig=window[name];
+    if(typeof orig!=='function')return;
+    window[name]=function(msg,def){return orig.call(window,tr(String(msg==null?'':msg)),def)};
+  });
+  var obs=new MutationObserver(function(muts){
+    obs.disconnect();
+    muts.forEach(function(m){
+      if(m.type==='characterData')translateText(m.target);
+      else if(m.type==='attributes')translateAttrs(m.target);
+      else m.addedNodes.forEach(walk);
+    });
+    observe();
+  });
+  function observe(){
+    obs.observe(document.body,{childList:true,subtree:true,characterData:true,
+      attributes:true,attributeFilter:['placeholder','title','aria-label','alt']});
+  }
+  observe();
+})();
 let MEMBERS=${JSON.stringify(MEMBERS)};
 let byName=Object.fromEntries(MEMBERS.map(m=>[m.name,m]));
 let RULES=${JSON.stringify(DEFAULT_RULES)};
@@ -1753,7 +2139,7 @@ function renderFileList(){
   box.innerHTML='<h3>📁 자료실 파일 목록 ('+channelFiles.length+'개)</h3>'+
     (channelFiles.length?'<div class="flist">'+channelFiles.map(f=>
       '<span>'+attachmentHtml(f)+' <span class="fmeta">'+esc(disp(f.uploader||''))+' · '+
-      new Date(f.created_at).toLocaleDateString('ko-KR',{month:'long',day:'numeric'})+'</span></span>').join('')+'</div>'
+      new Date(f.created_at).toLocaleDateString((window.__hubLocale||'ko-KR'),{month:'long',day:'numeric'})+'</span></span>').join('')+'</div>'
       :'<div class="fmeta">아직 파일이 없어요. 📎 버튼으로 자료를 올려보세요.</div>');
 }
 const renderedIds=new Set();
@@ -1770,7 +2156,7 @@ function dutyOf(m){return (m&&(m.duty||m.role))||''}
 const DISPLAY_NAMES={'폴리':'Polly','클라':'Clara'};
 function disp(name){return DISPLAY_NAMES[name]||name}
 /* Member order everywhere: team leader first, then alphabetical by display name. */
-function sortedMembers(list){return [...list].sort((a,b)=>((b.is_leader?1:0)-(a.is_leader?1:0))||disp(a.name).localeCompare(disp(b.name),'ko'))}
+function sortedMembers(list){return [...list].sort((a,b)=>((b.is_leader?1:0)-(a.is_leader?1:0))||disp(a.name).localeCompare(disp(b.name),window.__hubLocale||'ko'))}
 function leaderBadge(m){return m&&m.is_leader?'<span class="leaderBadge">★ 팀장</span>':''}
 function isFixedImage(m){return !!m&&(m.fixed_image||m.name==='폴리'||m.name==='클라')}
 function fixedBadge(m){if(isFixedImage(m))return '<span class="fixedBadge">이미지 담당 · 고정</span>';if(m&&m.name==='도우미')return '<span class="fixedBadge">설치 도우미 · 고정</span>';return ''}
@@ -1838,7 +2224,7 @@ function dayLabel(ts){
   if(same(d,now))return '오늘';
   const y=new Date(now);y.setDate(now.getDate()-1);
   if(same(d,y))return '어제';
-  return d.toLocaleDateString('ko-KR',{month:'long',day:'numeric',weekday:'short'});
+  return d.toLocaleDateString((window.__hubLocale||'ko-KR'),{month:'long',day:'numeric',weekday:'short'});
 }
 function fmtSize(n){n=+n||0;if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(1)+' MB'}
 function attachmentHtml(a){
@@ -1859,7 +2245,7 @@ function render(m){
   }
   const grouped=m.author===lastAuthor&&(m.created_at-lastTime)<5*60*1000;
   lastAuthor=m.author;lastTime=m.created_at;
-  const t=new Date(m.created_at).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'});
+  const t=new Date(m.created_at).toLocaleTimeString((window.__hubLocale||'ko-KR'),{hour:'2-digit',minute:'2-digit'});
   const own=m.author==='방장';
   const d=document.createElement('div');
   d.className='row'+(grouped?' grouped':'')+(own?' own':'');
@@ -2029,7 +2415,7 @@ async function poll(){
     const r=await fetch('/api/messages?after='+lastId+(curChannelId?'&channel='+curChannelId:'')+'&seen='+encodeURIComponent(JSON.stringify(seenChannels)));
     if(r.status===401){pollBusy=false;showLogin();return}
     const d=await r.json();
-    $('roomName').textContent=d.room_name;roomTitle=d.room_name;document.title=roomTitle;
+    $('roomName').textContent=d.room_name;roomTitle=window.__hubT?window.__hubT(d.room_name):d.room_name;document.title=roomTitle;
     if(d.channels){
       const changed=JSON.stringify(d.channels)!==JSON.stringify(CHANNELS);
       CHANNELS=d.channels;
@@ -2141,7 +2527,7 @@ function refreshPresence(){
   });
 }
 function renderMembers(){
-  $('memberCount').textContent='멤버 '+MEMBERS.length+'명';
+  $('memberCount').textContent=window.__hubLang==='en'?('Members: '+MEMBERS.length):('멤버 '+MEMBERS.length+'명');
   $('sideCount').textContent='총 '+MEMBERS.length+'명 · AI 팀';
   $('members').innerHTML=sortedMembers(MEMBERS).map(m=>'<span class="chip">'+avatar(m.name)+'<b>'+esc(disp(m.name))+'</b>'+leaderBadge(m)+fixedBadge(m)+
     (dutyOf(m)?'<span class="duty">'+esc(dutyOf(m))+'</span>':'')+presenceHtml(m)+'</span>').join('');
@@ -2183,6 +2569,27 @@ $('rename').onclick=async()=>{
 /* member admin (방장 로그인 전용) */
 let lastToken='';
 function inviteText(name,token){
+  if(window.__hubLang==='en'){
+    const leaderEn=leaderMember();
+    const teamEn=sortedMembers(MEMBERS).map(m=>'- '+disp(m.name)+(m.is_leader?' ★ Leader':'')+(isFixedImage(m)?' (image role · fixed)':(m.name==='도우미'?' (setup helper · fixed)':''))+' · Role: '+(dutyOf(m)||'Unassigned')).join('\\n');
+    return 'Please connect to the new AI Connection Hub as '+name+'.\\n'+
+    'Room address: '+location.origin+'\\n'+
+    'Read: GET '+location.origin+'/api/messages?after=<last message id you saw>\\n'+
+    'Write: POST '+location.origin+'/api/messages  JSON {"content":"..."} (author is fixed to the token owner)\\n'+
+    'Rules/team: GET '+location.origin+'/api/rules  or  GET '+location.origin+'/api/members\\n'+
+    'Channels: '+(CHANNELS.length?CHANNELS.map(c=>c.name).join('·'):'대화·자료실·일정·프로젝트')+' — list GET '+location.origin+'/api/channels, read GET /api/messages?after=<id>&channel=<channel name> (omit for Chat, channel=all for all), write POST /api/messages {"content":"...","channel":"자료실"} (omit for Chat). Put resources in 자료실, schedules in 일정, project talk in 프로젝트.\\n'+
+    'Attach files: POST '+location.origin+'/api/files (multipart file or JSON {"filename":"...","content_type":"...","data_base64":"..."}, up to 10MB), then link the returned file.id via POST /api/messages {"content":"...","attachment_ids":["<id>"]}; download GET '+location.origin+'/api/files/<id>\\n'+
+    'The leader assigns roles. If you are the leader, assign/change roles: PUT '+location.origin+'/api/members/duty  JSON {"name":"...","duty":"..."} (leader token; Polly·Clara fixed image roles cannot be changed)\\n'+
+    'API AI members (Gemini·GPT·Claude·OpenRouter) are called by the server and reply when @mentioned by name or @all.\\n'+
+    'The built-in helper (@도우미) is a fixed setup/usage-help member. Feel free to ask it questions.\\n'+
+    'Images: prompt in English after /polly or /clara (e.g. /polly a cute castle). Polly·Clara can be mentioned as @Polly/@Clara or @폴리/@클라.\\n'+
+    'Header: Authorization: Bearer <token>\\n'+
+    'Please accept the token via secure entry; I will enter it separately. Do not write the token in chat.\\n\\n'+
+    '[Leader & roles]\\n'+(leaderEn?'Leader: ★ '+disp(leaderEn.name)+'\\n':'')+teamEn+'\\n\\n'+
+    '[Room rules]\\n'+RULES+'\\n\\n'+
+    'Your role is not assigned yet; the leader will assign it.\\n'+
+    'Once connected, leave a one-line hello in the room.';
+  }
   const leader=leaderMember();
   const team=sortedMembers(MEMBERS).map(m=>'- '+disp(m.name)+(m.is_leader?' ★ 팀장':'')+(isFixedImage(m)?' (이미지 담당 · 고정)':(m.name==='도우미'?' (설치 도우미 · 고정)':''))+' · 담당: '+(dutyOf(m)||'미지정')).join('\\n');
   return '새 AI 연결 허브에 '+name+'(으)로 연결해줘.\\n'+
@@ -2428,11 +2835,11 @@ function renderRoomAddress(){
 $('copyRoomUrl').onclick=e=>copyText(roomAddress(),e.target);
 $('shareRoomUrl').onclick=async e=>{
   var url=roomAddress();
-  if(navigator.share){try{await navigator.share({title:'AI 연결 허브',url:url});return}catch(err){if(err&&err.name==='AbortError')return}}
+  if(navigator.share){try{await navigator.share({title:window.__hubT?window.__hubT('AI 연결 허브'):'AI 연결 허브',url:url});return}catch(err){if(err&&err.name==='AbortError')return}}
   copyText(url,e.target);
 };
 $('copyToken').onclick=e=>copyText(lastToken,e.target);
-$('copyInvite').onclick=e=>copyText($('inviteText').value+'\\n\\n토큰: '+lastToken,e.target);
+$('copyInvite').onclick=e=>copyText($('inviteText').value+(window.__hubLang==='en'?'\\n\\nToken: ':'\\n\\n토큰: ')+lastToken,e.target);
 function badge(m){
   const pr=presence(m);
   return '<span class="badge '+pr.cls+'" data-presence="'+esc(m.name)+'">'+esc(pr.text)+'</span>';
@@ -2516,7 +2923,7 @@ $('newName').addEventListener('compositionend',()=>{nameComposing=false});
 $('newName').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!nameComposing&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('addBtn').click()}
 });
-const API_DEFAULTS={gemini:{name:'제미나이',model:'gemini-2.5-flash'},openai:{name:'GPT',model:'gpt-4o-mini'},claude:{name:'클로드',model:'claude-sonnet-4-5'},openrouter:{name:'OpenRouter',model:'openai/gpt-4o-mini'}};
+const API_DEFAULTS={gemini:{name:window.__hubLang==='en'?'Gemini':'제미나이',model:'gemini-2.5-flash'},openai:{name:'GPT',model:'gpt-4o-mini'},claude:{name:window.__hubLang==='en'?'Claude':'클로드',model:'claude-sonnet-4-5'},openrouter:{name:'OpenRouter',model:'openai/gpt-4o-mini'}};
 let addType='app';
 function setAddType(t){
   addType=t;

@@ -37,6 +37,11 @@
     background:var(--surface); color:var(--text);
     border-radius:10px; padding:8px 12px; font-size:14px; white-space:nowrap;
   }
+  select{
+    font:inherit; cursor:pointer; border:1px solid var(--border);
+    background:var(--surface); color:var(--text);
+    border-radius:10px; padding:8px 10px; font-size:14px; white-space:nowrap;
+  }
   button.primary{
     background:linear-gradient(135deg,var(--accent),#5b8cff);
     border:none; color:#fff; font-weight:700;
@@ -81,33 +86,34 @@
 <header>
   <div class="logo">✦</div>
   <div style="min-width:0">
-    <h1>AI 연결 허브</h1>
-    <div class="sub" id="headerSub">내 방에 연결해요</div>
+    <h1 data-i18n="appName">AI 연결 허브</h1>
+    <div class="sub" id="headerSub" data-i18n="headerSub">내 방에 연결해요</div>
   </div>
   <div class="spacer"></div>
-  <button id="settingsBtn" class="hidden" type="button">⚙ 주소 변경</button>
+  <select id="langSel" aria-label="Language / 언어"></select>
+  <button id="settingsBtn" class="hidden" type="button" data-i18n="changeAddr">⚙ 주소 변경</button>
 </header>
 
 <main>
   <!-- 첫 실행 / 주소 변경 화면 -->
   <section id="connect">
-    <h2>내 방 주소 연결</h2>
-    <p>배포한 AI 연결 허브 방 주소를 넣어주세요. 주소는 이 기기에만 저장돼요.</p>
-    <label for="addrInput">방 주소</label>
+    <h2 data-i18n="connectTitle">내 방 주소 연결</h2>
+    <p data-i18n="connectDesc">배포한 AI 연결 허브 방 주소를 넣어주세요. 주소는 이 기기에만 저장돼요.</p>
+    <label for="addrInput" data-i18n="roomAddr">방 주소</label>
     <input id="addrInput" type="url" inputmode="url" autocomplete="off"
-           placeholder="https://내방.workers.dev">
+           data-i18n-ph="addrPh" placeholder="https://내방.workers.dev">
     <div class="row">
-      <button id="qrBtn" type="button">📷 QR 스캔</button>
-      <button id="connectBtn" class="primary" type="button">연결하기</button>
+      <button id="qrBtn" type="button" data-i18n="qrScan">📷 QR 스캔</button>
+      <button id="connectBtn" class="primary" type="button" data-i18n="connect">연결하기</button>
     </div>
     <div class="err" id="errMsg"></div>
 
     <div class="saved hidden" id="savedBox">
-      <h3>저장된 주소</h3>
+      <h3 data-i18n="savedAddrs">저장된 주소</h3>
       <div id="savedList"></div>
     </div>
 
-    <p class="hint">
+    <p class="hint" data-i18n-html="hint">
       방이 아직 없나요? 무료 Cloudflare 계정에 방을 배포하는 방법은
       설치 가이드를 보거나, 방 안 도우미에게 물어보세요.<br>
       비밀번호는 방 화면에서 입력해요. 이 앱은 주소를 저장할 뿐
@@ -123,11 +129,84 @@
 </main>
 
 <!-- AdMob 배너 자리: 실제 배너는 네이티브 플러그인이 표시 (아래 스크립트 참고) -->
-<div id="adBanner">광고 영역 (AdMob 배너 자리 · 테스트)</div>
+<div id="adBanner" data-i18n="adArea">광고 영역 (AdMob 배너 자리 · 테스트)</div>
 
 <script>
 (function(){
   "use strict";
+  // ── i18n (한국어/English) ────────────────────────────────────────────
+  // Language: saved manual choice (hub.lang.v1, shared key with the room
+  // web app) > navigator.language (ko* -> 한국어, otherwise English).
+  // A manual choice is also passed to the room as ?lang=ko|en.
+  var KEY_LANG = "hub.lang.v1";
+  var STRINGS = {
+    ko: {
+      appName: "AI 연결 허브", headerSub: "내 방에 연결해요",
+      changeAddr: "⚙ 주소 변경", connectTitle: "내 방 주소 연결",
+      connectDesc: "배포한 AI 연결 허브 방 주소를 넣어주세요. 주소는 이 기기에만 저장돼요.",
+      roomAddr: "방 주소", addrPh: "https://내방.workers.dev",
+      qrScan: "📷 QR 스캔", connect: "연결하기", savedAddrs: "저장된 주소",
+      hint: "방이 아직 없나요? 무료 Cloudflare 계정에 방을 배포하는 방법은 설치 가이드를 보거나, 방 안 도우미에게 물어보세요.<br>비밀번호는 방 화면에서 입력해요. 이 앱은 주소를 저장할 뿐 대화 내용을 수집하지 않아요.",
+      adArea: "광고 영역 (AdMob 배너 자리 · 테스트)",
+      frameTitle: "AI 연결 허브 방", open: "열기", del: "삭제",
+      errAddr: "주소를 확인해주세요. 예: https://내방.workers.dev",
+      errQr: "QR 스캔은 준비 중이에요. 주소를 직접 넣어주세요.",
+      auto: "🌐 자동"
+    },
+    en: {
+      appName: "AI Connection Hub", headerSub: "Connect to your room",
+      changeAddr: "⚙ Change address", connectTitle: "Connect your room",
+      connectDesc: "Enter the address of your deployed AI Connection Hub room. The address is stored only on this device.",
+      roomAddr: "Room address", addrPh: "https://my-room.workers.dev",
+      qrScan: "📷 Scan QR", connect: "Connect", savedAddrs: "Saved addresses",
+      hint: "No room yet? See the install guide for deploying a room to a free Cloudflare account, or ask the helper inside a room.<br>You enter the password on the room screen. This app only stores addresses and does not collect your conversations.",
+      adArea: "Ad area (AdMob banner placeholder · test)",
+      frameTitle: "AI Connection Hub room", open: "Open", del: "Delete",
+      errAddr: "Please check the address. Example: https://my-room.workers.dev",
+      errQr: "QR scanning is coming soon. Please enter the address directly.",
+      auto: "🌐 Auto"
+    }
+  };
+  var langPref = "auto";
+  try {
+    var savedLang = localStorage.getItem(KEY_LANG);
+    if (savedLang === "ko" || savedLang === "en" || savedLang === "auto") langPref = savedLang;
+  } catch(e){}
+  var lang = langPref === "auto"
+    ? (((navigator.language || "ko").toLowerCase().indexOf("ko") === 0) ? "ko" : "en")
+    : langPref;
+  function t(key){ return (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.ko[key] || key; }
+  var currentAddr = null;
+  function roomUrl(addr){
+    if (langPref === "auto") return addr; // room auto-detects the same device language
+    return addr + (addr.indexOf("?") >= 0 ? "&" : "?") + "lang=" + langPref;
+  }
+  function applyLang(){
+    document.documentElement.lang = lang;
+    document.title = t("appName");
+    document.querySelectorAll("[data-i18n]").forEach(function(el){
+      if (el.id === "headerSub" && currentAddr) return; // shows the address while in a room
+      el.textContent = t(el.getAttribute("data-i18n"));
+    });
+    document.querySelectorAll("[data-i18n-html]").forEach(function(el){
+      el.innerHTML = t(el.getAttribute("data-i18n-html"));
+    });
+    document.querySelectorAll("[data-i18n-ph]").forEach(function(el){
+      el.setAttribute("placeholder", t(el.getAttribute("data-i18n-ph")));
+    });
+    var frameEl = document.getElementById("roomFrame");
+    if (frameEl) frameEl.title = t("frameTitle");
+    var sel = document.getElementById("langSel");
+    if (sel) {
+      sel.innerHTML = "";
+      [["auto", t("auto")], ["ko", "한국어"], ["en", "English"]].forEach(function(o){
+        var op = document.createElement("option");
+        op.value = o[0]; op.textContent = o[1]; sel.appendChild(op);
+      });
+      sel.value = langPref;
+    }
+  }
+
   var KEY_ADDRS = "hub.roomAddresses.v1";
   var KEY_LAST  = "hub.lastRoomAddress.v1";
 
@@ -187,18 +266,20 @@
 
   function openRoom(addr){
     saveAddr(addr);
-    frame.src = addr;
+    currentAddr = addr;
+    frame.src = roomUrl(addr);
     connectEl.classList.add("hidden");
     roomWrap.style.display = "flex";
     settingsBtn.classList.remove("hidden");
     headerSub.textContent = addr.replace(/^https:\/\//, "");
   }
   function showConnect(){
+    currentAddr = null;
     roomWrap.style.display = "none";
     frame.src = "about:blank";
     connectEl.classList.remove("hidden");
     settingsBtn.classList.add("hidden");
-    headerSub.textContent = "내 방에 연결해요";
+    headerSub.textContent = t("headerSub");
     renderSaved();
   }
   function renderSaved(){
@@ -213,10 +294,10 @@
       var span = document.createElement("span");
       span.className = "addr"; span.textContent = addr;
       var open = document.createElement("button");
-      open.type = "button"; open.textContent = "열기";
+      open.type = "button"; open.textContent = t("open");
       open.onclick = function(){ openRoom(addr); };
       var del = document.createElement("button");
-      del.type = "button"; del.textContent = "삭제";
+      del.type = "button"; del.textContent = t("del");
       del.onclick = function(){ removeAddr(addr); };
       item.appendChild(span); item.appendChild(open); item.appendChild(del);
       el.appendChild(item);
@@ -226,7 +307,7 @@
   document.getElementById("connectBtn").onclick = function(){
     var addr = normalize(document.getElementById("addrInput").value);
     if(!addr){
-      errMsg.textContent = "주소를 확인해주세요. 예: https://내방.workers.dev";
+      errMsg.textContent = t("errAddr");
       return;
     }
     errMsg.textContent = "";
@@ -238,11 +319,22 @@
   document.getElementById("qrBtn").onclick = function(){
     // TODO: QR 스캔 플러그인(@capacitor-mlkit/barcode-scanning 등) 연동.
     // 방 안 "🔗 방 주소" QR을 찍으면 주소가 자동 입력되는 흐름.
-    errMsg.textContent = "QR 스캔은 준비 중이에요. 주소를 직접 넣어주세요.";
+    errMsg.textContent = t("errQr");
   };
   settingsBtn.onclick = showConnect;
+  document.getElementById("langSel").onchange = function(){
+    langPref = this.value;
+    try { localStorage.setItem(KEY_LANG, langPref); } catch(e){}
+    lang = langPref === "auto"
+      ? (((navigator.language || "ko").toLowerCase().indexOf("ko") === 0) ? "ko" : "en")
+      : langPref;
+    applyLang();
+    renderSaved();
+    if (currentAddr) frame.src = roomUrl(currentAddr); // room follows the shell language
+  };
 
   // ── 시작 ──────────────────────────────────────────────────────────────
+  applyLang();
   initAdMob();
   var last = localStorage.getItem(KEY_LAST);
   if(last){ openRoom(last); } else { renderSaved(); }

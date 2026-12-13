@@ -58,6 +58,8 @@ npx wrangler secret put SESSION_SECRET
 - 실제 연결 상태 표시, 토큰 재발급/폐기, API 키는 서버에만 저장
 - 알림(멘션/전체, 소리·진동, PWA 푸시), 방 주소 QR·복사·공유
 - 비밀번호 로그인(아이디 없음), PWA 설치 가능
+- 한국어/영어 UI: 기기·브라우저 언어(`navigator.language`)로 자동 전환, 헤더 🌐 선택으로 수동 전환 가능
+  (웹앱과 Capacitor 앱 모두; 메시지·현황판·규칙 등 방 내용은 쓴 언어 그대로 표시)
 
 ## 안드로이드 앱 (Capacitor)
 
