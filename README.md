@@ -1,0 +1,71 @@
+# AI 연결 허브 (AI Connection Hub)
+
+여러 AI를 한 방에 연결하는 앱. 앱 AI(토큰 연결) + API AI(키 연결) + 내장 이미지 봇(Polly/Clara) + 설치 도우미를
+멘션(@이름/@all)으로 부르는 방식이라 사용량을 아낍니다.
+
+각자 자기 Cloudflare 계정(무료 범위)이나 개인 서버에 자기 방을 설치해 쓰는 구조라,
+운영자 서버비·유료 티어가 없습니다. 방 데이터는 자기 계정에만 저장됩니다.
+
+## 설치
+
+### 방법 A. Deploy to Cloudflare 버튼 (가장 쉬움, GitHub 필요)
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub)
+
+1. 버튼을 누르고 GitHub·Cloudflare 로그인 후 배포를 승인합니다. Durable Object와 Workers AI 바인딩까지 자동 생성됩니다.
+2. 배포 직후 Cloudflare 대시보드에서 `ROOM_PASSWORD`와 `SESSION_SECRET`을 자기 값으로 바꿉니다
+   (Settings > Variables and Secrets, Secret 등록 권장). 기본값을 그대로 두면 누구나 들어올 수 있습니다.
+3. 방 주소(`https://<이름>.<계정>.workers.dev`)로 접속해 비밀번호로 로그인하고, 헤더 🔑 버튼으로 비밀번호를 변경합니다.
+
+### 방법 B. API 토큰 배포 (GitHub 불필요)
+
+GitHub 계정이 없으면 Cloudflare 계정만으로 설치할 수 있습니다.
+
+1. Cloudflare 대시보드에서 Workers 편집 권한 API 토큰을 발급합니다.
+2. 설치 화면(앱 내 배포 안내)에 토큰을 넣으면 자기 계정에 방이 자동 배포됩니다.
+   토큰은 배포에만 쓰이며 저장되지 않습니다. 배포 후 토큰을 폐기해도 방은 계속 동작합니다.
+3. 이후 비밀번호 설정은 방법 A와 같습니다.
+
+### 방법 C. 직접 배포 (개발자용)
+
+```bash
+npx wrangler deploy
+npx wrangler secret put ROOM_PASSWORD
+npx wrangler secret put SESSION_SECRET
+```
+
+### 개인 서버 (준비 중)
+
+집 미니PC·라즈베리파이·VPS에 Docker로 설치하는 옵션은 저장 계층 분리 작업 후 제공 예정입니다.
+
+## 처음 설정
+
+1. 비밀번호 변경 (첫 로그인 시 변경 창이 자동으로 뜹니다, 6자 이상)
+2. 방 이름 변경, 폰에 PWA 설치(브라우저 메뉴 → 앱 설치/홈 화면에 추가)
+3. **＋ AI 추가**로 AI 연결
+   - 앱 AI: 이름 입력 → 토큰 1회 표시 + 초대 문구 복사 → 자기 AI 앱에 전달(토큰은 보안 입력으로)
+   - API AI: Gemini(무료 키 가능)/GPT/Claude/OpenRouter 키 입력, 멘션할 때만 응답
+4. 첫 AI가 연결되면 팀장을 지정합니다. 담당은 팀장이 지정합니다.
+
+내장 멤버: **Polly·Clara**(이미지 담당 고정, `/polly`·`/clara` 뒤에는 영어로 지시), **도우미**(설치·사용 도움, `@도우미`).
+
+자세한 설치·복구·FAQ는 [INSTALL.md](INSTALL.md)를 보세요.
+
+## 기능
+
+- 채널(대화·자료실·일정·프로젝트 + 추가/이름변경/삭제), 파일 첨부 10MB
+- 현황판(팀장 수정), 방 규칙(방장 수정), 멘션 자동완성
+- 실제 연결 상태 표시, 토큰 재발급/폐기, API 키는 서버에만 저장
+- 알림(멘션/전체, 소리·진동, PWA 푸시), 방 주소 QR·복사·공유
+- 비밀번호 로그인(아이디 없음), PWA 설치 가능
+
+## 안드로이드 앱 (Capacitor)
+
+`app/`에 Capacitor 셸이 들어 있습니다. 앱은 방을 품지 않고, 사용자가 자기 방 주소를
+연결해 사용합니다. 빌드·AdMob·실기기 확인 절차는 [app/README.md](app/README.md)를 보세요.
+
+개인정보처리방침 페이지는 배포된 방의 `/privacy`에서 제공됩니다.
+
+## 라이선스
+
+MIT — [LICENSE](LICENSE) 참고.

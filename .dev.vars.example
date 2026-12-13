@@ -1,0 +1,3 @@
+# 로컬 개발용. 실제 값은 .dev.vars 에 넣고 커밋하지 마세요.
+ROOM_PASSWORD=change-me-please
+SESSION_SECRET=change-me-to-a-long-random-string

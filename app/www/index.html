@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 연결 허브</title>
+<style>
+  :root{
+    --bg:#0b0e1a; --surface:#161b30; --surface2:#1e2542;
+    --text:#eef1ff; --muted:#9aa3c7; --border:#2a3157;
+    --accent:#7c6cff; --accent2:#38bdf8;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:linear-gradient(180deg,#0b0e1a 0%,#101736 100%);
+    color:var(--text);
+    font-family:-apple-system,"Segoe UI","Malgun Gothic",sans-serif;
+    display:flex; flex-direction:column;
+  }
+  header{
+    display:flex; align-items:center; gap:10px;
+    padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+    border-bottom:1px solid var(--border);
+  }
+  .logo{
+    width:34px; height:34px; border-radius:10px; flex:none;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; color:#fff;
+  }
+  header h1{font-size:17px; font-weight:700;}
+  header .sub{font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  header .spacer{flex:1;}
+  button{
+    font:inherit; cursor:pointer; border:1px solid var(--border);
+    background:var(--surface); color:var(--text);
+    border-radius:10px; padding:8px 12px; font-size:14px; white-space:nowrap;
+  }
+  button.primary{
+    background:linear-gradient(135deg,var(--accent),#5b8cff);
+    border:none; color:#fff; font-weight:700;
+  }
+  main{flex:1; display:flex; flex-direction:column; min-height:0;}
+  /* 연결 화면 */
+  #connect{padding:22px 18px; overflow-y:auto;}
+  #connect h2{font-size:20px; margin-bottom:8px;}
+  #connect p{color:var(--muted); font-size:14px; line-height:1.55; margin-bottom:16px;}
+  label{display:block; font-size:13px; color:var(--muted); margin-bottom:6px;}
+  input[type=url],input[type=text]{
+    width:100%; font:inherit; font-size:16px; color:var(--text);
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:12px; padding:12px; margin-bottom:10px;
+  }
+  .row{display:flex; gap:8px;}
+  .row button{flex:1; padding:12px;}
+  .err{color:#fda4af; font-size:13px; min-height:18px; margin:8px 0;}
+  .saved{margin-top:22px;}
+  .saved h3{font-size:14px; color:var(--muted); margin-bottom:8px;}
+  .saved-item{
+    display:flex; align-items:center; gap:8px;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:12px; padding:10px 12px; margin-bottom:8px;
+  }
+  .saved-item .addr{flex:1; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .saved-item button{padding:6px 10px; font-size:13px;}
+  .hint{font-size:12px; color:var(--muted); line-height:1.6; margin-top:18px;}
+  /* 방 화면 */
+  #roomWrap{flex:1; display:none; flex-direction:column; min-height:0;}
+  #roomFrame{flex:1; width:100%; border:0; background:var(--bg);}
+  /* AdMob 배너 자리 (네이티브 플러그인이 이 영역 위에 배너를 띄움) */
+  #adBanner{
+    height:56px; flex:none; display:flex; align-items:center; justify-content:center;
+    background:var(--surface); border-top:1px solid var(--border);
+    color:var(--muted); font-size:12px; text-align:center; padding:0 10px;
+  }
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">✦</div>
+  <div style="min-width:0">
+    <h1>AI 연결 허브</h1>
+    <div class="sub" id="headerSub">내 방에 연결해요</div>
+  </div>
+  <div class="spacer"></div>
+  <button id="settingsBtn" class="hidden" type="button">⚙ 주소 변경</button>
+</header>
+
+<main>
+  <!-- 첫 실행 / 주소 변경 화면 -->
+  <section id="connect">
+    <h2>내 방 주소 연결</h2>
+    <p>배포한 AI 연결 허브 방 주소를 넣어주세요. 주소는 이 기기에만 저장돼요.</p>
+    <label for="addrInput">방 주소</label>
+    <input id="addrInput" type="url" inputmode="url" autocomplete="off"
+           placeholder="https://내방.workers.dev">
+    <div class="row">
+      <button id="qrBtn" type="button">📷 QR 스캔</button>
+      <button id="connectBtn" class="primary" type="button">연결하기</button>
+    </div>
+    <div class="err" id="errMsg"></div>
+
+    <div class="saved hidden" id="savedBox">
+      <h3>저장된 주소</h3>
+      <div id="savedList"></div>
+    </div>
+
+    <p class="hint">
+      방이 아직 없나요? 무료 Cloudflare 계정에 방을 배포하는 방법은
+      설치 가이드를 보거나, 방 안 도우미에게 물어보세요.<br>
+      비밀번호는 방 화면에서 입력해요. 이 앱은 주소를 저장할 뿐
+      대화 내용을 수집하지 않아요.
+    </p>
+  </section>
+
+  <!-- 방 화면 -->
+  <section id="roomWrap">
+    <iframe id="roomFrame" title="AI 연결 허브 방"
+            allow="clipboard-read; clipboard-write"></iframe>
+  </section>
+</main>
+
+<!-- AdMob 배너 자리: 실제 배너는 네이티브 플러그인이 표시 (아래 스크립트 참고) -->
+<div id="adBanner">광고 영역 (AdMob 배너 자리 · 테스트)</div>
+
+<script>
+(function(){
+  "use strict";
+  var KEY_ADDRS = "hub.roomAddresses.v1";
+  var KEY_LAST  = "hub.lastRoomAddress.v1";
+
+  // ── AdMob ─────────────────────────────────────────────────────────────
+  // TODO: 실제 광고 단위 ID로 교체. 아래는 Google 공식 테스트 ID.
+  var ADMOB_BANNER_TEST_ID = "ca-app-pub-3940256099942544/6300978111";
+  function initAdMob(){
+    var cap = window.Capacitor;
+    var AdMob = cap && cap.Plugins && cap.Plugins.AdMob;
+    if(!AdMob){ return; } // 브라우저 미리보기에서는 자리만 표시
+    AdMob.initialize({ initializeForTesting: true }).then(function(){
+      return AdMob.showBanner({
+        adId: ADMOB_BANNER_TEST_ID,
+        adSize: "ADAPTIVE_BANNER",
+        position: "BOTTOM_CENTER",
+        margin: 0,
+        isTesting: true
+      });
+    }).catch(function(e){ console.warn("AdMob 초기화 실패", e); });
+  }
+
+  // ── 주소 저장 ─────────────────────────────────────────────────────────
+  function loadAddrs(){
+    try { return JSON.parse(localStorage.getItem(KEY_ADDRS) || "[]"); }
+    catch(e){ return []; }
+  }
+  function saveAddr(addr){
+    var list = loadAddrs().filter(function(a){ return a !== addr; });
+    list.unshift(addr);
+    localStorage.setItem(KEY_ADDRS, JSON.stringify(list.slice(0, 10)));
+    localStorage.setItem(KEY_LAST, addr);
+  }
+  function removeAddr(addr){
+    var list = loadAddrs().filter(function(a){ return a !== addr; });
+    localStorage.setItem(KEY_ADDRS, JSON.stringify(list));
+    if(localStorage.getItem(KEY_LAST) === addr) localStorage.removeItem(KEY_LAST);
+    renderSaved();
+  }
+  function normalize(raw){
+    var v = (raw || "").trim();
+    if(!v) return null;
+    if(!/^https?:\/\//i.test(v)) v = "https://" + v;
+    try {
+      var u = new URL(v);
+      if(u.protocol !== "https:" && u.hostname !== "localhost") return null;
+      return u.origin + (u.pathname === "/" ? "" : u.pathname);
+    } catch(e){ return null; }
+  }
+
+  // ── 화면 전환 ─────────────────────────────────────────────────────────
+  var connectEl = document.getElementById("connect");
+  var roomWrap  = document.getElementById("roomWrap");
+  var frame     = document.getElementById("roomFrame");
+  var settingsBtn = document.getElementById("settingsBtn");
+  var headerSub = document.getElementById("headerSub");
+  var errMsg    = document.getElementById("errMsg");
+
+  function openRoom(addr){
+    saveAddr(addr);
+    frame.src = addr;
+    connectEl.classList.add("hidden");
+    roomWrap.style.display = "flex";
+    settingsBtn.classList.remove("hidden");
+    headerSub.textContent = addr.replace(/^https:\/\//, "");
+  }
+  function showConnect(){
+    roomWrap.style.display = "none";
+    frame.src = "about:blank";
+    connectEl.classList.remove("hidden");
+    settingsBtn.classList.add("hidden");
+    headerSub.textContent = "내 방에 연결해요";
+    renderSaved();
+  }
+  function renderSaved(){
+    var list = loadAddrs();
+    var box = document.getElementById("savedBox");
+    var el  = document.getElementById("savedList");
+    box.classList.toggle("hidden", list.length === 0);
+    el.innerHTML = "";
+    list.forEach(function(addr){
+      var item = document.createElement("div");
+      item.className = "saved-item";
+      var span = document.createElement("span");
+      span.className = "addr"; span.textContent = addr;
+      var open = document.createElement("button");
+      open.type = "button"; open.textContent = "열기";
+      open.onclick = function(){ openRoom(addr); };
+      var del = document.createElement("button");
+      del.type = "button"; del.textContent = "삭제";
+      del.onclick = function(){ removeAddr(addr); };
+      item.appendChild(span); item.appendChild(open); item.appendChild(del);
+      el.appendChild(item);
+    });
+  }
+
+  document.getElementById("connectBtn").onclick = function(){
+    var addr = normalize(document.getElementById("addrInput").value);
+    if(!addr){
+      errMsg.textContent = "주소를 확인해주세요. 예: https://내방.workers.dev";
+      return;
+    }
+    errMsg.textContent = "";
+    openRoom(addr);
+  };
+  document.getElementById("addrInput").addEventListener("keydown", function(e){
+    if(e.key === "Enter" && !e.isComposing) document.getElementById("connectBtn").click();
+  });
+  document.getElementById("qrBtn").onclick = function(){
+    // TODO: QR 스캔 플러그인(@capacitor-mlkit/barcode-scanning 등) 연동.
+    // 방 안 "🔗 방 주소" QR을 찍으면 주소가 자동 입력되는 흐름.
+    errMsg.textContent = "QR 스캔은 준비 중이에요. 주소를 직접 넣어주세요.";
+  };
+  settingsBtn.onclick = showConnect;
+
+  // ── 시작 ──────────────────────────────────────────────────────────────
+  initAdMob();
+  var last = localStorage.getItem(KEY_LAST);
+  if(last){ openRoom(last); } else { renderSaved(); }
+})();
+</script>
+</body>
+</html>

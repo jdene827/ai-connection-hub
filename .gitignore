@@ -1,0 +1,14 @@
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
+node_modules/
+secrets*.json
+*.local.json
+app/node_modules/
+app/android/
+app/ios/
+*.keystore
+*.jks
+key.properties
+google-services.json

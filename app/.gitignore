@@ -1,0 +1,8 @@
+node_modules/
+android/
+ios/
+*.keystore
+*.jks
+key.properties
+google-services.json
+.DS_Store
