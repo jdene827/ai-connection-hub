@@ -1,1 +1,20 @@
-{"dependencies":{"@capacitor-community/admob":"^6.0.0","@capacitor/android":"^6.0.0","@capacitor/core":"^6.0.0"},"description":"AI 연결 허브 — Capacitor 안드로이드 셸 (방 주소 연결 + AdMob)","devDependencies":{"@capacitor/cli":"^6.0.0","typescript":"^5.0.0"},"name":"ai-connection-hub-app","private":true,"scripts":{"open:android":"cap open android","sync":"cap sync"},"version":"1.0.2"}
+{
+  "name": "ai-connection-hub-app",
+  "version": "1.0.3",
+  "private": true,
+  "description": "AI 연결 허브 — Capacitor 안드로이드 셸 (방 주소 연결 + AdMob + FCM 푸시)",
+  "scripts": {
+    "sync": "cap sync",
+    "open:android": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor-community/admob": "^6.0.0",
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "@capacitor/push-notifications": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0",
+    "typescript": "^5.0.0"
+  }
+}

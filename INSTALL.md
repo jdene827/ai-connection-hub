@@ -64,6 +64,69 @@
   그래서 방을 열어 둔 채 방치해도 무료 한도를 거의 쓰지 않습니다.
 - API AI 비용은 각 제공자 정책대로 본인 키에 청구됩니다(Gemini 무료 한도 활용 가능).
 
+## 6. 앱 푸시 알림 (FCM) 설정
+
+안드로이드 앱에서 멘션 알림을 받으려면 FCM(Firebase Cloud Messaging) 설정이 필요합니다.
+**방 주인마다 자기 Firebase(무료)를 쓰는 구조**라, 운영자가 대신 보내주는 서버는 없습니다.
+웹(PWA) 푸시만으로 충분하면 이 절은 건너뛰어도 됩니다.
+
+1. **Firebase 프로젝트 만들기** — [console.firebase.google.com](https://console.firebase.google.com)에서
+   무료 프로젝트를 만듭니다. Google 애널리틱스는 꺼도 됩니다.
+2. **Android 앱 추가** — 프로젝트에 Android 앱을 추가하고 패키지명에
+   `com.jdene.aiconnectionhub`를 입력합니다.
+3. **`google-services.json` 받기** — 다운로드한 파일을 앱 빌드 시 `android/app/` 폴더에 넣습니다.
+   - ⚠️ **제약(솔직히)**: 이 파일은 **앱을 빌드하는 쪽이 빌드에 포함**해야 합니다. 즉 스토어에서 받은
+     앱은 그 앱을 배포한 사람의 Firebase 프로젝트로만 푸시를 받을 수 있고, 방마다 다른 Firebase를
+     쓰려면 앱도 그 프로젝트의 `google-services.json`으로 다시 빌드해야 합니다.
+     파일이 없는 빌드에서는 푸시만 꺼지고 앱·방 열기는 정상 동작합니다.
+4. **서비스 계정 키를 방에 등록** — Firebase 콘솔 → 프로젝트 설정 → **서비스 계정** →
+   **새 비공개 키 생성**으로 JSON 키를 내려받고, 그 **내용 전체**를 방의
+   **🔔 알림 설정 > 앱 푸시(FCM)**에 붙여넣습니다.
+   - 이 키는 내 방 서버에만 저장되고 방 채팅에 공개되지 않습니다. **다른 사람·다른 방과 공유하지 마세요.**
+     유출되면 Firebase 콘솔에서 키를 폐기하고 새로 발급하세요.
+5. **켜고 테스트** — 앱에서 내 방을 열고 알림 권한을 허용한 뒤, 방 🔔 알림 설정에서
+   앱 푸시를 켜고 테스트 알림을 보내 확인합니다. 알림을 누르면 해당 채널로 열립니다.
+
+### 내 방 고치기 / 앱 업데이트
+
+- 방 서버 코드는 **공개(MIT)**입니다. 기능을 바꾸거나 고치고 싶으면 **자기 AI(뮤즈 등)에게
+  이 저장소 코드를 고쳐달라고 하면** 자기 방을 원하는 대로 바꿀 수 있습니다. 바꾼 코드는
+  자기 Cloudflare 계정에 다시 배포하면 적용됩니다.
+- 반면 **앱 자체**는 각자 고치는 게 아니라 **스토어 업데이트**로 나갑니다. 앱을 최신으로
+  유지하면 새 기능(푸시 등)을 받을 수 있습니다.
+
+## 6-EN. App push notifications (FCM)
+
+To get mention alerts in the Android app, set up FCM (Firebase Cloud Messaging).
+**Each room owner uses their own free Firebase project** — there is no operator-run relay.
+Skip this section if web (PWA) push is enough.
+
+1. **Create a Firebase project** — at [console.firebase.google.com](https://console.firebase.google.com)
+   (free; Google Analytics can stay off).
+2. **Add an Android app** — add an Android app to the project with package name
+   `com.jdene.aiconnectionhub`.
+3. **Download `google-services.json`** — put it in `android/app/` when building the app.
+   - ⚠️ **Honest constraint**: whoever builds the app must include this file in the build.
+     A store-installed app can only receive pushes from the Firebase project it was built
+     with, so a room using a different Firebase project needs an app build made with that
+     project's `google-services.json`. Without the file, only push is off — the app and
+     room still work normally.
+4. **Register the service-account key in your room** — Firebase console → Project settings →
+   **Service accounts** → **Generate new private key**, then paste the **whole JSON** into
+   your room's **🔔 Notification settings > App push (FCM)**.
+   - The key stays on your own room server and is never shown in chat. **Never share it**
+     with anyone or another room; if it leaks, revoke it in the Firebase console and issue a new one.
+5. **Turn it on and test** — open your room in the app, allow notifications, enable app push
+   in the room's 🔔 settings, and send a test notification. Tapping it opens that channel.
+
+### Customizing your room / app updates
+
+- The room server code is **public (MIT)**. To change or fix anything, **ask your own AI
+  (e.g. Muse) to modify this repository's code** and redeploy to your own Cloudflare
+  account — your room becomes whatever you want.
+- The **app itself** is not customized per user; it ships through **store updates**.
+  Keep the app updated to get new features such as push.
+
 ## FAQ
 
 **Q. 비밀번호를 잊었어요.**
@@ -85,6 +148,11 @@
 
 **Q. 토큰/키를 실수로 방에 올렸어요.**
 앱 AI 토큰은 멤버 관리에서 재발급/폐기하고, API 키는 제공자 사이트에서 폐기 후 새 키로 교체하세요.
+
+**Q. 앱 푸시가 안 와요.**
+① 앱 알림 권한을 허용했는지, ② 방 🔔 알림 설정에서 앱 푸시가 켜져 있고 서비스 계정 키가
+등록됐는지, ③ 지금 쓰는 앱 빌드에 내 Firebase의 `google-services.json`이 포함됐는지(위 6절 제약)
+확인하세요. 앱에서 방을 한 번 열어야 토큰이 방에 등록됩니다.
 
 **Q. 여러 명이 같이 써도 되나요?**
 방 비밀번호를 아는 사람은 누구나 들어올 수 있습니다. 비밀번호는 팀원에게만 공유하고,

@@ -195,6 +195,7 @@
   // web app) > navigator.language (ko* -> 한국어, otherwise English).
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
+  var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
   var STRINGS = {
     ko: {
       appName: "AI 연결 허브", headerSub: "내 방에 연결해요",
@@ -261,9 +262,28 @@
     : langPref;
   function t(key){ return (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.ko[key] || key; }
   var currentAddr = null;
-  function roomUrl(addr){
-    if (langPref === "auto") return addr; // room auto-detects the same device language
-    return addr + (addr.indexOf("?") >= 0 ? "&" : "?") + "lang=" + langPref;
+  // Room URL + shell params: manual language (?lang=), FCM token
+  // (?fcm_token=&fcm_platform=android, the room registers it after login
+  // via POST /api/push/register), and any extra params (e.g. ?channel=
+  // from a tapped push notification).
+  function roomUrl(addr, extra){
+    var params = [];
+    if (langPref !== "auto") params.push("lang=" + langPref);
+    // auto: no lang param, room auto-detects the same device language
+    var fcmToken = null;
+    try { fcmToken = localStorage.getItem(KEY_FCM); } catch(e){}
+    if (fcmToken) {
+      params.push("fcm_token=" + encodeURIComponent(fcmToken));
+      params.push("fcm_platform=android");
+    }
+    if (extra) {
+      Object.keys(extra).forEach(function(k){
+        if (extra[k] != null && extra[k] !== "")
+          params.push(encodeURIComponent(k) + "=" + encodeURIComponent(extra[k]));
+      });
+    }
+    if (!params.length) return addr;
+    return addr + (addr.indexOf("?") >= 0 ? "&" : "?") + params.join("&");
   }
   function applyLang(){
     document.documentElement.lang = lang;
@@ -312,6 +332,50 @@
     }).catch(function(e){ console.warn("AdMob 초기화 실패", e); });
   }
 
+  // ── FCM 푸시 알림 ─────────────────────────────────────────────────────
+  // 각 방 주인이 자기 Firebase(무료)로 보내는 앱 푸시. 셸은 토큰만 받아
+  // 방 주소에 ?fcm_token= 으로 붙여 넘기고, 방 페이지가 로그인 후
+  // POST /api/push/register 로 등록한다.
+  // 브라우저 미리보기이거나 google-services.json 없이 빌드된 앱이면
+  // 플러그인이 없거나 등록이 실패할 수 있다 — 그 경우 푸시만 꺼지고
+  // 방 열기는 평소대로 동작해야 하므로 전부 try/catch로 감싼다.
+  function initPush(){
+    try {
+      var cap = window.Capacitor;
+      var Push = cap && cap.Plugins && cap.Plugins.PushNotifications;
+      if (!Push) return; // 브라우저 미리보기 등: 푸시 없이 진행
+      function listen(event, fn){
+        try {
+          var p = Push.addListener(event, fn);
+          if (p && p.catch) p.catch(function(e){ console.warn("FCM 리스너 실패", event, e); });
+        } catch(e){ console.warn("FCM 리스너 실패", event, e); }
+      }
+      listen("registration", function(token){
+        try {
+          if (token && token.value) localStorage.setItem(KEY_FCM, token.value);
+        } catch(e){}
+      });
+      listen("registrationError", function(e){
+        // google-services.json 없는 빌드 등. 푸시만 안 되고 앱은 정상.
+        console.warn("FCM 등록 실패 (푸시 꺼짐)", e);
+      });
+      listen("pushNotificationActionPerformed", function(action){
+        try {
+          var data = (action && action.notification && action.notification.data) || {};
+          var channelId = data.channel_id;
+          var last = localStorage.getItem(KEY_LAST);
+          if (!channelId || !last) return; // 갈 곳을 모르면 무시
+          openRoom(last, { channel: channelId });
+        } catch(e){ console.warn("푸시 탭 처리 실패", e); }
+      });
+      // 권한 요청은 기다리지 않는다(fire-and-forget). 토큰이 늦게 오면
+      // 다음에 방을 열 때부터 붙는다. 방 열기를 막으면 안 된다.
+      Push.requestPermissions().then(function(res){
+        if (res && res.receive === "granted") return Push.register();
+      }).catch(function(e){ console.warn("FCM 권한/등록 실패 (푸시 꺼짐)", e); });
+    } catch(e){ console.warn("FCM 초기화 실패 (푸시 꺼짐)", e); }
+  }
+
   // ── 주소 저장 ─────────────────────────────────────────────────────────
   function loadAddrs(){
     try { return JSON.parse(localStorage.getItem(KEY_ADDRS) || "[]"); }
@@ -349,13 +413,13 @@
   var headerSub = document.getElementById("headerSub");
   var errMsg    = document.getElementById("errMsg");
 
-  function openRoom(addr){
-    saveAddr(addr);
+  function openRoom(addr, extra){
+    saveAddr(addr); // 저장 주소는 파라미터 없는 깨끗한 주소로
     currentAddr = addr;
     // Top-level navigation (not iframe): in an iframe the room is a
     // third-party origin and its login session cookie gets blocked.
     // Android/browser Back returns to this address screen.
-    window.location.href = roomUrl(addr);
+    window.location.href = roomUrl(addr, extra);
   }
   function showConnect(){
     currentAddr = null;
@@ -432,6 +496,7 @@
 
   // ── 시작 ──────────────────────────────────────────────────────────────
   applyLang();
+  initPush(); // 자동 방 열기 전에 시작하되, 권한 응답을 기다리지는 않음
   initAdMob();
   var last = localStorage.getItem(KEY_LAST);
   if(last){ openRoom(last); } else { renderSaved(); }

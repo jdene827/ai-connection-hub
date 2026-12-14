@@ -142,6 +142,41 @@ function isOwnerMention(content, ownerName) {
   const text = String(content || "");
   return /(^|\s)@all(\s|$)/.test(text) || (!!ownerName && text.includes("@" + ownerName));
 }
+// ---- app push (FCM HTTP v1, per-owner Firebase project; no relay) ----
+// The room owner pastes their own Firebase service-account JSON in the
+// notification settings; it is stored only in this room's DO kv and never
+// returned to clients (only project_id + masked email + device count).
+function maskEmail(email) {
+  const s = String(email || "");
+  const at = s.indexOf("@");
+  if (at < 1) return s ? "***" : null;
+  return s.slice(0, 1) + "***@" + s.slice(at + 1);
+}
+function fcmPemToDer(pem) {
+  const b64 = String(pem || "")
+    .replace(/-----BEGIN [^-]+-----/g, "")
+    .replace(/-----END [^-]+-----/g, "")
+    .replace(/\s/g, "");
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out.buffer;
+}
+async function fcmServiceAccountJwt(sa, nowSec) {
+  const iat = nowSec || Math.floor(Date.now() / 1000);
+  const enc = (o) => b64urlEncode(new TextEncoder().encode(JSON.stringify(o)));
+  const unsigned = enc({ alg: "RS256", typ: "JWT" }) + "." + enc({
+    iss: sa.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token",
+    iat, exp: iat + 3600 });
+  const key = await crypto.subtle.importKey("pkcs8", fcmPemToDer(sa.private_key),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key,
+    new TextEncoder().encode(unsigned));
+  return unsigned + "." + b64urlEncode(sig);
+}
+// ---- end app push ----
 // ---- end web push ----
 
 export class Room {
@@ -163,6 +198,9 @@ export class Room {
       sort INTEGER, is_default INTEGER DEFAULT 0, created_at INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS push_subs(
       endpoint TEXT PRIMARY KEY, p256dh TEXT, auth TEXT, mode TEXT,
+      created_at INTEGER, last_ok_at INTEGER)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS fcm_tokens(
+      token TEXT PRIMARY KEY, platform TEXT, mode TEXT,
       created_at INTEGER, last_ok_at INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS members(
       name TEXT PRIMARY KEY, color TEXT, role TEXT, kind TEXT,
@@ -324,12 +362,12 @@ export class Room {
     try {
       const owner = this.ownerName();
       if (!msg || msg.author === owner) return;
-      const subs = [...this.sql.exec("SELECT endpoint,p256dh,auth,mode FROM push_subs")];
-      if (!subs.length) return;
       const mention = isOwnerMention(msg.content, owner);
+      const subs = [...this.sql.exec("SELECT endpoint,p256dh,auth,mode FROM push_subs")];
       const targets = subs.filter(su => su.mode === "all" || mention);
-      if (!targets.length) return;
-      const vapid = await this.ensureVapid();
+      const fcmTokens = [...this.sql.exec("SELECT token,platform,mode FROM fcm_tokens")]
+        .filter(t => t.mode === "all" || mention);
+      if (!targets.length && !fcmTokens.length) return;
       const room = this.getKv("room_name") || "AI 연결 허브";
       const payload = {
         title: room + " · #" + (msg.channel || "대화"),
@@ -337,17 +375,97 @@ export class Room {
         url: "/?channel=" + msg.channel_id,
         tag: "airoom-" + msg.channel_id,
         channel_id: msg.channel_id, message_id: msg.id };
-      for (const su of targets) {
-        try {
-          const r = await sendWebPush(su, payload, vapid);
-          if (r.status === 404 || r.status === 410)
-            this.sql.exec("DELETE FROM push_subs WHERE endpoint=?", su.endpoint);
-          else if (r.ok || r.status === 201)
-            this.sql.exec("UPDATE push_subs SET last_ok_at=? WHERE endpoint=?", Date.now(), su.endpoint);
-        } catch (e) { /* one bad subscription must not stop the rest */ }
+      if (targets.length) {
+        const vapid = await this.ensureVapid();
+        for (const su of targets) {
+          try {
+            const r = await sendWebPush(su, payload, vapid);
+            if (r.status === 404 || r.status === 410)
+              this.sql.exec("DELETE FROM push_subs WHERE endpoint=?", su.endpoint);
+            else if (r.ok || r.status === 201)
+              this.sql.exec("UPDATE push_subs SET last_ok_at=? WHERE endpoint=?", Date.now(), su.endpoint);
+          } catch (e) { /* one bad subscription must not stop the rest */ }
+        }
       }
+      if (fcmTokens.length) await this.sendFcm(fcmTokens, payload).catch(() => {});
     } catch (e) { /* push is best-effort */ }
   }
+  fcmServiceAccount() {
+    try {
+      const raw = this.getKv("fcm_service_account");
+      if (!raw) return null;
+      const sa = JSON.parse(raw);
+      if (!sa || !sa.project_id || !sa.client_email || !sa.private_key) return null;
+      return sa;
+    } catch (e) { return null; }
+  }
+  fcmSettingsInfo() {
+    const sa = this.fcmServiceAccount();
+    const devices = this.sql.exec("SELECT COUNT(*) AS c FROM fcm_tokens").one().c;
+    return { configured: !!sa,
+      project_id: sa ? sa.project_id : null,
+      client_email_masked: sa ? maskEmail(sa.client_email) : null,
+      devices };
+  }
+  async fcmAccessToken(sa) {
+    const now = Math.floor(Date.now() / 1000);
+    const cacheKey = sa.project_id + "|" + sa.client_email;
+    if (this._fcmAccessToken && this._fcmAccessToken.key === cacheKey &&
+        this._fcmAccessToken.exp > now + 60)
+      return this._fcmAccessToken.value;
+    const jwt = await fcmServiceAccountJwt(sa, now);
+    const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "grant_type=" + encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer") +
+        "&assertion=" + encodeURIComponent(jwt) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.access_token) throw new Error("fcm oauth " + r.status);
+    this._fcmAccessToken = { key: cacheKey, value: d.access_token,
+      exp: now + (Number(d.expires_in) || 3600) };
+    return d.access_token;
+  }
+  // Best-effort FCM send to the given token rows. Returns {sent,total};
+  // prunes tokens FCM reports as unregistered/invalid. Never throws.
+  async sendFcm(tokens, payload) {
+    const total = tokens.length;
+    if (!total) return { sent: 0, total: 0 };
+    const sa = this.fcmServiceAccount();
+    if (!sa) return { sent: 0, total };
+    let accessToken;
+    try { accessToken = await this.fcmAccessToken(sa); }
+    catch (e) { return { sent: 0, total }; }
+    let sent = 0;
+    for (const row of tokens) {
+      try {
+        const channelId = payload.channel_id === undefined || payload.channel_id === null
+          ? "" : String(payload.channel_id);
+        const r = await fetch("https://fcm.googleapis.com/v1/projects/" +
+          encodeURIComponent(sa.project_id) + "/messages:send", { method: "POST",
+          headers: { "Content-Type": "application/json",
+            "Authorization": "Bearer " + accessToken },
+          body: JSON.stringify({ message: {
+            token: row.token,
+            notification: { title: payload.title, body: payload.body },
+            data: { channel_id: channelId,
+              message_id: payload.message_id === undefined || payload.message_id === null
+                ? "" : String(payload.message_id),
+              url: payload.url || ("/?channel=" + channelId) },
+            android: { priority: "high",
+              notification: { tag: "airoom-" + channelId } } } }) });
+        if (r.ok) { sent++;
+          this.sql.exec("UPDATE fcm_tokens SET last_ok_at=? WHERE token=?",
+            Date.now(), row.token);
+        } else {
+          const text = await r.text().catch(() => "");
+          if (r.status === 404 || text.includes("UNREGISTERED") ||
+              (text.includes("INVALID_ARGUMENT") && /registration token/i.test(text)))
+            this.sql.exec("DELETE FROM fcm_tokens WHERE token=?", row.token);
+        }
+      } catch (e) { /* one bad token must not stop the rest */ }
+    }
+    return { sent, total };
+  }
+
   setKv(k, v) { this.sql.exec("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v); }
   getKv(k) { const r = [...this.sql.exec("SELECT v FROM kv WHERE k=?", k)]; return r.length ? r[0].v : null; }
   // 방 비밀번호: 고정 기본 비밀번호 없음. 첫 접속 때 사용자가 정한 비밀번호를
@@ -804,25 +922,80 @@ export class Room {
       const count = this.sql.exec("SELECT COUNT(*) AS c FROM push_subs").one().c;
       return Response.json({ ok: true, subscriptions: count });
     }
+    if (url.pathname === "/push/register" && req.method === "POST") {
+      const { token, platform, mode } = await req.json().catch(() => ({}));
+      const tok = String(token || "").trim();
+      if (tok.length < 10 || tok.length > 500)
+        return Response.json({ error: "앱 푸시 토큰이 올바르지 않아요" }, { status: 400 });
+      const m = mode === "all" ? "all" : "mention";
+      const plat = String(platform || "android").slice(0, 32) || "android";
+      this.sql.exec(`INSERT INTO fcm_tokens(token,platform,mode,created_at) VALUES(?,?,?,?)
+        ON CONFLICT(token) DO UPDATE SET platform=excluded.platform, mode=excluded.mode`,
+        tok, plat, m, Date.now());
+      const devices = this.sql.exec("SELECT COUNT(*) AS c FROM fcm_tokens").one().c;
+      return Response.json({ ok: true, mode: m, platform: plat, devices });
+    }
+    if (url.pathname === "/push/register" && req.method === "DELETE") {
+      const { token } = await req.json().catch(() => ({}));
+      if (token) this.sql.exec("DELETE FROM fcm_tokens WHERE token=?", String(token).trim());
+      const devices = this.sql.exec("SELECT COUNT(*) AS c FROM fcm_tokens").one().c;
+      return Response.json({ ok: true, devices });
+    }
+    if (url.pathname === "/push/fcm-settings" && req.method === "GET") {
+      return Response.json(this.fcmSettingsInfo());
+    }
+    if (url.pathname === "/push/fcm-settings" && req.method === "PUT") {
+      const body = await req.json().catch(() => ({}));
+      const raw = body ? body.service_account : undefined;
+      if (raw === null) {
+        this.sql.exec("DELETE FROM kv WHERE k=?", "fcm_service_account");
+        this._fcmAccessToken = null;
+        return Response.json({ ok: true, ...this.fcmSettingsInfo() });
+      }
+      let sa = raw;
+      if (typeof raw === "string") {
+        try { sa = JSON.parse(raw); }
+        catch (e) { return Response.json({ error: "서비스 계정 JSON 형식이 올바르지 않아요" }, { status: 400 }); }
+      }
+      if (!sa || typeof sa !== "object" ||
+          !String(sa.project_id || "").trim() ||
+          !String(sa.client_email || "").trim() ||
+          !String(sa.private_key || "").trim())
+        return Response.json({ error: "서비스 계정 JSON에 project_id·client_email·private_key가 필요해요" }, { status: 400 });
+      this.setKv("fcm_service_account", JSON.stringify({
+        project_id: String(sa.project_id).trim(),
+        client_email: String(sa.client_email).trim(),
+        private_key: String(sa.private_key) }));
+      this._fcmAccessToken = null;
+      return Response.json({ ok: true, ...this.fcmSettingsInfo() });
+    }
     if (url.pathname === "/push/test" && req.method === "POST") {
       const subs = [...this.sql.exec("SELECT endpoint,p256dh,auth,mode FROM push_subs")];
-      if (!subs.length) return Response.json({ ok: false, sent: 0, error: "등록된 알림 기기가 없어요. 먼저 알림을 켜 주세요." });
-      const vapid = await this.ensureVapid();
+      const fcmTokens = [...this.sql.exec("SELECT token,platform,mode FROM fcm_tokens")];
+      if (!subs.length && !fcmTokens.length)
+        return Response.json({ ok: false, sent: 0, total: 0, fcm_sent: 0, fcm_total: 0,
+          error: "등록된 알림 기기가 없어요. 먼저 알림을 켜 주세요." });
       const room = this.getKv("room_name") || "AI 연결 허브";
+      const payload = { title: room + " 알림 테스트",
+        body: "알림이 잘 도착했어요. 이제 멘션이 오면 알려드릴게요.",
+        url: "/", tag: "airoom-test", channel_id: "", message_id: "" };
       let sent = 0; const results = [];
-      for (const su of subs) {
-        try {
-          const r = await sendWebPush(su, { title: room + " 알림 테스트",
-            body: "알림이 잘 도착했어요. 이제 멘션이 오면 알려드릴게요.",
-            url: "/", tag: "airoom-test" }, vapid);
-          results.push(r.status);
-          if (r.ok || r.status === 201) { sent++;
-            this.sql.exec("UPDATE push_subs SET last_ok_at=? WHERE endpoint=?", Date.now(), su.endpoint); }
-          if (r.status === 404 || r.status === 410)
-            this.sql.exec("DELETE FROM push_subs WHERE endpoint=?", su.endpoint);
-        } catch (e) { results.push(0); }
+      if (subs.length) {
+        const vapid = await this.ensureVapid();
+        for (const su of subs) {
+          try {
+            const r = await sendWebPush(su, payload, vapid);
+            results.push(r.status);
+            if (r.ok || r.status === 201) { sent++;
+              this.sql.exec("UPDATE push_subs SET last_ok_at=? WHERE endpoint=?", Date.now(), su.endpoint); }
+            if (r.status === 404 || r.status === 410)
+              this.sql.exec("DELETE FROM push_subs WHERE endpoint=?", su.endpoint);
+          } catch (e) { results.push(0); }
+        }
       }
-      return Response.json({ ok: sent > 0, sent, total: subs.length, results });
+      const fcm = await this.sendFcm(fcmTokens, payload).catch(() => ({ sent: 0, total: fcmTokens.length }));
+      return Response.json({ ok: sent > 0 || fcm.sent > 0, sent, total: subs.length,
+        fcm_sent: fcm.sent, fcm_total: fcm.total, results });
     }
     if (url.pathname === "/board" && req.method === "PUT") {
       const { board } = await req.json();
@@ -1028,7 +1201,8 @@ const HELPER_SYSTEM = `너는 AI 연결 허브 앱에 처음부터 내장된 설
 - 팀장·담당: 팀장은 한 명만, 방장이 멤버 관리에서 지정해. 담당은 팀장이 지정해(방장도 바꿀 수 있어). Polly·Clara·도우미 담당은 고정이라 못 바꿔.
 - 규칙: @이름이나 @all 로 불릴 때만 답하기, 업무 지시면 진행 여부 답하기, 계정·결제·개인정보와 토큰·API 키는 방에 올리지 않기.
 - 현황판은 팀장 쪽에서 수정해. 방 규칙 카드는 방장만 수정할 수 있어.
-- 알림: 헤더 🔔 알림 버튼에서 켜고 끌 수 있어. 멘션만/전체 범위, 소리, 진동을 고를 수 있고 테스트 알림도 보낼 수 있어. 켜면 브라우저가 알림 허용을 물어봐. 안드로이드는 홈 화면에 앱(PWA)으로 설치하면 앱을 닫아도 푸시 알림이 와. 아이폰은 iOS 16.4 이상에서 홈 화면에 추가한 앱에서만 푸시가 되고, 사파리 탭에서는 안 될 수 있어. 알림이 안 오면 알림 허용 여부와 앱 설치 여부를 먼저 확인하게 안내해.
+- 알림: 헤더 🔔 알림 버튼에서 켜고 끌 수 있어. 멘션만/전체 범위, 소리, 진동을 고를 수 있고 테스트 알림도 보낼 수 있어. 켜면 브라우저가 알림 허용을 물어봐. 안드로이드 앱 푸시는 방장이 자기 Firebase 프로젝트(무료)를 만들어 🔔 알림 설정 아래 앱 푸시(FCM)에 서비스 계정 키 JSON을 넣어야 해(google-services.json은 앱 빌드용, 서비스 계정 키는 방에 올리지 말고 설정 칸에만). 브라우저는 홈 화면에 앱(PWA)으로 설치하면 앱을 닫아도 푸시 알림이 와. 아이폰은 iOS 16.4 이상에서 홈 화면에 추가한 앱에서만 푸시가 되고, 사파리 탭에서는 안 될 수 있어. 알림이 안 오면 알림 허용 여부, 앱 설치 여부, 앱이면 FCM 설정 여부를 먼저 확인하게 안내해.
+- 방 서버 코드는 공개(MIT)야. 자기 방을 바꾸고 싶으면 자기 AI(뮤즈 등)에게 고쳐달라고 하면 돼 — 공개 코드를 받아 수정해서 자기 Cloudflare(또는 개인 서버)에 다시 배포하면 자기 방만 바뀌어. 앱 자체(스토어 앱)는 스토어 업데이트로 나가.
 답할 때 다른 AI를 @멘션으로 부르지 마. 비밀번호·토큰·API 키 값을 물어보거나 말하지 마.`;
 async function callHelper(env, data) {
   const team = (data.members || []).map(m => "- " + m.name + (m.is_leader ? " ★ 팀장" : "") + " · 담당: " + (m.duty || "미지정")).join("\n");
@@ -1122,7 +1296,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-connection-hub-v20';",
+  "const CACHE='ai-connection-hub-v21';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png','/icons/icon-512.png'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -1243,6 +1417,22 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 #notiToggle.off{background:rgba(251,113,133,.16);color:#fda4af;border:1px solid rgba(251,113,133,.5)}
 #notiTest{border:1px solid var(--line);background:rgba(148,163,255,.1);color:var(--text)}
 #notiMsg{color:var(--muted);font-size:13px;line-height:1.6;min-height:20px;margin-top:10px}
+.fcmBox{margin-top:20px;padding:16px;border-radius:16px;background:rgba(56,189,248,.07);border:1px solid rgba(56,189,248,.3)}
+.fcmBox h3{margin:0 0 8px;font-size:15px}
+.fcmBox .fcmDesc{margin:0;color:var(--muted);font-size:12.5px;line-height:1.6}
+#fcmStatus{margin-top:11px;font-size:13px;font-weight:700;line-height:1.6;color:#bcd2ff;word-break:break-all}
+.fcmSteps{margin:11px 0;padding-left:20px;color:var(--muted);font-size:12.5px;line-height:1.7}
+.fcmSteps b{color:var(--text)}
+#fcmSaInput{width:100%;min-height:96px;padding:11px 12px;border-radius:11px;border:1px solid var(--line);background:rgba(11,14,26,.8);color:var(--text);font-size:12px;line-height:1.5;font-family:monospace;resize:vertical;outline:none;box-sizing:border-box}
+#fcmSaInput:focus{border-color:rgba(56,189,248,.6)}
+.fcmBtns{display:flex;gap:8px;margin-top:9px}
+.fcmBtns button{flex:1;padding:11px;border-radius:11px;font-weight:800;font-size:13.5px}
+#fcmSave{border:0;color:#fff;background:linear-gradient(135deg,var(--accent),#5b8cff)}
+#fcmDelete{border:1px solid rgba(251,113,133,.5);background:rgba(251,113,133,.12);color:#fda4af}
+#fcmMsg{color:var(--muted);font-size:13px;line-height:1.6;min-height:20px;margin-top:9px}
+#guideBody{padding-top:14px}
+#guideBody p{margin:0 0 10px}
+#guideBody .obBtns{margin-top:14px}
 .chtab.unread .udot{display:inline-block}
 .chtab.on .udot{display:none}
 #chAdd{flex-shrink:0;padding:8px 12px;border-radius:99px;background:none;border:1px dashed rgba(148,163,255,.4);
@@ -1336,14 +1526,14 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
   background:linear-gradient(135deg,rgba(124,92,255,.24),rgba(56,189,248,.12));
   border:1px solid rgba(124,92,255,.5);padding:18px}
 #onboarding.show{display:block}
-#onboarding h2{margin:0 0 7px;font-size:19px;font-weight:800;letter-spacing:-.02em}
-#onboarding p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.6}
-#onboarding ol{margin:14px 0;padding-left:22px;line-height:1.75;font-size:14.5px}
-#onboarding ol b{color:#ddd3ff}
-#onboarding .obBtns{display:flex;gap:8px;flex-wrap:wrap}
-#onboarding .obMain{border:0;border-radius:12px;padding:12px 16px;color:#fff;font-size:14.5px;font-weight:800;
+#onboarding h2,#guideBody h2{margin:0 0 7px;font-size:19px;font-weight:800;letter-spacing:-.02em}
+#onboarding p,#guideBody p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.6}
+#onboarding ol,#guideBody ol{margin:14px 0;padding-left:22px;line-height:1.75;font-size:14.5px}
+#onboarding ol b,#guideBody ol b{color:#ddd3ff}
+#onboarding .obBtns,#guideBody .obBtns{display:flex;gap:8px;flex-wrap:wrap}
+#onboarding .obMain,#guideBody .obMain{border:0;border-radius:12px;padding:12px 16px;color:#fff;font-size:14.5px;font-weight:800;
   background:linear-gradient(135deg,var(--accent),#5b8cff);box-shadow:0 6px 18px rgba(124,92,255,.4)}
-#onboarding .obSub{border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+#onboarding .obSub,#guideBody .obSub{border:1px solid var(--line);border-radius:12px;padding:12px 14px;
   background:rgba(148,163,255,.1);color:var(--muted);font-size:14px;font-weight:700}
 #helpBtn{width:38px;padding:8px 0;text-align:center;font-weight:800}
 /* Mobile header: two rows (logo+titles / buttons). Without this the 5 buttons
@@ -1442,18 +1632,18 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 /* overlay itself is the ONLY scroll container; sheet is natural height inside it.
    No grid centering, no nested overflow, no backdrop-filter, no transform:
    that combination breaks touch scrolling on Android Chrome. */
-#overlay,#pwOverlay,#notiOverlay{position:fixed;inset:0;background:rgba(5,7,18,.78);
+#overlay,#pwOverlay,#notiOverlay,#guideOverlay{position:fixed;inset:0;background:rgba(5,7,18,.78);
   display:none;z-index:50;overflow-y:auto;overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch}
-#sheet,#pwSheet,#notiSheet{width:min(560px,100%);margin:0 auto;min-height:100%;
+#sheet,#pwSheet,#notiSheet,#guideSheet{width:min(560px,100%);margin:0 auto;min-height:100%;
   border-radius:0;
   background:var(--panel);border:1px solid var(--line);padding:0 20px calc(24px + env(safe-area-inset-bottom))}
-@media(min-width:700px){#sheet,#pwSheet,#notiSheet{margin:24px auto;min-height:0;border-radius:24px}}
+@media(min-width:700px){#sheet,#pwSheet,#notiSheet,#guideSheet{margin:24px auto;min-height:0;border-radius:24px}}
 .sheetHead{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;
   margin:0 -20px;padding:16px 20px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
-#sheet h2,#pwSheet h2,#notiSheet h2{margin:0;font-size:19px;font-weight:800}
-#sheet .desc,#pwSheet .desc,#notiSheet .desc{color:var(--muted);font-size:13px;line-height:1.6;margin:14px 0 16px}
-#sheet .x,#pwSheet .x,#notiSheet .x{flex-shrink:0;background:rgba(148,163,255,.1);border:1px solid var(--line);color:var(--muted);
+#sheet h2,#pwSheet h2,#notiSheet h2,#guideSheet h2{margin:0;font-size:19px;font-weight:800}
+#sheet .desc,#pwSheet .desc,#notiSheet .desc,#guideSheet .desc{color:var(--muted);font-size:13px;line-height:1.6;margin:14px 0 16px}
+#sheet .x,#pwSheet .x,#notiSheet .x,#guideSheet .x{flex-shrink:0;background:rgba(148,163,255,.1);border:1px solid var(--line);color:var(--muted);
   width:38px;height:38px;border-radius:11px;font-size:15px}
 .mrow{display:flex;align-items:center;gap:11px;padding:10px 6px;border-bottom:1px solid var(--line)}
 .mrow .avatar{width:38px;height:38px;font-size:16px}
@@ -1697,7 +1887,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 <div id="notiOverlay">
   <div id="notiSheet">
     <div class="sheetHead"><h2>🔔 알림 설정</h2><button class="x" id="closeNoti">✕</button></div>
-    <div class="desc">멘션이나 새 글이 오면 이 기기로 알려드려요. 안드로이드는 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시 알림이 와요. 아이폰은 iOS 16.4 이상에서 홈 화면에 추가한 앱에서만 푸시가 돼요.</div>
+    <div class="desc">멘션이나 새 글이 오면 이 기기로 알려드려요. 안드로이드 앱은 아래 앱 푸시(FCM) 설정이 필요하고, 브라우저는 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시 알림이 와요. 아이폰은 iOS 16.4 이상에서 홈 화면에 추가한 앱에서만 푸시가 돼요.</div>
     <div class="nrow"><div class="nt"><b>알림 범위</b><p>멘션만: @방장·@all 일 때만 · 전체: 모든 새 글</p></div>
       <div class="seg"><button id="notiModeMention">멘션만</button><button id="notiModeAll">전체</button></div></div>
     <div class="nrow"><div class="nt"><b>소리</b><p>앱이 열려 있을 때 새 글 소리</p></div>
@@ -1707,8 +1897,28 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     <button id="notiToggle">알림 켜기</button>
     <button id="notiTest">테스트 알림 보내기</button>
     <div id="notiMsg"></div>
+    <div class="fcmBox">
+      <h3>📱 앱 푸시 (FCM)</h3>
+      <p class="fcmDesc">안드로이드 앱으로 쓸 때 필요해요. 방장 본인 Firebase 프로젝트(무료)를 연결하면 앱을 닫아도 푸시가 와요. 웹/PWA 알림만 쓰면 설정하지 않아도 돼요.</p>
+      <div id="fcmStatus">앱 푸시 상태를 확인하고 있어요…</div>
+      <ol class="fcmSteps">
+        <li>Firebase 콘솔(console.firebase.google.com)에서 프로젝트 생성(무료)</li>
+        <li>Android 앱 등록: 패키지 이름 <b>com.jdene.aiconnectionhub</b> — google-services.json은 앱 빌드에 들어가요</li>
+        <li>프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성으로 받은 서비스 계정 키 JSON은 아래에 붙여넣어 저장해요. 키는 내 방 서버에만 저장되고 다시 표시되지 않아요.</li>
+      </ol>
+      <textarea id="fcmSaInput" placeholder="서비스 계정 키 JSON 붙여넣기 (여기에만 저장돼요)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></textarea>
+      <div class="fcmBtns"><button id="fcmSave" type="button">FCM 설정 저장</button><button id="fcmDelete" type="button">FCM 설정 삭제</button></div>
+      <div id="fcmMsg"></div>
+    </div>
   </div>
 </div>
+<div id="guideOverlay">
+  <div id="guideSheet">
+    <div class="sheetHead"><h2>？ 시작 안내</h2><button class="x" id="closeGuide">✕</button></div>
+    <div id="guideBody"></div>
+  </div>
+</div>
+
 
 <div id="login">
   <div class="card">
@@ -1826,7 +2036,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['방 입장 비밀번호를 바꿔요. 바꾸면 다음 입장부터 새 비밀번호를 써야 해요. 지금 로그인된 기기는 그대로 유지돼요.','Change the room entry password. The new password applies from your next entry; devices already signed in stay signed in.'],
     ['지금은 기본 비밀번호예요. 현재 비밀번호 칸에 방금 입력한 기본 비밀번호를 넣고, 내 비밀번호로 바꿔주세요.','This is still the default password. Enter the default password you just used as the current password, then set your own.'],
     ['내 비밀번호로 바꿔주세요','Set your own password'],
-    ['처음 오셨네요!<br>이 방의 비밀번호를 정해주세요. 다음부터 이 비밀번호로 입장해요.','Welcome! This is your first visit.<br>Set this room\'s password. You will use it to enter from now on.'],
+    ['처음 오셨네요!<br>이 방의 비밀번호를 정해주세요. 다음부터 이 비밀번호로 입장해요.','Welcome! This is your first visit.<br>Set this room\\'s password. You will use it to enter from now on.'],
     ['비밀번호 정하고 입장하기','Set password and enter'],
     ['설정 중…','Setting up…'],
     ['비밀번호는 6자 이상으로 해주세요.','Please use at least 6 characters.'],
@@ -1838,7 +2048,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['새 비밀번호 확인','Confirm new password'],
     ['새 비밀번호','New password'],
     ['🔔 알림 설정','🔔 Notification settings'],
-    ['멘션이나 새 글이 오면 이 기기로 알려드려요. 안드로이드는 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시 알림이 와요. 아이폰은 iOS 16.4 이상에서 홈 화면에 추가한 앱에서만 푸시가 돼요.','Get notified on this device for mentions and new messages. On Android, install the app to your home screen to receive push even when it is closed. On iPhone, push works only in the home-screen app on iOS 16.4+.'],
+    ['멘션이나 새 글이 오면 이 기기로 알려드려요. 안드로이드 앱은 아래 앱 푸시(FCM) 설정이 필요하고, 브라우저는 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시 알림이 와요. 아이폰은 iOS 16.4 이상에서 홈 화면에 추가한 앱에서만 푸시가 돼요.','Get notified on this device for mentions and new messages. The Android app needs the App push (FCM) setup below; in a browser, install the app to your home screen to receive push even when it is closed. On iPhone, push works only in the home-screen app on iOS 16.4+.'],
     ['알림 범위','Notification scope'],
     ['멘션만: @방장·@all 일 때만 · 전체: 모든 새 글','Mentions only: @방장·@all · All: every new message'],
     ['멘션만','Mentions only'],
@@ -1890,7 +2100,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['막히는 게 있으면 언제든 ','If you get stuck, ask '],
     ['에게 물어보세요. 설치부터 연결까지 단계별로 알려줘요.',' any time. It walks you through setup and connection step by step.'],
     ['알림:','Notifications:'],
-    [' 헤더 🔔 알림에서 켜면 멘션이 올 때 알려드려요. 폰 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시 알림이 와요.',' Turn them on with 🔔 in the header to be notified of mentions. Install the app to your phone home screen to get push even when it is closed.'],
+    [' 헤더 🔔 알림에서 켜면 멘션이 올 때 알려드려요. 브라우저는 폰 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시가 오고, 안드로이드 앱은 🔔 알림 안의 앱 푸시(FCM) 설정이 필요해요.',' Turn them on with 🔔 in the header to be notified of mentions. In a browser, install the app to your phone home screen to get push even when it is closed; the Android app needs the App push (FCM) setup inside 🔔 notifications.'],
     ['방 주소·복구:','Room address & recovery:'],
     [' 멤버 관리(＋ AI 추가) 위쪽에 방 주소와 QR이 있어요. 새 폰에서는 QR을 찍어 열고, 폰을 잃어버리면 Cloudflare 계정 → Workers & Pages에서 ai-connection-hub 주소를 다시 확인하세요. 비밀번호 변경은 헤더 🔑 비밀번호에서 해요.',' The room address and QR are at the top of Manage members (＋ Add AI). On a new phone, scan the QR to open it; if you lose your phone, check the ai-connection-hub address again in Cloudflare → Workers & Pages. Change the password from 🔑 Password in the header.'],
     ['＋ AI 추가 열기','Open ＋ Add AI'],
@@ -1948,8 +2158,8 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['변경에 실패했어요. 연결을 확인해 주세요','Failed to change. Please check your connection'],
     ['변경에 실패했어요','Failed to change'],
     ['비밀번호를 바꿨어요. 다음 입장부터 새 비밀번호를 쓰세요.','Password changed. Use the new password from your next entry.'],
-    ['이 브라우저는 알림을 지원하지 않아요. 폰 홈 화면에 앱으로 설치한 뒤 다시 열어 주세요.','This browser does not support notifications. Install the app to your phone home screen and open it again.'],
-    ['이 브라우저는 알림을 지원하지 않아요. 홈 화면에 앱으로 설치한 뒤 열어 주세요.','This browser does not support notifications. Install it to your home screen and open it there.'],
+    ['이 환경은 웹 푸시를 지원하지 않아요. 안드로이드 앱이면 아래 앱 푸시(FCM)를 설정해 주세요. 브라우저면 폰 홈 화면에 앱으로 설치한 뒤 다시 열어 주세요.','Web push is not supported here. In the Android app, set up App push (FCM) below. In a browser, install the app to your phone home screen and open it again.'],
+    ['이 환경은 웹 푸시를 지원하지 않아요. 안드로이드 앱이면 아래 앱 푸시(FCM)를 설정해 주세요. 브라우저면 홈 화면에 앱으로 설치한 뒤 열어 주세요.','Web push is not supported here. In the Android app, set up App push (FCM) below. In a browser, install it to your home screen and open it there.'],
     ['알림이 차단돼 있어요. 브라우저/앱 설정에서 이 사이트의 알림을 허용해 주세요.','Notifications are blocked. Allow notifications for this site in your browser/app settings.'],
     ['알림이 켜져 있어요. ','Notifications are on. You will be notified of '],
     ['모든 새 글','all new messages'],
@@ -1959,7 +2169,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['알림을 껐어요.','Notifications turned off.'],
     ['푸시 알림 기기를 등록하고 있어요…','Registering this device for push notifications…'],
     ['알림이 켜졌어요. 앱을 닫아도 푸시로 알려드려요.','Notifications are on. You will get push even when the app is closed.'],
-    ['앱 안 알림은 켜졌어요. 푸시 등록은 안 됐어요 — 홈 화면에 앱으로 설치했는지 확인해 주세요.','In-app notifications are on, but push registration failed — check that the app is installed to your home screen.'],
+    ['앱 안 알림은 켜졌어요. 웹 푸시 등록은 안 됐어요 — 안드로이드 앱이면 아래 앱 푸시(FCM) 설정을, 브라우저면 홈 화면 설치를 확인해 주세요.','In-app notifications are on, but web push registration failed — in the Android app check the App push (FCM) setup below; in a browser check the home-screen install.'],
     ['테스트 알림을 보내고 있어요…','Sending a test notification…'],
     ['테스트 알림을 ','Sent a test notification to '],
     ['개 기기로 보냈어요. 잠시 뒤 도착해요.',' device(s). It should arrive shortly.'],
@@ -2040,7 +2250,40 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['전체','All'],
     ['모델','Model'],
     ['방장','Owner'],
-    ['없음','none']
+    ['없음','none'],
+    ['？ 시작 안내','? Getting started'],
+    ['내 방 바꾸기:','Changing your room:'],
+    [' 방 서버 코드는 공개(MIT)라 자기 AI(뮤즈 등)에게 고쳐달라고 하면 자기 방을 바꿀 수 있어요. 앱 자체는 스토어 업데이트로 나가요.',' The room server code is public (MIT), so you can ask your own AI (such as Muse) to modify your own room. The app itself updates through the store.'],
+    ['📱 앱 푸시 (FCM)','📱 App push (FCM)'],
+    ['안드로이드 앱으로 쓸 때 필요해요. 방장 본인 Firebase 프로젝트(무료)를 연결하면 앱을 닫아도 푸시가 와요. 웹/PWA 알림만 쓰면 설정하지 않아도 돼요.','Needed when using the Android app. Connect your own Firebase project (free) to get push even when the app is closed. Skip this if you only use web/PWA notifications.'],
+    ['앱 푸시 상태를 확인하고 있어요…','Checking app push status…'],
+    ['Firebase 콘솔(console.firebase.google.com)에서 프로젝트 생성(무료)','Create a project in the Firebase console (console.firebase.google.com) — free'],
+    ['Android 앱 등록: 패키지 이름 ','Register an Android app with package name '],
+    [' — google-services.json은 앱 빌드에 들어가요',' — google-services.json goes into the app build'],
+    ['프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성으로 받은 서비스 계정 키 JSON은 아래에 붙여넣어 저장해요. 키는 내 방 서버에만 저장되고 다시 표시되지 않아요.','Paste the service-account key JSON from Project settings → Service accounts → Generate new private key below and save it. The key is stored only on your room server and is never shown again.'],
+    ['서비스 계정 키 JSON 붙여넣기 (여기에만 저장돼요)','Paste the service-account key JSON (stored only here)'],
+    ['FCM 설정 저장','Save FCM settings'],
+    ['FCM 설정 삭제','Delete FCM settings'],
+    ['✅ 앱 푸시 설정됨 · 프로젝트 ','✅ App push configured · Project '],
+    [' · 등록된 앱 기기: ',' · Registered app devices: '],
+    ['앱 푸시(FCM) 미설정 · 등록된 앱 기기: ','App push (FCM) not set up · Registered app devices: '],
+    [' — 아래 순서로 설정하면 앱 푸시가 와요.',' — follow the steps below to enable app push.'],
+    ['앱 푸시 상태를 불러오지 못했어요.','Could not load the app push status.'],
+    ['서비스 계정 키 JSON을 붙여넣어 주세요.','Please paste the service-account key JSON.'],
+    ['JSON 형식이 아니에요. 서비스 계정 키 파일 내용을 그대로 붙여넣어 주세요.','That is not JSON. Paste the service-account key file contents as-is.'],
+    ['저장하고 있어요…','Saving…'],
+    ['저장했어요. 이제 테스트 알림으로 앱 푸시를 확인해 보세요.','Saved. Now send a test notification to check app push.'],
+    ['FCM 설정 저장에 실패했어요. 연결을 확인해 주세요.','Failed to save FCM settings. Check your connection.'],
+    ['FCM 설정 저장에 실패했어요.','Failed to save FCM settings.'],
+    ['FCM 설정을 삭제할까요? 앱 푸시가 멈춰요.','Delete the FCM settings? App push will stop.'],
+    ['FCM 설정을 삭제했어요.','FCM settings deleted.'],
+    ['FCM 설정 삭제에 실패했어요. 연결을 확인해 주세요.','Failed to delete FCM settings. Check your connection.'],
+    ['FCM 설정 삭제에 실패했어요.','Failed to delete FCM settings.'],
+    ['앱 푸시 토큰이 올바르지 않아요','Invalid app push token'],
+    ['서비스 계정 JSON 형식이 올바르지 않아요','Invalid service-account JSON'],
+    ['서비스 계정 JSON에 project_id·client_email·private_key가 필요해요','The service-account JSON must include project_id, client_email, and private_key'],
+    ['방장만 앱 푸시 기기를 등록할 수 있어요','Only the owner can register app push devices'],
+    ['방장만 앱 푸시(FCM)를 설정할 수 있어요','Only the owner can configure app push (FCM)']
   ];
   DICT.sort(function(a,b){return b[0].length-a[0].length});
   function tr(s){
@@ -2234,17 +2477,18 @@ let leaderPromptDismissed=false;
 const onboardingPreview=new URLSearchParams(location.search).get('onboarding');
 function aiMembers(){return MEMBERS.filter(m=>m.kind==='ai'||m.kind==='api')}
 function connectedAiMembers(){return aiMembers().filter(m=>m.last_active_at||(m.kind==='api'&&m.has_api_key))}
-function guideHtml(title,intro){
-  return '<h2>'+title+'</h2><p>'+intro+'</p><ol>'+
+function guideHtml(title,intro,showClose){
+  return (title?'<h2>'+title+'</h2>':'')+'<p>'+intro+'</p><ol>'+
   '<li><b>＋ AI 추가</b>에서 AI 이름 넣기</li>'+
   '<li>앱 AI는 <b>초대 문구 복사</b>해서 자기 AI 앱에 붙여넣기 (토큰은 보안 입력으로 따로 넣어요). Gemini·GPT·Claude 같은 API AI는 <b>API AI</b>로 골라 키만 넣으면 돼요</li>'+
   '<li>AI가 들어오면 <b>팀장 지정</b>하기 — 담당은 팀장이 지정해요</li></ol>'+
   '<p>이미지 담당 <b>Polly</b>·<b>Clara</b>에게는 <b>영어로 지시</b>해야 해요. 예: <b>/polly a cute castle</b></p>'+
   '<p>막히는 게 있으면 언제든 <b>@도우미</b>에게 물어보세요. 설치부터 연결까지 단계별로 알려줘요.</p>'+
-  '<p><b>알림:</b> 헤더 🔔 알림에서 켜면 멘션이 올 때 알려드려요. 폰 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시 알림이 와요.</p>'+
+  '<p><b>알림:</b> 헤더 🔔 알림에서 켜면 멘션이 올 때 알려드려요. 브라우저는 폰 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시가 오고, 안드로이드 앱은 🔔 알림 안의 앱 푸시(FCM) 설정이 필요해요.</p>'+
   '<p><b>방 주소·복구:</b> 멤버 관리(＋ AI 추가) 위쪽에 방 주소와 QR이 있어요. 새 폰에서는 QR을 찍어 열고, 폰을 잃어버리면 Cloudflare 계정 → Workers &amp; Pages에서 ai-connection-hub 주소를 다시 확인하세요. 비밀번호 변경은 헤더 🔑 비밀번호에서 해요.</p>'+
+  '<p><b>내 방 바꾸기:</b> 방 서버 코드는 공개(MIT)라 자기 AI(뮤즈 등)에게 고쳐달라고 하면 자기 방을 바꿀 수 있어요. 앱 자체는 스토어 업데이트로 나가요.</p>'+
   '<div class="obBtns"><button class="obMain" data-ob="manage">＋ AI 추가 열기</button>'+
-  (guideForced?'<button class="obSub" data-ob="close">닫기</button>':'')+'</div>';
+  ((guideForced||showClose)?'<button class="obSub" data-ob="close">닫기</button>':'')+'</div>';
 }
 function renderOnboarding(){
   const box=$('onboarding');if(!box)return;
@@ -2269,10 +2513,12 @@ function renderOnboarding(){
   box.classList.toggle('show',!!html);
 }
 function openGuide(){
-  guideForced=true;renderOnboarding();
   $('overlay').style.display='none';
-  $('scroll').scrollTop=0;
+  $('guideBody').innerHTML=guideHtml('','이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Polly·Clara와 설치 도우미 @도우미는 이미 들어 있어요.',true);
+  $('guideOverlay').style.display='block';
+  $('guideOverlay').scrollTop=0;
 }
+function closeGuide(){$('guideOverlay').style.display='none'}
 function renderRules(){
   $('rules').textContent=RULES;
   const leader=leaderMember();
@@ -2325,6 +2571,81 @@ function render(m){
 let notiPrefs={enabled:false,mode:'mention',sound:true,vibrate:true};
 try{notiPrefs=Object.assign(notiPrefs,JSON.parse(localStorage.getItem('airoom-noti')||'{}'))}catch(e){}
 function saveNotiPrefs(){try{localStorage.setItem('airoom-noti',JSON.stringify(notiPrefs))}catch(e){}}
+/* ---------- app push (FCM): token from app shell / Capacitor bridge ---------- */
+let fcmToken=null,fcmPlatform='android';
+try{
+  const q=new URLSearchParams(location.search);
+  const qt=q.get('fcm_token');
+  if(qt){
+    fcmToken=qt;fcmPlatform=q.get('fcm_platform')||'android';
+    try{localStorage.setItem('airoom-fcm-token',fcmToken);
+      localStorage.setItem('airoom-fcm-platform',fcmPlatform)}catch(e){}
+    q.delete('fcm_token');q.delete('fcm_platform');
+    const qs=q.toString();
+    history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);
+  }else{
+    fcmToken=localStorage.getItem('airoom-fcm-token');
+    fcmPlatform=localStorage.getItem('airoom-fcm-platform')||'android';
+  }
+}catch(e){}
+async function registerFcmToken(){
+  if(!fcmToken)return false;
+  try{
+    const r=await fetch('/api/push/register',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({token:fcmToken,platform:fcmPlatform,mode:notiPrefs.mode})});
+    return r.ok;
+  }catch(e){return false}
+}
+async function unregisterFcmToken(){
+  if(!fcmToken)return;
+  try{await fetch('/api/push/register',{method:'DELETE',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({token:fcmToken})})}catch(e){}
+}
+function initCapacitorPush(){
+  try{
+    const PN=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications;
+    if(!PN)return;
+    if(PN.addListener){
+      PN.addListener('registration',t=>{
+        try{
+          const tok=t&&(t.value||t.token);
+          if(!tok)return;
+          fcmToken=tok;
+          try{fcmPlatform=(window.Capacitor.getPlatform&&window.Capacitor.getPlatform())||'android'}catch(e){}
+          try{localStorage.setItem('airoom-fcm-token',fcmToken);
+            localStorage.setItem('airoom-fcm-platform',fcmPlatform)}catch(e){}
+          registerFcmToken();
+        }catch(e){}
+      });
+      PN.addListener('pushNotificationActionPerformed',a=>{
+        try{
+          const d=(a&&a.notification&&a.notification.data)||{};
+          location.href='/?channel='+(d.channel_id||'');
+        }catch(e){}
+      });
+    }
+    (async()=>{
+      try{if(PN.requestPermissions)await PN.requestPermissions()}catch(e){}
+      try{if(PN.register)await PN.register()}catch(e){}
+    })();
+  }catch(e){}
+}
+initCapacitorPush();
+function fcmMsg(t){const e=$('fcmMsg');if(e)e.textContent=t||''}
+async function refreshFcmSettings(){
+  const el=$('fcmStatus');if(!el)return;
+  try{
+    const r=await fetch('/api/push/fcm-settings');
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error('fcm settings '+r.status);
+    el.textContent=d.configured
+      ?'✅ 앱 푸시 설정됨 · 프로젝트 '+d.project_id+' · '+(d.client_email_masked||'')+' · 등록된 앱 기기: '+d.devices
+      :'앱 푸시(FCM) 미설정 · 등록된 앱 기기: '+d.devices+' — 아래 순서로 설정하면 앱 푸시가 와요.';
+  }catch(e){el.textContent='앱 푸시 상태를 불러오지 못했어요.'}
+}
+
 let roomTitle='AI 연결 허브';
 function ownerName(){const o=MEMBERS.find(m=>m.kind==='owner');return o?o.name:'방장'}
 function isMentionForMe(m){
@@ -2425,16 +2746,16 @@ function renderNotiSettings(){
   $('notiSoundOff').classList.toggle('sel',!notiPrefs.sound);
   $('notiVibOn').classList.toggle('sel',!!notiPrefs.vibrate);
   $('notiVibOff').classList.toggle('sel',!notiPrefs.vibrate);
-  if(perm==='unsupported')notiMsg('이 브라우저는 알림을 지원하지 않아요. 폰 홈 화면에 앱으로 설치한 뒤 다시 열어 주세요.');
+  if(perm==='unsupported')notiMsg('이 환경은 웹 푸시를 지원하지 않아요. 안드로이드 앱이면 아래 앱 푸시(FCM)를 설정해 주세요. 브라우저면 폰 홈 화면에 앱으로 설치한 뒤 다시 열어 주세요.');
   else if(perm==='denied')notiMsg('알림이 차단돼 있어요. 브라우저/앱 설정에서 이 사이트의 알림을 허용해 주세요.');
   else if(notiPrefs.enabled)notiMsg('알림이 켜져 있어요. '+(notiPrefs.mode==='all'?'모든 새 글':'멘션(@'+ownerName()+'·@all)')+'을 알려드려요.');
   else notiMsg('알림을 켜면 브라우저가 허용을 물어봐요.');
 }
-function openNoti(){renderNotiSettings();$('notiOverlay').style.display='block';$('notiOverlay').scrollTop=0}
+function openNoti(){renderNotiSettings();$('notiOverlay').style.display='block';$('notiOverlay').scrollTop=0;registerFcmToken();refreshFcmSettings()}
 $('notiBtn').onclick=openNoti;
 $('closeNoti').onclick=()=>{$('notiOverlay').style.display='none'};
-$('notiModeMention').onclick=async()=>{notiPrefs.mode='mention';saveNotiPrefs();renderNotiSettings();await syncPushSubscription().catch(()=>{})};
-$('notiModeAll').onclick=async()=>{notiPrefs.mode='all';saveNotiPrefs();renderNotiSettings();await syncPushSubscription().catch(()=>{})};
+$('notiModeMention').onclick=async()=>{notiPrefs.mode='mention';saveNotiPrefs();renderNotiSettings();registerFcmToken();await syncPushSubscription().catch(()=>{})};
+$('notiModeAll').onclick=async()=>{notiPrefs.mode='all';saveNotiPrefs();renderNotiSettings();registerFcmToken();await syncPushSubscription().catch(()=>{})};
 $('notiSoundOn').onclick=()=>{notiPrefs.sound=true;saveNotiPrefs();renderNotiSettings();playBeep()};
 $('notiSoundOff').onclick=()=>{notiPrefs.sound=false;saveNotiPrefs();renderNotiSettings()};
 $('notiVibOn').onclick=()=>{notiPrefs.vibrate=true;saveNotiPrefs();renderNotiSettings();if(navigator.vibrate)navigator.vibrate(80)};
@@ -2443,11 +2764,12 @@ $('notiToggle').onclick=async()=>{
   if(notiPrefs.enabled){
     notiPrefs.enabled=false;saveNotiPrefs();renderNotiSettings();
     await removePushSubscription().catch(()=>{});
+    await unregisterFcmToken();
     notiMsg('알림을 껐어요.');
     schedulePoll();
     return;
   }
-  if(!('Notification' in window)){notiMsg('이 브라우저는 알림을 지원하지 않아요. 홈 화면에 앱으로 설치한 뒤 열어 주세요.');return}
+  if(!('Notification' in window)){notiMsg('이 환경은 웹 푸시를 지원하지 않아요. 안드로이드 앱이면 아래 앱 푸시(FCM)를 설정해 주세요. 브라우저면 홈 화면에 앱으로 설치한 뒤 열어 주세요.');return}
   playBeep(); // 사용자 동작 안에서 소리 권한을 열어둬요
   let perm=Notification.permission;
   if(perm==='default')perm=await Notification.requestPermission().catch(()=>'denied');
@@ -2455,8 +2777,9 @@ $('notiToggle').onclick=async()=>{
   notiPrefs.enabled=true;saveNotiPrefs();renderNotiSettings();
   notiMsg('푸시 알림 기기를 등록하고 있어요…');
   const ok=await syncPushSubscription().catch(()=>false);
+  registerFcmToken();
   notiMsg(ok?'알림이 켜졌어요. 앱을 닫아도 푸시로 알려드려요.'
-    :'앱 안 알림은 켜졌어요. 푸시 등록은 안 됐어요 — 홈 화면에 앱으로 설치했는지 확인해 주세요.');
+    :'앱 안 알림은 켜졌어요. 웹 푸시 등록은 안 됐어요 — 안드로이드 앱이면 아래 앱 푸시(FCM) 설정을, 브라우저면 홈 화면 설치를 확인해 주세요.');
   schedulePoll();
 };
 $('notiTest').onclick=async()=>{
@@ -2464,9 +2787,40 @@ $('notiTest').onclick=async()=>{
   try{
     const r=await fetch('/api/push/test',{method:'POST'});
     const d=await r.json().catch(()=>({}));
-    if(d.sent>0)notiMsg('테스트 알림을 '+d.sent+'개 기기로 보냈어요. 잠시 뒤 도착해요.');
+    const totalSent=(d.sent||0)+(d.fcm_sent||0);
+    if(totalSent>0)notiMsg('테스트 알림을 '+totalSent+'개 기기로 보냈어요. 잠시 뒤 도착해요.');
     else notiMsg(d.error||'보낼 기기가 없어요. 먼저 알림을 켜 주세요.');
   }catch(e){notiMsg('테스트 알림 전송에 실패했어요.')}
+};
+$('fcmSave').onclick=async()=>{
+  const v=$('fcmSaInput').value.trim();
+  if(!v){fcmMsg('서비스 계정 키 JSON을 붙여넣어 주세요.');return}
+  let sa;
+  try{sa=JSON.parse(v)}catch(e){fcmMsg('JSON 형식이 아니에요. 서비스 계정 키 파일 내용을 그대로 붙여넣어 주세요.');return}
+  fcmMsg('저장하고 있어요…');
+  try{
+    const r=await fetch('/api/push/fcm-settings',{method:'PUT',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({service_account:sa})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){fcmMsg(d.error||'FCM 설정 저장에 실패했어요.');return}
+    $('fcmSaInput').value='';
+    fcmMsg('저장했어요. 이제 테스트 알림으로 앱 푸시를 확인해 보세요.');
+    refreshFcmSettings();
+  }catch(e){fcmMsg('FCM 설정 저장에 실패했어요. 연결을 확인해 주세요.')}
+};
+$('fcmDelete').onclick=async()=>{
+  if(!confirm('FCM 설정을 삭제할까요? 앱 푸시가 멈춰요.'))return;
+  try{
+    const r=await fetch('/api/push/fcm-settings',{method:'PUT',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({service_account:null})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){fcmMsg(d.error||'FCM 설정 삭제에 실패했어요.');return}
+    $('fcmSaInput').value='';
+    fcmMsg('FCM 설정을 삭제했어요.');
+    refreshFcmSettings();
+  }catch(e){fcmMsg('FCM 설정 삭제에 실패했어요. 연결을 확인해 주세요.')}
 };
 let pendingChannelParam=new URLSearchParams(location.search).get('channel');
 let pollBusy=false,pollAgain=false,lastPollAt=0,lastNewMsgAt=Date.now();
@@ -2554,6 +2908,7 @@ function showApp(){
   appVisible=true;lastActivityAt=Date.now();bindPollListeners();
   poll();schedulePoll();
   syncPushSubscription().catch(()=>{});
+  registerFcmToken();
   checkPwState();
   if(window.innerWidth>640)$('input').focus();
 }
@@ -2980,6 +3335,13 @@ function openManage(){renderRoomAddress();$('overlay').style.display='block';$('
 $('manageBtn').onclick=openManage;
 $('helpBtn').onclick=openGuide;
 $('sheetGuideBtn').onclick=openGuide;
+$('closeGuide').onclick=closeGuide;
+$('guideOverlay').addEventListener('click',e=>{if(e.target===$('guideOverlay'))closeGuide()});
+$('guideBody').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-ob]');if(!b)return;
+  if(b.dataset.ob==='manage'){closeGuide();openManage()}
+  else if(b.dataset.ob==='close')closeGuide();
+});
 $('onboarding').addEventListener('click',e=>{
   const b=e.target.closest('button[data-ob]');if(!b)return;
   if(b.dataset.ob==='manage')openManage();
@@ -3306,6 +3668,21 @@ export default {
     }
     const author = await tokenAuthor(req, env);
     const logged = isLoggedIn(req, env);
+    // App-push (FCM) routes are owner-session only: the service-account key
+    // must never be readable/writable with a member token.
+    if (url.pathname === "/api/push/register" &&
+        (req.method === "POST" || req.method === "DELETE")) {
+      if (!logged) return Response.json({ error: "방장만 앱 푸시 기기를 등록할 수 있어요" }, { status: 403 });
+      return roomFetch(env, "/push/register", { method: req.method, body: await req.text() });
+    }
+    if (url.pathname === "/api/push/fcm-settings" && req.method === "GET") {
+      if (!logged) return Response.json({ error: "login required" }, { status: 403 });
+      return roomFetch(env, "/push/fcm-settings");
+    }
+    if (url.pathname === "/api/push/fcm-settings" && req.method === "PUT") {
+      if (!logged) return Response.json({ error: "방장만 앱 푸시(FCM)를 설정할 수 있어요" }, { status: 403 });
+      return roomFetch(env, "/push/fcm-settings", { method: "PUT", body: await req.text() });
+    }
     if (!author && !logged) return Response.json({ error: "unauthorized" }, { status: 401 });
 
     if (url.pathname === "/api/channels" && req.method === "GET") {

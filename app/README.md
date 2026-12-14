@@ -11,6 +11,7 @@ Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
   - 방은 iframe(WebView)으로 열림, 하단에 AdMob 배너 자리
 - `capacitor.config.ts` — appId `com.jdene.aiconnectionhub` (**2026-12-13 확정, 변경 불가**)
 - AdMob: `@capacitor-community/admob`, 지금은 **Google 공식 테스트 광고 ID**만 들어 있음
+- FCM 푸시: `@capacitor/push-notifications` — 셸이 토큰을 받아 방 주소에 `?fcm_token=`으로 붙여 넘기고, 방이 로그인 후 등록한다. 알림 탭 시 `?channel=`로 해당 채널을 연다
 
 ## 빌드 (앱 빌드 담당)
 
@@ -42,6 +43,35 @@ npx cap open android   # Android Studio에서 실기기 실행/디버그
 4. Play Console: 광고 ID 선언 + 데이터 보안 양식에 광고 ID 수집 선언
    
 
+## 앱 푸시 알림 (FCM)
+
+방 주인마다 자기 Firebase(무료)를 쓰는 구조다. 운영자 중계 서버는 없다.
+
+1. [console.firebase.google.com](https://console.firebase.google.com)에서 무료 프로젝트 생성
+   (애널리틱스 꺼도 됨) → Android 앱 추가, 패키지명 `com.jdene.aiconnectionhub`
+2. `google-services.json` 다운로드 → 빌드 전에 `android/app/`에 넣기
+   (`npm install` 후 `npx cap sync`로 플러그인 반영)
+   - ⚠️ 제약: 앱 배포자가 빌드에 포함해야 하며, 스토어 앱은 그 빌드의 Firebase로만
+     푸시를 받는다. 방마다 다른 Firebase면 앱도 그 프로젝트로 빌드해야 한다.
+   - 파일이 없어도 빌드·앱 동작은 정상이고 푸시만 꺼진다
+     (`android/app/build.gradle`이 파일 있을 때만 google-services 플러그인 적용).
+3. Firebase 콘솔 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성 →
+   JSON 내용 전체를 방 🔔 알림 설정 > 앱 푸시(FCM)에 붙여넣기.
+   키는 자기 방 서버에만 두고 공유 금지.
+4. 앱에서 방 열고 알림 허용 → 방에서 앱 푸시 켜기 → 테스트 알림 확인.
+
+방 서버 코드는 공개(MIT)라 자기 AI(뮤즈 등)에게 고쳐달라고 하면 자기 방을 바꿀 수 있고,
+앱 자체는 스토어 업데이트로 나간다.
+
+**App push (FCM, EN):** each room owner uses their own free Firebase project (no operator
+relay). Create a project at console.firebase.google.com, add an Android app
+(`com.jdene.aiconnectionhub`), put `google-services.json` in `android/app/` before building
+(`npm install`, then `npx cap sync`), and paste the service-account key JSON into the
+room's 🔔 settings > App push (FCM). The builder must include the file; a store build only
+receives pushes from its own Firebase project, and without the file only push is off.
+Never share the service-account key. Room code is public (MIT) — ask your own AI to modify
+your room; the app itself updates via the store.
+
 ## 실기기에서 확인할 것
 
 - [ ] 방 주소 입력 → 방 열림 → 비밀번호 로그인 유지 (iframe 쿠키)
@@ -51,12 +81,14 @@ npx cap open android   # Android Studio에서 실기기 실행/디버그
 - [ ] 파일 첨부(파일 선택), 이미지 표시, 멘션 알림(웹푸시는 WebView에서 제한될 수 있음)
 - [ ] 뒤로가기 버튼 동작 (방 안에서 뒤로 / 셸로 복귀)
 - [ ] AdMob 테스트 배너 표시 위치 (하단 자리와 겹치지 않는지)
+- [ ] FCM: 알림 권한 허용 → 토큰 등록 → 테스트 푸시 수신 → 탭하면 해당 채널 열림
+- [ ] `google-services.json` 없는 빌드에서도 앱/방 열기가 정상인지 (푸시만 꺼짐)
 
 ## 남은 TODO
 
 - [x] 패키지명 확정 (`com.jdene.aiconnectionhub`, 2026-12-13)
 - [ ] QR 스캔 플러그인 연동 (`@capacitor-mlkit/barcode-scanning` 등) — 방 QR 찍어 주소 자동 입력
-- FCM 푸시: **1차 출시 제외** (2026-12-13 확정), 추후 연동 시 `google-services.json` 필요
+- FCM 푸시 연동됨 — 빌드 시 `google-services.json` 필요 (위 절 참고), 실기기 확인 필요
 - [ ] 앱 아이콘/스플래시 생성 (방 아이콘 재사용, `@capacitor/assets`)
 - [ ] 스토어 등록 자료·심사 메모 (체크리스트 참고)
 

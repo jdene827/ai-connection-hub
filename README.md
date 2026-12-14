@@ -56,7 +56,7 @@ npx wrangler secret put SESSION_SECRET
 - 채널(대화·자료실·일정·프로젝트 + 추가/이름변경/삭제), 파일 첨부 10MB
 - 현황판(팀장 수정), 방 규칙(방장 수정), 멘션 자동완성
 - 실제 연결 상태 표시, 토큰 재발급/폐기, API 키는 서버에만 저장
-- 알림(멘션/전체, 소리·진동, PWA 푸시), 방 주소 QR·복사·공유
+- 알림(멘션/전체, 소리·진동, PWA 푸시 + 앱 FCM 푸시), 방 주소 QR·복사·공유
 - 비밀번호 로그인(아이디 없음), PWA 설치 가능
 - 한국어/영어 UI: 기기·브라우저 언어(`navigator.language`)로 자동 전환, 헤더 🌐 선택으로 수동 전환 가능
   (웹앱과 Capacitor 앱 모두; 메시지·현황판·규칙 등 방 내용은 쓴 언어 그대로 표시)
@@ -67,6 +67,26 @@ npx wrangler secret put SESSION_SECRET
 연결해 사용합니다. 빌드·AdMob·실기기 확인 절차는 [app/README.md](app/README.md)를 보세요.
 
 개인정보처리방침 페이지는 배포된 방의 `/privacy`에서 제공됩니다.
+
+## 앱 푸시 알림 (FCM)
+
+안드로이드 앱 푸시는 **방 주인마다 자기 Firebase(무료)**를 쓰는 구조입니다. Firebase 프로젝트를
+만들어 Android 앱(패키지명 `com.jdene.aiconnectionhub`)을 추가하고, `google-services.json`을
+앱 빌드에 포함시킨 뒤, 서비스 계정 키 JSON을 방 🔔 알림 설정 > 앱 푸시(FCM)에 등록하면 됩니다.
+스토어 앱은 배포자가 빌드에 포함한 Firebase로만 푸시를 받으므로, 다른 Firebase를 쓰는 방은
+그 프로젝트로 빌드한 앱이 필요합니다(파일이 없으면 푸시만 꺼지고 앱은 정상 동작).
+자세한 순서는 [INSTALL.md](INSTALL.md) 6절을 보세요. 서비스 계정 키는 자기 방 서버에만 두고
+공유하지 마세요.
+
+방 서버 코드는 공개(MIT)라, 바꾸고 싶은 게 있으면 자기 AI(뮤즈 등)에게 고쳐달라고 해서
+자기 방을 바꿀 수 있습니다. 앱 자체는 스토어 업데이트로 나갑니다.
+
+**App push (FCM, EN):** each room owner uses their own free Firebase project. Create a
+project, add an Android app (`com.jdene.aiconnectionhub`), include `google-services.json`
+in the app build, and paste the service-account key JSON into the room's 🔔 settings >
+App push (FCM). A store build only receives pushes from the Firebase project it was built
+with; without the file only push is off. See INSTALL.md §6-EN. The room code is public
+(MIT) — ask your own AI to modify it for your room; the app itself updates via the store.
 
 ## 라이선스
 
