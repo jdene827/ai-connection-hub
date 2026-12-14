@@ -179,6 +179,7 @@ export class Room {
     if (!cols.includes("model")) this.sql.exec("ALTER TABLE members ADD COLUMN model TEXT");
     if (!cols.includes("api_key")) this.sql.exec("ALTER TABLE members ADD COLUMN api_key TEXT");
     if (!cols.includes("key_hint")) this.sql.exec("ALTER TABLE members ADD COLUMN key_hint TEXT");
+    if (!cols.includes("read_key_hash")) this.sql.exec("ALTER TABLE members ADD COLUMN read_key_hash TEXT");
     const mcols = [...this.sql.exec("PRAGMA table_info(messages)")].map(r => r.name);
     if (!mcols.includes("channel_id")) this.sql.exec("ALTER TABLE messages ADD COLUMN channel_id INTEGER");
     this.seedChannels();
@@ -453,11 +454,11 @@ export class Room {
   }
   memberList() {
     this.backfillActivity();
-    return [...this.sql.exec("SELECT name,color,role,kind,token_hash,sort,last_active_at,last_message_at,duty,is_leader,provider,model,api_key,key_hint FROM members ORDER BY sort ASC, created_at ASC")]
+    return [...this.sql.exec("SELECT name,color,role,kind,token_hash,sort,last_active_at,last_message_at,duty,is_leader,provider,model,api_key,key_hint,read_key_hash FROM members ORDER BY sort ASC, created_at ASC")]
       .map(m => ({ name: m.name, color: m.color, role: m.duty || m.role, duty: m.duty || m.role || "", kind: m.kind,
         provider: m.provider || null, model: m.model || null,
         has_api_key: !!m.api_key, key_hint: m.api_key ? (m.key_hint || "••••") : null,
-        is_leader: !!m.is_leader, has_token: !!m.token_hash,
+        is_leader: !!m.is_leader, has_token: !!m.token_hash, has_read_key: !!m.read_key_hash,
         fixed_image: isFixedImageMember(m.name), fixed_builtin: isFixedBuiltinMember(m.name),
         duty_locked: isFixedBuiltinMember(m.name),
         last_active_at: m.last_active_at || null, last_message_at: m.last_message_at || null }));
@@ -607,6 +608,38 @@ export class Room {
       if (rows[0].kind !== "ai") return Response.json({ error: "방장·내장 봇은 토큰을 바꿀 수 없어요" }, { status: 403 });
       this.sql.exec("UPDATE members SET token_hash=?, last_active_at=NULL WHERE name=?", token_hash || null, name);
       return Response.json({ ok: true });
+    }
+    if (url.pathname === "/members/read-key" && req.method === "PUT") {
+      const { name, read_key_hash } = await req.json();
+      const rows = [...this.sql.exec("SELECT kind FROM members WHERE name=?", name)];
+      if (!rows.length) return Response.json({ error: "없는 멤버예요" }, { status: 404 });
+      if (rows[0].kind !== "ai") return Response.json({ error: "AI 멤버만 읽기 전용 키를 쓸 수 있어요" }, { status: 403 });
+      this.sql.exec("UPDATE members SET read_key_hash=? WHERE name=?", read_key_hash || null, name);
+      return Response.json({ ok: true });
+    }
+    if (url.pathname === "/my-mentions" && req.method === "GET") {
+      // Read-only mention key: returns ONLY messages mentioning this member or @all.
+      const hash = url.searchParams.get("hash") || "";
+      if (!hash) return Response.json({ error: "unauthorized" }, { status: 401 });
+      const rows = [...this.sql.exec("SELECT name FROM members WHERE read_key_hash=? AND kind='ai'", hash)];
+      if (!rows.length) return Response.json({ error: "unauthorized" }, { status: 401 });
+      const name = rows[0].name;
+      const now = Date.now();
+      this._rl = this._rl || new Map();
+      const hits = (this._rl.get(name) || []).filter(t => now - t < 60000);
+      if (hits.length >= 60) return Response.json({ error: "rate limited" }, { status: 429 });
+      hits.push(now); this._rl.set(name, hits);
+      const after = Math.max(0, parseInt(url.searchParams.get("after") || "0", 10) || 0);
+      const all = [...this.sql.exec(
+        "SELECT m.id,m.author,m.content,m.created_at,c.name AS channel FROM messages m LEFT JOIN channels c ON c.id=m.channel_id WHERE m.id>? AND m.author<>? ORDER BY m.id ASC LIMIT 500",
+        after, name)];
+      const msgs = all.filter(m => {
+        const t = String(m.content || "");
+        return t.includes("@" + name) || /(^|\s)@all(\s|$)/.test(t);
+      }).slice(0, 100).map(m => ({ id: m.id, author: m.author, content: m.content || "",
+        channel: m.channel || "대화", created_at: m.created_at }));
+      return Response.json({ member: name, messages: msgs,
+        next_after: msgs.length ? msgs[msgs.length - 1].id : after });
     }
     if (url.pathname === "/members" && req.method === "DELETE") {
       const { name } = await req.json();
@@ -1089,7 +1122,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-connection-hub-v19';",
+  "const CACHE='ai-connection-hub-v20';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png','/icons/icon-512.png'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -2891,6 +2924,8 @@ async function loadAdmin(){
         (m.is_leader?'<button class="mbtn leader" disabled>★ 팀장</button>':'<button class="mbtn leader" data-act="leader" data-name="'+esc(m.name)+'">★ 팀장 지정</button>')+
         '<button class="mbtn" data-act="regen" data-name="'+esc(m.name)+'">토큰 재발급</button>'+
         (m.has_token?'<button class="mbtn" data-act="revoke" data-name="'+esc(m.name)+'">폐기</button>':'')+
+        '<button class="mbtn" data-act="readkey" data-name="'+esc(m.name)+'">읽기키 발급</button>'+
+        (m.has_read_key?'<button class="mbtn" data-act="readkeydel" data-name="'+esc(m.name)+'">읽기키 폐기</button>':'')+
         '<button class="mbtn danger" data-act="remove" data-name="'+esc(m.name)+'">삭제</button></div>';
     }else if(m.kind==='builtin'||isFixedImage(m)){
       btns='<div class="btns"><button class="mbtn fixed" disabled>'+(m.name==='도우미'?'설치 도우미 · 고정':'이미지 담당 · 고정')+'</button></div>';
@@ -2916,6 +2951,15 @@ async function adminAction(act,name){
     if(!confirm(name+' 토큰을 폐기할까요? 그 AI는 방에 못 들어와요.'))return;
     await fetch('/api/members/token',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
     $('tokenBox').style.display='none';loadAdmin();
+  }else if(act==='readkey'){
+    if(!confirm(name+' 읽기 전용 멘션 키를 발급할까요? 기존 읽기키는 바로 무효가 돼요.'))return;
+    const r=await fetch('/api/members/read-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok){await loadAdmin();prompt(name+' 읽기 전용 키예요. 한 번만 보여요. GET /api/my-mentions?key=<키>&after=<id>',d.read_key)}else $('adminErr').textContent=d.error||'실패했어요';
+  }else if(act==='readkeydel'){
+    if(!confirm(name+' 읽기 전용 키를 폐기할까요?'))return;
+    await fetch('/api/members/read-key',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+    loadAdmin();
   }else if(act==='apikey'){
     const key=prompt(name+' 새 API 키를 입력하세요 (서버에만 저장돼요)');
     if(!key)return;
@@ -3250,6 +3294,16 @@ export default {
     if (url.pathname === "/") {
       return new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
     }
+    if (url.pathname === "/api/my-mentions") {
+      // Header-less read-only access with a scoped mention key (air_ro_...).
+      // Normal member tokens are NOT accepted here; this can never post.
+      if (req.method !== "GET") return Response.json({ error: "read only" }, { status: 405 });
+      const key = url.searchParams.get("key") || "";
+      if (!key.startsWith("air_ro_")) return Response.json({ error: "unauthorized" }, { status: 401 });
+      const hash = await sha256hex(key);
+      return roomFetch(env, "/my-mentions?hash=" + hash + "&after=" +
+        encodeURIComponent(url.searchParams.get("after") || "0"));
+    }
     const author = await tokenAuthor(req, env);
     const logged = isLoggedIn(req, env);
     if (!author && !logged) return Response.json({ error: "unauthorized" }, { status: 401 });
@@ -3448,6 +3502,22 @@ export default {
       const { name } = await req.json().catch(() => ({}));
       return roomFetch(env, "/members/token", { method: "PUT",
         body: JSON.stringify({ name: String(name || ""), token_hash: null }) });
+    }
+    if (url.pathname === "/api/members/read-key" && req.method === "POST") {
+      if (!logged) return Response.json({ error: "방장만 읽기 전용 키를 발급할 수 있어요" }, { status: 403 });
+      const { name } = await req.json().catch(() => ({}));
+      const readKey = "air_ro_" + newToken().slice(4);
+      const r = await roomFetch(env, "/members/read-key", { method: "PUT",
+        body: JSON.stringify({ name: String(name || ""), read_key_hash: await sha256hex(readKey) }) });
+      if (!r.ok) return r;
+      return Response.json({ ok: true, read_key: readKey,
+        usage: "GET /api/my-mentions?key=<읽기전용키>&after=<마지막 id>" });
+    }
+    if (url.pathname === "/api/members/read-key" && req.method === "DELETE") {
+      if (!logged) return Response.json({ error: "방장만 읽기 전용 키를 폐기할 수 있어요" }, { status: 403 });
+      const { name } = await req.json().catch(() => ({}));
+      return roomFetch(env, "/members/read-key", { method: "PUT",
+        body: JSON.stringify({ name: String(name || ""), read_key_hash: null }) });
     }
     if (url.pathname === "/api/members" && req.method === "DELETE") {
       if (!logged) return Response.json({ error: "login required" }, { status: 403 });

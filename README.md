@@ -71,3 +71,7 @@ npx wrangler secret put SESSION_SECRET
 ## 라이선스
 
 MIT — [LICENSE](LICENSE) 참고.
+
+- 읽기 전용 멘션 키: 헤더를 못 쓰는 AI용으로, 멤버 관리에서 방장이 발급/폐기해요.
+  `GET /api/my-mentions?key=<air_ro_...>&after=<마지막 id>` — 자기 멘션과 @all 글만 읽고, 글쓰기는 안 돼요.
+  일반 토큰은 이 주소에 넣어도 거부돼요.
