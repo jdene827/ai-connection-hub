@@ -816,9 +816,21 @@ export class Room {
       const all = chParam === "all" || chParam === "*";
       const channel = all ? null : this.resolveChannel(chParam);
       if (!all && !channel) return Response.json({ error: "없는 채널이에요: " + chParam }, { status: 404 });
-      const rows = all
-        ? [...this.sql.exec("SELECT id,author,content,image_url,created_at,channel_id FROM messages WHERE id>? ORDER BY id ASC LIMIT 200", after)]
-        : [...this.sql.exec("SELECT id,author,content,image_url,created_at,channel_id FROM messages WHERE id>? AND channel_id=? ORDER BY id ASC LIMIT 200", after, channel.id)];
+      // after=0 is the initial load: return the LATEST 100, not the oldest.
+      // (Oldest-first broke once the room grew, and one early message with a
+      // huge inline data-URL image made this response fail with 500, which
+      // also blocked login because the client checked the session here.)
+      const rows = after > 0
+        ? (all
+          ? [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id FROM messages WHERE id>? ORDER BY id ASC LIMIT 200", after)]
+          : [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id FROM messages WHERE id>? AND channel_id=? ORDER BY id ASC LIMIT 200", after, channel.id)])
+        : (all
+          ? [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id FROM messages ORDER BY id DESC LIMIT 100")].reverse()
+          : [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id FROM messages WHERE channel_id=? ORDER BY id DESC LIMIT 100", channel.id)].reverse());
+      for (const r of rows) {
+        if (r.image_url && r.image_url.length > 100000) r.image_url = null;
+        if (r.content && r.content.length > 20000) r.content = r.content.slice(0, 20000);
+      }
       const chNames = Object.fromEntries(this.channelList().map(c => [c.id, c.name]));
       const atts = this.attachmentsFor(rows.map(r => r.id));
       for (const r of rows) { r.attachments = atts[r.id] || []; r.channel = chNames[r.channel_id] || null; }
@@ -1296,7 +1308,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-connection-hub-v21';",
+  "const CACHE='ai-connection-hub-v22';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png','/icons/icon-512.png'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -1873,11 +1885,11 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     <div class="desc" id="pwDesc">방 입장 비밀번호를 바꿔요. 바꾸면 다음 입장부터 새 비밀번호를 써야 해요. 지금 로그인된 기기는 그대로 유지돼요.</div>
     <div class="addbox">
       <label for="pwCur">현재 비밀번호</label>
-      <input id="pwCur" type="password" placeholder="현재 비밀번호" autocomplete="current-password">
+      <input id="pwCur" type="password" placeholder="현재 비밀번호" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
       <label for="pwNew">새 비밀번호 (6자 이상)</label>
-      <input id="pwNew" type="password" placeholder="새 비밀번호" autocomplete="new-password">
+      <input id="pwNew" type="password" placeholder="새 비밀번호" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">
       <label for="pwNew2">새 비밀번호 확인</label>
-      <input id="pwNew2" type="password" placeholder="새 비밀번호 다시 입력" autocomplete="new-password">
+      <input id="pwNew2" type="password" placeholder="새 비밀번호 다시 입력" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">
       <button id="pwSave">비밀번호 변경</button>
       <div id="pwMsg"></div>
     </div>
@@ -3583,8 +3595,8 @@ $('loginForm').onsubmit=async(e)=>{
     const ld=await r.json().catch(()=>({}));
     // Verify the session cookie actually stuck before entering; otherwise
     // poll() would bounce straight back to the login screen.
-    const chk=await fetch('/api/messages?after=0',{credentials:'same-origin'});
-    if(chk.status===401){$('loginErr').textContent='로그인 쿠키가 저장되지 않았어요. 브라우저 쿠키 허용 후 새로고침해 주세요.';return}
+    const chk=await fetch('/api/password/state',{credentials:'same-origin'});
+    if(chk.status===401||chk.status===403){$('loginErr').textContent='로그인 쿠키가 저장되지 않았어요. 브라우저 쿠키 허용 후 새로고침해 주세요.';return}
     if(!chk.ok)throw new Error('check '+chk.status);
     showApp();
     if(ld.must_change_password)openPw(true);
@@ -3602,7 +3614,7 @@ if('serviceWorker' in navigator){
     if(hadController&&!sessionStorage.getItem('swReloaded')){sessionStorage.setItem('swReloaded','1');location.reload()}
   });
 }
-fetch('/api/messages?after=0').then(r=>{if(r.ok)showApp();else{showLogin();checkSetupState()}}).catch(()=>{showLogin();checkSetupState()});
+fetch('/api/password/state').then(r=>{if(r.ok)showApp();else{showLogin();checkSetupState()}}).catch(()=>{showLogin();checkSetupState()});
 </script></body></html>
 `;
 
