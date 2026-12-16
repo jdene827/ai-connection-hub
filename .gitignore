@@ -12,3 +12,5 @@ app/ios/
 *.jks
 key.properties
 google-services.json
+app/scripts/__pycache__/
+*.pyc
