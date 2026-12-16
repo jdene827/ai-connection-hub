@@ -1,0 +1,88 @@
+name: 서명 자체 점검 (임시 키)
+
+# 실제 키스토어(GitHub Secrets)를 쓰지 않고, 러너 안에서만 쓰는 임시 키스토어로
+# `app/scripts/configure-signing.py` 의 고정 서명 경로가 실제로 동작하는지 확인한다.
+# (Secrets 를 등록하기 전에 고정 서명 빌드가 깨지지 않는지 볼 때 수동으로 돌린다.)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signing-selftest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+
+      - name: Node.js 설치
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: JDK 17 설치
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 캐시
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 의존성 설치 (npm install)
+        working-directory: app
+        run: npm install --no-audit --no-fund
+
+      - name: Android 플랫폼 추가 + 동기화
+        working-directory: app
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: 임시 키스토어로 고정 서명 준비
+        working-directory: app
+        run: |
+          KS="${RUNNER_TEMP}/selftest.jks"
+          PW=$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | cut -c1-24)
+          keytool -genkeypair -keystore "$KS" -alias aihub -keyalg RSA -keysize 2048 \
+            -validity 30 -storetype JKS -storepass "$PW" -keypass "$PW" \
+            -dname "CN=Signing Selftest, O=AI Hub CI" >/dev/null 2>&1
+          export KEYSTORE_BASE64="$(base64 -w0 "$KS")"
+          export KEYSTORE_PASSWORD="$PW" KEY_ALIAS=aihub KEY_PASSWORD="$PW"
+          python3 scripts/configure-signing.py
+          echo "--- 생성된 keystore.properties (비밀번호는 가림) ---"
+          sed -E 's/(Password=).*/\1***/' android/app/keystore.properties
+
+      - name: assembleDebug
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: 서명 인증서 검증 (임시 키가 실제로 쓰였는지)
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          APK="app/android/app/build/outputs/apk/debug/app-debug.apk"
+          CERTS=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK")
+          echo "$CERTS" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          if echo "$CERTS" | grep -q "CN=Signing Selftest"; then
+            echo "✅ 자체 점검 통과 — 임시 키스토어로 서명되었습니다."
+          else
+            echo "❌ 자체 점검 실패 — 임시 키스토어가 아니라 다른 키로 서명되었습니다."
+            exit 1
+          fi
+
+      - name: 점검용 APK 업로드
+        uses: actions/upload-artifact@v4
+        with:
+          name: signing-selftest-apk
+          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 1
