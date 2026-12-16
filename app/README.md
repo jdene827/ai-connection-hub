@@ -7,9 +7,11 @@ Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
 ## 구조
 
 - `www/index.html` — 셸 화면 (단일 파일, 방 테마와 같은 다크 네이비)
-  - 첫 실행: 로컬 모드(제공자 선택 + API 키/모델 입력 + 대화). 키·대화 기록은 기기 localStorage에만 저장
-  - 확장: 개인 서버 연결(방 주소 입력, Deploy to Cloudflare 안내). QR 스캔 버튼은 자리만 — 플러그인 연동 TODO
-  - 주소는 기기 localStorage에만 저장, 저장된 주소 목록/삭제. 저장된 방이 있어도 자동 이동하지 않고 로컬 모드가 기본 화면
+  - 첫 실행: 4가지 시작 방식 선택 카드(① 서버 없이 API만 ② 클라우드플레어 서버 ③ 오라클 서버 ④ 로컬 서버). 각 카드에 가격·무료 사용량·장점·단점을 표시. 로컬 API 키나 저장된 개인 서버가 있으면 상단에 "최근 연결 바로 열기"
+  - ①번: 로컬 API 모드 — 제공자 Gemini(무료)/Groq(무료)/OpenRouter/OpenAI(ChatGPT API - 유료)/Claude(Anthropic API - 유료), 제공자별 무료 사용량·가격·장단점 카드, API 키/모델 입력 + 대화. 키·대화 기록은 기기 localStorage에만 저장
+  - ②~④번: 서버 방식 상세 안내(단계별 절차 + 링크 + 방 주소 입력해 연결). Cloudflare는 Deploy to Cloudflare 원클릭 배포, 오라클·로컬은 설치 가이드 절차 요약. QR 스캔 버튼은 자리만 — 플러그인 연동 TODO
+  - 주소는 기기 localStorage에만 저장, 저장된 주소 목록/삭제. 로컬 서버는 `http://192.168.x.x:8787` 같은 사설 주소도 허용
+  - 언제든 헤더 🏠 버튼/뒤로 버튼으로 4가지 선택 화면으로 돌아올 수 있음
   - 방은 최상위 이동(top-level navigation)으로 열림 — iframe이면 서드파티 쿠키가 막혀 로그인이 끊기기 때문. 하단에 AdMob 배너 자리
 - `capacitor.config.ts` — appId `com.jdene.aiconnectionhub` (**2026-12-13 확정, 변경 불가**)
 - AdMob: `@capacitor-community/admob`, 지금은 **Google 공식 테스트 광고 ID**만 들어 있음
@@ -102,7 +104,7 @@ your room; the app itself updates via the store.
 
 ## 실기기에서 확인할 것
 
-- [ ] 로컬 모드: 제공자별 무료 키 입력 → 응답 수신 (Gemini/Groq/OpenRouter 각각), 앱 재시작 후 키·대화 유지
+- [ ] 로컬 모드: 제공자별 키 입력 → 응답 수신 (Gemini/Groq/OpenRouter 무료 키, OpenAI·Claude 유료 크레딧 각각), 앱 재시작 후 키·대화 유지
 - [ ] 방 주소 입력 → 방 열림 → 비밀번호 로그인 유지 (최상위 이동 방식, 앱 재시작·백그라운드 복귀 후에도)
   - 로그인이 안 유지되면 방 서버에 앱 전용 토큰 로그인 추가 검토
 - [ ] 파일 첨부(파일 선택), 이미지 표시, 멘션 알림(웹푸시는 WebView에서 제한될 수 있음)
