@@ -1,0 +1,102 @@
+name: Android Debug APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: assembleDebug
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: 체크아웃
+        uses: actions/checkout@v4
+      - name: Node.js 설치
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: JDK 17 설치
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 캐시
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 앱 버전 확인
+        id: ver
+        working-directory: app
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          CODE=$(node -e "const v=require('./package.json').version.split('.').map(Number);while(v.length<3)v.push(0);console.log(v[0]*10000+v[1]*100+v[2])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "빌드 대상: $VERSION (versionCode $CODE)"
+
+      - name: 의존성 설치 (npm install)
+        working-directory: app
+        run: npm install --no-audit --no-fund
+
+      - name: Android 플랫폼 추가 + 동기화
+        working-directory: app
+        run: |
+          npx cap add android
+          npx cap sync android
+      - name: versionName / versionCode 반영
+        working-directory: app/android
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          CODE: ${{ steps.ver.outputs.code }}
+        run: |
+          python3 - <<'PY'
+          import os, re, pathlib
+          p = pathlib.Path('app/build.gradle')
+          s = p.read_text()
+          s = re.sub(r'versionCode\s+\d+', 'versionCode ' + os.environ['CODE'], s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "' + os.environ['VERSION'] + '"', s, count=1)
+          p.write_text(s)
+          print([l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l])
+          PY
+
+      - name: assembleDebug
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: APK 이름 정리
+        run: |
+          mkdir -p out
+          cp app/android/app/build/outputs/apk/debug/app-debug.apk \
+             "out/ai-hub-${{ steps.ver.outputs.version }}-debug.apk"
+          ls -l out/
+
+      - name: 서명·패키지 정보 확인 (apksigner / aapt)
+        run: |
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BUILD_TOOLS=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          APK="out/ai-hub-${{ steps.ver.outputs.version }}-debug.apk"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -E "^package|^application-label|sdkVersion|targetSdkVersion" || true
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | head -5 || true
+
+      - name: Debug APK 업로드
+        if: always() && hashFiles('out/*.apk') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-hub-debug-apk
+          path: out/*.apk
+          retention-days: 3
+
+
+
