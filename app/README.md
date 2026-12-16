@@ -21,19 +21,41 @@ Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
 
 ```bash
 cd app
-npm install
+npm install          # postinstall 로 scripts/prepare-build.py 가 자동 실행된다
 npx cap add android
 npx cap sync
 npx cap open android   # Android Studio에서 실기기 실행/디버그
 ```
+
+`scripts/prepare-build.py` 가 하는 일 (건너뛰면 앱이 실행 즉시 죽는다):
+
+- **AdMob 앱 ID 주입**: CI는 `android/` 를 매번 새로 만들어서 앱 매니페스트를 손으로
+  고칠 수 없다. 그래서 매니페스트 병합에 참여하는 AdMob 플러그인 라이브러리 매니페스트
+  (`node_modules/@capacitor-community/admob/android/src/main/AndroidManifest.xml`)에
+  `com.google.android.gms.ads.APPLICATION_ID` 를 넣는다. 실제 앱 ID는
+  `ADMOB_APP_ID=ca-app-pub-…~… npm install` 처럼 환경변수로 주고, 없으면 공식 테스트 앱 ID다.
+  (앱 매니페스트에 같은 이름이 있으면 앱 값이 이기므로, Android Studio에서 직접 넣어도 된다.
+  워크플로에 `workflows` 권한이 생기면 이 주입은 CI 단계로 옮기는 게 더 깔끔하다.)
+- **FCM 플래그**: `google-services.json` 이 없으면 `www/index.html` 의 `FCM_ENABLED=false`
+  로 두어 `Push.register()` 를 부르지 않게 한다(없는데 부르면 Firebase 기본 앱이 없어
+  `IllegalStateException` 으로 프로세스가 죽는다). 로컬에서 `android/app/google-services.json`
+  을 넣었거나 `FCM_ENABLED=true` 로 실행하면 켜진다.
 
 릴리스 AAB: Android Studio > Build > Generate Signed App Bundle
 (업로드 키 생성·보관은 담당자, 키 파일·비밀번호는 방/채팅에 올리지 않기)
 
 ## AdMob 실제 ID 교체 
 
+> ⚠️ **앱 ID 누락 = 실행 즉시 크래시.** Google Mobile Ads SDK는 매니페스트에
+> `com.google.android.gms.ads.APPLICATION_ID` 가 없으면 앱이 뜨는 순간
+> `IllegalStateException: Missing application ID` 로 프로세스를 죽인다(1.1.0 크래시 원인).
+> 그래서 `scripts/prepare-build.py`(npm postinstall)가 매 빌드마다 이 값을 넣는다.
+> 실제 앱 ID는 `ADMOB_APP_ID=ca-app-pub-…~…` 환경변수로 넘기고, 없으면 Google 공식
+> 테스트 앱 ID를 쓴다.
+
 1. AdMob 콘솔에서 앱 등록 → 앱 ID(`ca-app-pub-…~…`)와 배너 광고 단위 ID 발급
-2. 앱 ID: `android/app/src/main/AndroidManifest.xml`에 메타데이터 추가
+2. 앱 ID: `ADMOB_APP_ID` 환경변수로 넘겨 빌드한다(`prepare-build.py` 가 주입).
+   직접 넣고 싶으면 `android/app/src/main/AndroidManifest.xml`에 메타데이터 추가
    ```xml
    <meta-data
      android:name="com.google.android.gms.ads.APPLICATION_ID"
@@ -57,6 +79,10 @@ npx cap open android   # Android Studio에서 실기기 실행/디버그
      푸시를 받는다. 방마다 다른 Firebase면 앱도 그 프로젝트로 빌드해야 한다.
    - 파일이 없어도 빌드·앱 동작은 정상이고 푸시만 꺼진다
      (`android/app/build.gradle`이 파일 있을 때만 google-services 플러그인 적용).
+     ⚠️ 파일이 없는데 JS가 `Push.register()` 를 부르면 Firebase 기본 앱이 없어
+     네이티브가 `IllegalStateException` 으로 프로세스를 죽인다. 그래서 `www/index.html` 의
+     `FCM_ENABLED` 값을 `scripts/prepare-build.py` 가 `google-services.json` 포함 여부에 맞춰
+     바꾼다(없으면 false → 권한 요청·register 자체를 하지 않음).
 3. Firebase 콘솔 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성 →
    JSON 내용 전체를 방 🔔 알림 설정 > 앱 푸시(FCM)에 붙여넣기.
    키는 자기 방 서버에만 두고 공유 금지.
