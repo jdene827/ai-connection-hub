@@ -1,14 +1,16 @@
-# AI 연결 허브 — Capacitor 안드로이드 앱
+# AI허브 - AI Hub — Capacitor 안드로이드 앱
 
 Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
-각자 서버 모델이라 앱은 방을 품지 않고, 사용자가 자기 방 주소를 연결한다.
+**기본은 무서버(로컬) 모드** — 첫 실행에서 무료 API 키(Gemini/Groq/OpenRouter 등)를
+기기에 저장해 바로 대화한다. 개인 서버(팀방) 연결은 확장 옵션으로 분리돼 있다.
 
 ## 구조
 
 - `www/index.html` — 셸 화면 (단일 파일, 방 테마와 같은 다크 네이비)
-  - 첫 실행: 방 주소 입력 (QR 스캔 버튼은 자리만 — 플러그인 연동 TODO)
-  - 주소는 기기 localStorage에만 저장, 저장된 주소 목록/삭제, ⚙ 주소 변경
-  - 방은 iframe(WebView)으로 열림, 하단에 AdMob 배너 자리
+  - 첫 실행: 로컬 모드(제공자 선택 + API 키/모델 입력 + 대화). 키·대화 기록은 기기 localStorage에만 저장
+  - 확장: 개인 서버 연결(방 주소 입력, Deploy to Cloudflare 안내). QR 스캔 버튼은 자리만 — 플러그인 연동 TODO
+  - 주소는 기기 localStorage에만 저장, 저장된 주소 목록/삭제. 저장된 방이 있어도 자동 이동하지 않고 로컬 모드가 기본 화면
+  - 방은 최상위 이동(top-level navigation)으로 열림 — iframe이면 서드파티 쿠키가 막혀 로그인이 끊기기 때문. 하단에 AdMob 배너 자리
 - `capacitor.config.ts` — appId `com.jdene.aiconnectionhub` (**2026-12-13 확정, 변경 불가**)
 - AdMob: `@capacitor-community/admob`, 지금은 **Google 공식 테스트 광고 ID**만 들어 있음
 - FCM 푸시: `@capacitor/push-notifications` — 셸이 토큰을 받아 방 주소에 `?fcm_token=`으로 붙여 넘기고, 방이 로그인 후 등록한다. 알림 탭 시 `?channel=`로 해당 채널을 연다
@@ -60,7 +62,7 @@ npx cap open android   # Android Studio에서 실기기 실행/디버그
    키는 자기 방 서버에만 두고 공유 금지.
 4. 앱에서 방 열고 알림 허용 → 방에서 앱 푸시 켜기 → 테스트 알림 확인.
 
-방 서버 코드는 공개(MIT)라 자기 AI(뮤즈 등)에게 고쳐달라고 하면 자기 방을 바꿀 수 있고,
+방 서버 코드는 공개(MIT)라 자기 AI에게 고쳐달라고 하면 자기 방을 바꿀 수 있고,
 앱 자체는 스토어 업데이트로 나간다.
 
 **App push (FCM, EN):** each room owner uses their own free Firebase project (no operator
@@ -74,10 +76,9 @@ your room; the app itself updates via the store.
 
 ## 실기기에서 확인할 것
 
-- [ ] 방 주소 입력 → 방 열림 → 비밀번호 로그인 유지 (iframe 쿠키)
-  - 로그인이 안 유지되면: WebView 서드파티 쿠키 문제. 대안 검토 —
-    ① `android/app`에서 쿠키 허용 설정, ② iframe 대신 `location` 이동 방식
-    (주소 변경은 딥링크/뒤로가기로), ③ 방 서버에 앱 전용 토큰 로그인 추가
+- [ ] 로컬 모드: 제공자별 무료 키 입력 → 응답 수신 (Gemini/Groq/OpenRouter 각각), 앱 재시작 후 키·대화 유지
+- [ ] 방 주소 입력 → 방 열림 → 비밀번호 로그인 유지 (최상위 이동 방식, 앱 재시작·백그라운드 복귀 후에도)
+  - 로그인이 안 유지되면 방 서버에 앱 전용 토큰 로그인 추가 검토
 - [ ] 파일 첨부(파일 선택), 이미지 표시, 멘션 알림(웹푸시는 WebView에서 제한될 수 있음)
 - [ ] 뒤로가기 버튼 동작 (방 안에서 뒤로 / 셸로 복귀)
 - [ ] AdMob 테스트 배너 표시 위치 (하단 자리와 겹치지 않는지)
@@ -91,6 +92,9 @@ your room; the app itself updates via the store.
 - FCM 푸시 연동됨 — 빌드 시 `google-services.json` 필요 (위 절 참고), 실기기 확인 필요
 - [ ] 앱 아이콘/스플래시 생성 (방 아이콘 재사용, `@capacitor/assets`)
 - [ ] 스토어 등록 자료·심사 메모 (체크리스트 참고)
+- [ ] Play 출시 전: targetSdk 35 상향(현재 34), 16KB 페이지 정렬, cleartext 차단(https만) 확인
+- [ ] 개인정보처리방침 고정 공개 URL 준비 (방마다 다른 `/privacy`와 별개), 데이터 보안 양식에 광고 ID·FCM 토큰·대화 전송 표기
+- [ ] AdMob 실제 ID 교체 시 `initializeForTesting`/`isTesting` 끄기 (위 AdMob 절)
 
 ## 참고
 

@@ -1,8 +1,8 @@
 {
   "name": "ai-connection-hub-app",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "private": true,
-  "description": "AI 연결 허브 — Capacitor 안드로이드 셸 (방 주소 연결 + AdMob + FCM 푸시)",
+  "description": "AI허브 - AI Hub — Capacitor 안드로이드 셸 (로컬 모드 기본 + 개인 서버 확장 + AdMob + FCM 푸시)",
   "scripts": {
     "sync": "cap sync",
     "open:android": "cap open android"

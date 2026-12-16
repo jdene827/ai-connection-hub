@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AI 연결 허브</title>
+<title>AI허브 - AI Hub</title>
 <style>
   :root{
     --bg:#0b0e1a; --surface:#161b30; --surface2:#1e2542;
@@ -102,14 +102,32 @@
   .forgot>button{width:100%; padding:12px; color:var(--accent2);}
   .forgot .panel{margin-top:10px;}
   .hidden{display:none !important;}
+  /* 로컬(무서버) 모드 */
+  #local{padding:22px 18px; overflow-y:auto; display:flex; flex-direction:column;}
+  #local h2{font-size:20px; margin-bottom:8px;}
+  #local .desc{color:var(--muted); font-size:14px; line-height:1.55; margin-bottom:16px;}
+  #local select{width:100%; padding:12px; margin-bottom:10px;}
+  input[type=password]{width:100%; font:inherit; font-size:16px; color:var(--text);
+    background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:10px;}
+  #chatLog{display:flex; flex-direction:column; gap:8px; margin:14px 0;}
+  .msg{max-width:88%; padding:10px 12px; border-radius:14px; font-size:14px; line-height:1.55; white-space:pre-wrap; word-break:break-word;}
+  .msg.me{align-self:flex-end; background:linear-gradient(135deg,var(--accent),#5b8cff); color:#fff;}
+  .msg.ai{align-self:flex-start; background:var(--surface); border:1px solid var(--border);}
+  .msg.err{align-self:flex-start; background:var(--surface); border:1px solid #fda4af; color:#fda4af;}
+  #chatRow{display:flex; gap:8px;}
+  #chatInput{flex:1; font:inherit; font-size:16px; color:var(--text); background:var(--surface);
+    border:1px solid var(--border); border-radius:12px; padding:12px; resize:none;}
+  .keylinks{font-size:12px; color:var(--muted); line-height:1.7; margin-bottom:6px;}
+  .keylinks a{color:var(--accent2);}
+  #serverToggleBtn{width:100%; padding:14px; margin-top:22px; color:var(--accent2);}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">✦</div>
   <div style="min-width:0">
-    <h1 data-i18n="appName">AI 연결 허브</h1>
-    <div class="sub" id="headerSub" data-i18n="headerSub">내 방에 연결해요</div>
+    <h1 data-i18n="appName">AI허브 - AI Hub</h1>
+    <div class="sub" id="headerSub" data-i18n="headerSub">서버 없이 바로 시작해요</div>
   </div>
   <div class="spacer"></div>
   <select id="langSel" aria-label="Language / 언어"></select>
@@ -117,10 +135,38 @@
 </header>
 
 <main>
-  <!-- 첫 실행 / 주소 변경 화면 -->
-  <section id="connect">
-    <h2 data-i18n="connectTitle">내 방 주소 연결</h2>
-    <p data-i18n="connectDesc">배포한 AI 연결 허브 방 주소를 넣어주세요. 주소는 이 기기에만 저장돼요.</p>
+  <!-- 로컬(무서버) 모드: 기본 화면 -->
+  <section id="local">
+    <h2 data-i18n="localTitle">바로 시작하기</h2>
+    <p class="desc" data-i18n="localDesc">서버 없이, 무료 API 키만 넣으면 바로 대화할 수 있어요. 키와 대화는 이 기기에만 저장돼요.</p>
+    <label for="providerSel" data-i18n="provider">제공자</label>
+    <select id="providerSel">
+      <option value="gemini">Gemini (무료 키)</option>
+      <option value="groq">Groq (무료 키)</option>
+      <option value="openrouter">OpenRouter</option>
+    </select>
+    <label for="apiKeyInput" data-i18n="apiKey">API 키</label>
+    <input id="apiKeyInput" type="password" autocomplete="off" data-i18n-ph="apiKeyPh" placeholder="발급받은 키를 붙여넣어요">
+    <div class="keylinks" data-i18n-html="keyLinks">무료 키 발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini</a> · <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a> · <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">OpenRouter</a></div>
+    <label for="modelInput" data-i18n="model">모델</label>
+    <input id="modelInput" type="text" autocomplete="off">
+    <div id="chatLog"></div>
+    <div id="chatRow">
+      <textarea id="chatInput" rows="2" data-i18n-ph="chatPh" placeholder="메시지를 입력해요"></textarea>
+      <button id="chatSendBtn" class="primary" type="button" data-i18n="send">보내기</button>
+    </div>
+    <div class="err" id="localErr"></div>
+    <div class="saved hidden" id="localSavedBox">
+      <h3 data-i18n="savedRoom">연결했던 개인 서버</h3>
+      <div id="localSavedList"></div>
+    </div>
+    <button id="serverToggleBtn" type="button" data-i18n="serverToggle">확장: 개인 서버(팀방) 연결하기</button>
+  </section>
+
+  <!-- 확장: 개인 서버 연결 / 주소 변경 화면 -->
+  <section id="connect" class="hidden">
+    <h2 data-i18n="connectTitle">확장: 개인 서버 연결</h2>
+    <p data-i18n="connectDesc">팀방(채널·멘션·파일)이 필요하면 자기 Cloudflare 계정에 개인 서버를 배포해 연결해요. 주소는 이 기기에만 저장돼요.</p>
 
     <div class="paths">
       <button class="path-card active" id="pathHaveBtn" type="button">
@@ -179,7 +225,7 @@
 
   <!-- 방 화면 -->
   <section id="roomWrap">
-    <iframe id="roomFrame" title="AI 연결 허브 방"
+    <iframe id="roomFrame" title="AI허브 - AI Hub 방"
             allow="clipboard-read; clipboard-write"></iframe>
   </section>
 </main>
@@ -198,14 +244,23 @@
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
   var STRINGS = {
     ko: {
-      appName: "AI 연결 허브", headerSub: "내 방에 연결해요",
-      changeAddr: "⚙ 주소 변경", connectTitle: "내 방 주소 연결",
-      connectDesc: "배포한 AI 연결 허브 방 주소를 넣어주세요. 주소는 이 기기에만 저장돼요.",
+      appName: "AI허브 - AI Hub", headerSub: "서버 없이 바로 시작해요",
+      changeAddr: "⚙ 주소 변경", connectTitle: "확장: 개인 서버 연결",
+      connectDesc: "팀방(채널·멘션·파일)이 필요하면 자기 Cloudflare 계정에 개인 서버를 배포해 연결해요. 주소는 이 기기에만 저장돼요.",
+      localTitle: "바로 시작하기",
+      localDesc: "서버 없이, 무료 API 키만 넣으면 바로 대화할 수 있어요. 키와 대화는 이 기기에만 저장돼요.",
+      provider: "제공자", apiKey: "API 키", apiKeyPh: "발급받은 키를 붙여넣어요",
+      keyLinks: "무료 키 발급: <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\">Gemini</a> · <a href=\"https://console.groq.com/keys\" target=\"_blank\" rel=\"noopener\">Groq</a> · <a href=\"https://openrouter.ai/settings/keys\" target=\"_blank\" rel=\"noopener\">OpenRouter</a>",
+      model: "모델", chatPh: "메시지를 입력해요", send: "보내기", sending: "답변 중…",
+      savedRoom: "연결했던 개인 서버",
+      serverToggle: "확장: 개인 서버(팀방) 연결하기",
+      errNoKey: "먼저 API 키를 넣어주세요.",
+      errSend: "전송에 실패했어요. 키와 모델, 무료 한도를 확인해 주세요.",
       roomAddr: "방 주소", addrPh: "https://내방.workers.dev",
       qrScan: "📷 QR 스캔", connect: "연결하기", savedAddrs: "저장된 주소",
       hint: "방이 아직 없나요? 무료 Cloudflare 계정에 방을 배포하는 방법은 설치 가이드를 보거나, 방 안 도우미에게 물어보세요.<br>비밀번호는 방 화면에서 입력해요. 이 앱은 주소를 저장할 뿐 대화 내용을 수집하지 않아요.",
       pathHave: "① 이미 방이 있어요", pathHaveDesc: "방 주소를 입력해서 바로 연결해요.",
-      pathNew: "② 처음이에요, 방 만들기", pathNewDesc: "아직 방이 없어요. 무료로 내 방을 만들어요. (약 5분)",
+      pathNew: "② 개인 서버 만들기", pathNewDesc: "Deploy to Cloudflare로 내 팀방을 만들어요. (약 5분)",
       makeTitle: "내 방 만들기",
       step1: "<b>Cloudflare 무료 가입</b> — <a href=\"https://dash.cloudflare.com/sign-up\" target=\"_blank\" rel=\"noopener\">dash.cloudflare.com</a>에서 무료 계정을 만들어요. 카드 등록은 필요 없어요.",
       step2: "<b>Deploy 버튼으로 방 만들기</b> — 아래 버튼으로 GitHub 페이지를 열고, <b>Deploy to Cloudflare</b> 버튼을 눌러 안내대로 진행해요.",
@@ -219,20 +274,29 @@
       forgot3: "<b>비밀번호를 잊었다면</b> — 로그인된 기기에서 헤더 <b>🔑 비밀번호</b>로 바꿀 수 있어요. 로그인된 기기가 없으면 <a href=\"https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md\" target=\"_blank\" rel=\"noopener\">설치 가이드</a>의 재배포/초기화 안내를 보세요.",
       forgotNote: "한 번 연결한 주소는 이 기기의 저장된 주소에 남아요.",
       adArea: "광고 영역 (AdMob 배너 자리 · 테스트)",
-      frameTitle: "AI 연결 허브 방", open: "열기", del: "삭제",
+      frameTitle: "AI허브 - AI Hub 방", open: "열기", del: "삭제",
       errAddr: "주소를 확인해주세요. 예: https://내방.workers.dev",
       errQr: "QR 스캔은 준비 중이에요. 주소를 직접 넣어주세요.",
       auto: "🌐 자동"
     },
     en: {
-      appName: "AI Connection Hub", headerSub: "Connect to your room",
-      changeAddr: "⚙ Change address", connectTitle: "Connect your room",
-      connectDesc: "Enter the address of your deployed AI Connection Hub room. The address is stored only on this device.",
+      appName: "AI허브 - AI Hub", headerSub: "Start right away, no server",
+      changeAddr: "⚙ Change address", connectTitle: "Extension: connect a personal server",
+      connectDesc: "For a team room (channels, mentions, files), deploy a personal server to your own Cloudflare account and connect it. The address is stored only on this device.",
+      localTitle: "Start right away",
+      localDesc: "No server needed — add a free API key and chat. Your key and chats stay on this device.",
+      provider: "Provider", apiKey: "API key", apiKeyPh: "Paste your key",
+      keyLinks: "Get a free key: <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\">Gemini</a> · <a href=\"https://console.groq.com/keys\" target=\"_blank\" rel=\"noopener\">Groq</a> · <a href=\"https://openrouter.ai/settings/keys\" target=\"_blank\" rel=\"noopener\">OpenRouter</a>",
+      model: "Model", chatPh: "Type a message", send: "Send", sending: "Replying…",
+      savedRoom: "Personal server you connected before",
+      serverToggle: "Extension: connect a personal server (team room)",
+      errNoKey: "Please add your API key first.",
+      errSend: "Sending failed. Check your key, model, and free-tier limits.",
       roomAddr: "Room address", addrPh: "https://my-room.workers.dev",
       qrScan: "📷 Scan QR", connect: "Connect", savedAddrs: "Saved addresses",
       hint: "No room yet? See the install guide for deploying a room to a free Cloudflare account, or ask the helper inside a room.<br>You enter the password on the room screen. This app only stores addresses and does not collect your conversations.",
       pathHave: "① I already have a room", pathHaveDesc: "Enter your room address to connect right away.",
-      pathNew: "② I'm new — create a room", pathNewDesc: "No room yet. Create your own room for free. (about 5 minutes)",
+      pathNew: "② Create a personal server", pathNewDesc: "Create your team room with Deploy to Cloudflare. (about 5 minutes)",
       makeTitle: "Create your room",
       step1: "<b>Sign up for Cloudflare (free)</b> — create a free account at <a href=\"https://dash.cloudflare.com/sign-up\" target=\"_blank\" rel=\"noopener\">dash.cloudflare.com</a>. No credit card needed.",
       step2: "<b>Create the room with the Deploy button</b> — open the GitHub page with the button below and press <b>Deploy to Cloudflare</b>, then follow the steps.",
@@ -246,7 +310,7 @@
       forgot3: "<b>Forgot the password?</b> — on a signed-in device, change it with the header <b>🔑 Password</b> button. If no device is signed in, see the redeploy/reset guidance in the <a href=\"https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md\" target=\"_blank\" rel=\"noopener\">install guide</a>.",
       forgotNote: "Addresses you connect to once stay in Saved addresses on this device.",
       adArea: "Ad area (AdMob banner placeholder · test)",
-      frameTitle: "AI Connection Hub room", open: "Open", del: "Delete",
+      frameTitle: "AI허브 - AI Hub room", open: "Open", del: "Delete",
       errAddr: "Please check the address. Example: https://my-room.workers.dev",
       errQr: "QR scanning is coming soon. Please enter the address directly.",
       auto: "🌐 Auto"
@@ -315,7 +379,7 @@
   var KEY_LAST  = "hub.lastRoomAddress.v1";
 
   // ── AdMob ─────────────────────────────────────────────────────────────
-  // TODO(피클): 실제 광고 단위 ID로 교체. 아래는 Google 공식 테스트 ID.
+  // TODO(배포 담당): 실제 광고 단위 ID로 교체. 아래는 Google 공식 테스트 ID.
   var ADMOB_BANNER_TEST_ID = "ca-app-pub-3940256099942544/6300978111";
   function initAdMob(){
     var cap = window.Capacitor;
@@ -426,6 +490,7 @@
     roomWrap.style.display = "none";
     frame.src = "about:blank";
     connectEl.classList.remove("hidden");
+    connectEl.scrollIntoView({ behavior: "smooth" });
     settingsBtn.classList.add("hidden");
     headerSub.textContent = t("headerSub");
     renderSaved();
@@ -478,7 +543,7 @@
     if(e.key === "Enter" && !e.isComposing) document.getElementById("connectBtn").click();
   });
   document.getElementById("qrBtn").onclick = function(){
-    // TODO(피클): QR 스캔 플러그인(@capacitor-mlkit/barcode-scanning 등) 연동.
+    // TODO(배포 담당): QR 스캔 플러그인(@capacitor-mlkit/barcode-scanning 등) 연동.
     // 방 안 "🔗 방 주소" QR을 찍으면 주소가 자동 입력되는 흐름.
     errMsg.textContent = t("errQr");
   };
@@ -494,12 +559,176 @@
     // room language follows on next openRoom via ?lang=
   };
 
+
+  // ── 로컬(무서버) 모드 ─────────────────────────────────────────────────
+  // 기본 화면. 무료 API 키를 기기에만 저장하고 제공자 API를 직접 호출한다.
+  // 개인 서버(팀방)는 아래 확장 섹션에서 연결한다.
+  var KEY_LOCAL_PROVIDER = "hub.local.provider.v1";
+  var KEY_LOCAL_KEYS = "hub.local.keys.v1";
+  var KEY_LOCAL_MODELS = "hub.local.models.v1";
+  var KEY_LOCAL_CHAT = "hub.local.chat.v1";
+  var LOCAL_DEFAULT_MODELS = {
+    gemini: "gemini-2.5-flash",
+    groq: "openai/gpt-oss-120b",
+    openrouter: "openai/gpt-4o-mini"
+  };
+  function loadJson(key, fallback){
+    try { var v = JSON.parse(localStorage.getItem(key) || "null"); return v == null ? fallback : v; }
+    catch(e){ return fallback; }
+  }
+  var localProvider = localStorage.getItem(KEY_LOCAL_PROVIDER) || "gemini";
+  if (!LOCAL_DEFAULT_MODELS[localProvider]) localProvider = "gemini";
+  var localKeys = loadJson(KEY_LOCAL_KEYS, {});
+  var localModels = loadJson(KEY_LOCAL_MODELS, {});
+  var localChat = loadJson(KEY_LOCAL_CHAT, []); // [{role:"user"|"ai", text}]
+  var providerSel = document.getElementById("providerSel");
+  var apiKeyInput = document.getElementById("apiKeyInput");
+  var modelInput = document.getElementById("modelInput");
+  var chatLog = document.getElementById("chatLog");
+  var chatInput = document.getElementById("chatInput");
+  var chatSendBtn = document.getElementById("chatSendBtn");
+  var localErr = document.getElementById("localErr");
+  function renderLocalChat(){
+    chatLog.innerHTML = "";
+    localChat.forEach(function(m){
+      var div = document.createElement("div");
+      div.className = "msg " + (m.role === "user" ? "me" : "ai");
+      div.textContent = m.text;
+      chatLog.appendChild(div);
+    });
+  }
+  function saveLocalChat(){
+    localChat = localChat.slice(-50);
+    try { localStorage.setItem(KEY_LOCAL_CHAT, JSON.stringify(localChat)); } catch(e){}
+  }
+  function syncLocalInputs(){
+    providerSel.value = localProvider;
+    apiKeyInput.value = localKeys[localProvider] || "";
+    modelInput.value = localModels[localProvider] || LOCAL_DEFAULT_MODELS[localProvider];
+  }
+  providerSel.onchange = function(){
+    localProvider = providerSel.value;
+    try { localStorage.setItem(KEY_LOCAL_PROVIDER, localProvider); } catch(e){}
+    syncLocalInputs();
+  };
+  apiKeyInput.addEventListener("change", function(){
+    localKeys[localProvider] = apiKeyInput.value.trim();
+    try { localStorage.setItem(KEY_LOCAL_KEYS, JSON.stringify(localKeys)); } catch(e){}
+  });
+  modelInput.addEventListener("change", function(){
+    localModels[localProvider] = modelInput.value.trim() || LOCAL_DEFAULT_MODELS[localProvider];
+    try { localStorage.setItem(KEY_LOCAL_MODELS, JSON.stringify(localModels)); } catch(e){}
+  });
+  function localHistory(limit){
+    return localChat.slice(-limit);
+  }
+  async function callLocalProvider(key, model){
+    var history = localHistory(20);
+    if (localProvider === "gemini") {
+      var res = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" +
+          encodeURIComponent(model) + ":generateContent",
+        { method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify({ contents: history.map(function(m){
+            return { role: m.role === "user" ? "user" : "model",
+                     parts: [{ text: m.text }] };
+          }) }) });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      var data = await res.json();
+      var parts = data && data.candidates && data.candidates[0] &&
+        data.candidates[0].content && data.candidates[0].content.parts;
+      var text = (parts || []).map(function(pt){ return pt.text || ""; }).join("");
+      if (!text) throw new Error("empty reply");
+      return text;
+    }
+    var endpoint = localProvider === "groq"
+      ? "https://api.groq.com/openai/v1/chat/completions"
+      : "https://openrouter.ai/api/v1/chat/completions";
+    var res2 = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json",
+                 "Authorization": "Bearer " + key },
+      body: JSON.stringify({ model: model, messages: history.map(function(m){
+        return { role: m.role === "user" ? "user" : "assistant", content: m.text };
+      }) })
+    });
+    if (!res2.ok) throw new Error("HTTP " + res2.status);
+    var data2 = await res2.json();
+    var text2 = data2 && data2.choices && data2.choices[0] &&
+      data2.choices[0].message && data2.choices[0].message.content;
+    if (!text2) throw new Error("empty reply");
+    return text2;
+  }
+  var localSending = false;
+  async function sendLocal(){
+    if (localSending) return;
+    var text = chatInput.value.trim();
+    if (!text) return;
+    var key = apiKeyInput.value.trim();
+    if (!key) { localErr.textContent = t("errNoKey"); apiKeyInput.focus(); return; }
+    localKeys[localProvider] = key;
+    try { localStorage.setItem(KEY_LOCAL_KEYS, JSON.stringify(localKeys)); } catch(e){}
+    var model = modelInput.value.trim() || LOCAL_DEFAULT_MODELS[localProvider];
+    localErr.textContent = "";
+    localChat.push({ role: "user", text: text });
+    saveLocalChat(); renderLocalChat();
+    chatInput.value = "";
+    localSending = true;
+    chatSendBtn.disabled = true;
+    chatSendBtn.textContent = t("sending");
+    try {
+      var reply = await callLocalProvider(key, model);
+      localChat.push({ role: "ai", text: reply });
+    } catch(e) {
+      localErr.textContent = t("errSend") + " (" + (e && e.message ? e.message : e) + ")";
+    } finally {
+      localSending = false;
+      chatSendBtn.disabled = false;
+      chatSendBtn.textContent = t("send");
+      saveLocalChat(); renderLocalChat();
+    }
+  }
+  chatSendBtn.onclick = sendLocal;
+  chatInput.addEventListener("keydown", function(e){
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault(); sendLocal();
+    }
+  });
+  document.getElementById("serverToggleBtn").onclick = function(){
+    connectEl.classList.toggle("hidden");
+    if (!connectEl.classList.contains("hidden"))
+      connectEl.scrollIntoView({ behavior: "smooth" });
+  };
+  function renderLocalSaved(){
+    var list = loadAddrs();
+    var box = document.getElementById("localSavedBox");
+    var el = document.getElementById("localSavedList");
+    box.classList.toggle("hidden", list.length === 0);
+    el.innerHTML = "";
+    list.forEach(function(addr){
+      var item = document.createElement("div");
+      item.className = "saved-item";
+      var span = document.createElement("span");
+      span.className = "addr"; span.textContent = addr;
+      var open = document.createElement("button");
+      open.type = "button"; open.textContent = t("open");
+      open.onclick = function(){ openRoom(addr); };
+      item.appendChild(span); item.appendChild(open);
+      el.appendChild(item);
+    });
+  }
+
   // ── 시작 ──────────────────────────────────────────────────────────────
+  // 기본은 로컬(무서버) 모드. 저장된 개인 서버가 있어도 자동 이동하지 않고,
+  // 로컬 화면의 "연결했던 개인 서버"에서 눌러 들어간다.
   applyLang();
-  initPush(); // 자동 방 열기 전에 시작하되, 권한 응답을 기다리지는 않음
+  initPush(); // 권한 응답을 기다리지는 않음
   initAdMob();
-  var last = localStorage.getItem(KEY_LAST);
-  if(last){ openRoom(last); } else { renderSaved(); }
+  syncLocalInputs();
+  renderLocalChat();
+  renderSaved();
+  renderLocalSaved();
 })();
 </script>
 </body>

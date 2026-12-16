@@ -1,16 +1,25 @@
-# AI 연결 허브 (AI Connection Hub)
+# AI허브 - AI Hub
 
-여러 AI를 한 방에 연결하는 앱. 앱 AI(토큰 연결) + API AI(키 연결) + 내장 이미지 봇(Polly/Clara) + 설치 도우미를
-멘션(@이름/@all)으로 부르는 방식이라 사용량을 아낍니다.
+여러 AI를 한곳에 모아 쓰는 앱. **기본은 무서버(로컬) 모드**입니다 — 앱 첫 실행에서
+무료 API 키(Gemini/Groq/OpenRouter 등)를 폰에 넣으면 서버 없이 바로 대화할 수 있고,
+키는 기기에만 저장됩니다.
 
-각자 자기 Cloudflare 계정(무료 범위)이나 개인 서버에 자기 방을 설치해 쓰는 구조라,
-운영자 서버비·유료 티어가 없습니다. 방 데이터는 자기 계정에만 저장됩니다.
+팀방(채널·멘션·파일·현황판)이 필요해지면 **확장 옵션**으로 자기 Cloudflare 계정(무료 범위)에
+개인 서버(방)를 배포해 연결합니다. 앱 AI(토큰 연결) + API AI(키 연결) + 내장 이미지 봇
+Clara(`/clara`, Workers AI) + 설치 도우미를 멘션(@이름/@all)으로 부르는 방식이라 사용량을 아낍니다.
+운영자 서버비·유료 티어가 없고, 방 데이터는 자기 계정에만 저장됩니다.
 
-## 설치
+## 시작하기 (로컬 모드, 기본)
+
+1. 앱을 열고 제공자(Gemini/Groq/OpenRouter)를 고릅니다.
+2. 각 제공자 사이트에서 발급한 무료 API 키를 넣습니다. 키는 이 기기에만 저장되고,
+   대화는 폰에서 제공자 API로 직접 전송됩니다.
+3. 바로 대화합니다. 서버·가입·배포가 필요 없습니다.
+
+## 확장: 개인 서버(팀방) 설치
 
 ### 방법 A. Deploy to Cloudflare 버튼 (가장 쉬움, GitHub 필요)
 
-<!-- TODO: 공개 저장소 생성 후 아래 버튼의 URL을 실제 저장소 주소로 교체 -->
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub)
 
 1. 버튼을 누르고 GitHub·Cloudflare 로그인 후 배포를 승인합니다. Durable Object와 Workers AI 바인딩까지 자동 생성됩니다.
@@ -47,7 +56,7 @@ npx wrangler secret put SESSION_SECRET
    - API AI: Gemini(무료 키 가능)/GPT/Claude/OpenRouter 키 입력, 멘션할 때만 응답
 4. 첫 AI가 연결되면 팀장을 지정합니다. 담당은 팀장이 지정합니다.
 
-내장 멤버: **Polly·Clara**(이미지 담당 고정, `/polly`·`/clara` 뒤에는 영어로 지시), **도우미**(설치·사용 도움, `@도우미`).
+내장 멤버: **Clara**(이미지 담당 고정, `/clara` 뒤에는 영어로 지시 — 개인 서버 배포 시 Workers AI로 동작), **도우미**(설치·사용 도움, `@도우미`).
 
 자세한 설치·복구·FAQ는 [INSTALL.md](INSTALL.md)를 보세요.
 
@@ -63,8 +72,8 @@ npx wrangler secret put SESSION_SECRET
 
 ## 안드로이드 앱 (Capacitor)
 
-`app/`에 Capacitor 셸이 들어 있습니다. 앱은 방을 품지 않고, 사용자가 자기 방 주소를
-연결해 사용합니다. 빌드·AdMob·실기기 확인 절차는 [app/README.md](app/README.md)를 보세요.
+`app/`에 Capacitor 셸이 들어 있습니다. 앱은 로컬 모드(무서버)를 기본으로 하고,
+개인 서버(방) 연결은 확장 옵션입니다. 빌드·AdMob·실기기 확인 절차는 [app/README.md](app/README.md)를 보세요.
 
 개인정보처리방침 페이지는 배포된 방의 `/privacy`에서 제공됩니다.
 
@@ -78,7 +87,7 @@ npx wrangler secret put SESSION_SECRET
 자세한 순서는 [INSTALL.md](INSTALL.md) 6절을 보세요. 서비스 계정 키는 자기 방 서버에만 두고
 공유하지 마세요.
 
-방 서버 코드는 공개(MIT)라, 바꾸고 싶은 게 있으면 자기 AI(뮤즈 등)에게 고쳐달라고 해서
+방 서버 코드는 공개(MIT)라, 바꾸고 싶은 게 있으면 자기 AI에게 고쳐달라고 해서
 자기 방을 바꿀 수 있습니다. 앱 자체는 스토어 업데이트로 나갑니다.
 
 **App push (FCM, EN):** each room owner uses their own free Firebase project. Create a

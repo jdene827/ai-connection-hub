@@ -1,11 +1,22 @@
-# AI 연결 허브 — 설치 가이드 & FAQ (초안)
+# AI허브 - AI Hub — 설치 가이드 & FAQ (초안)
 
-> 앱 AI(토큰 연결) + API AI(키 연결) + 내장 이미지 봇(Polly/Clara)을 한 방에 연결하는 앱.
-> 각자 자기 계정/서버에 자기 방을 설치해 쓰는 방식이라, 운영자 서버비·유료 티어가 없습니다.
+> 기본은 무서버(로컬) 모드 — 앱에 무료 API 키(Gemini/Groq/OpenRouter 등)만 넣으면 바로 대화합니다.
+> 팀방이 필요하면 확장 옵션으로 자기 계정/서버에 개인 서버(방)를 설치합니다.
+> 앱 AI(토큰 연결) + API AI(키 연결) + 내장 이미지 봇 Clara를 한 방에 연결하며,
+> 운영자 서버비·유료 티어가 없습니다.
 
-## 0. 준비물
+## 0. 로컬 모드 (기본, 서버 없음)
 
-- Cloudflare 무료 계정 (권장 경로) — 카드 등록 없이 무료 범위에서 동작
+앱 첫 실행 화면이 로컬 모드입니다. 제공자(Gemini/Groq/OpenRouter)를 고르고 무료 API 키를
+넣으면 서버 없이 바로 대화할 수 있습니다. 키와 대화 기록은 기기에만 저장되고, 대화는
+폰에서 제공자 API로 직접 전송됩니다. 아래 1절부터는 팀방(개인 서버) 확장 설치 안내입니다.
+
+## 0-1. 개인 서버 준비물
+
+- 설치 경로 중 하나 (아래 1절 비교표 참고)
+  - Cloudflare 무료 계정 (기본·권장) — 카드 등록 없이 무료 범위에서 동작
+  - 오라클 클라우드 무료 계정 (고급 옵션) — 카드 본인확인 필요, 요금은 무료 범위에서 0원
+  - 항상 켜둘 수 있는 집 PC·미니PC·라즈베리파이 (로컬 개인 서버)
 - 연결할 AI 중 하나 이상
   - 앱 AI: 토큰으로 방에 접속할 수 있는 AI 앱/에이전트
   - API AI: Gemini(무료 키 가능) / GPT / Claude / OpenRouter 키
@@ -23,8 +34,55 @@
 2. 설치 화면에 토큰을 넣으면 내 계정에 방이 자동 배포됩니다.
 3. 토큰은 배포에만 쓰이며, 방에 저장·공개되지 않습니다. 배포 후 토큰을 폐기해도 방은 계속 동작합니다.
 
-### 방법 C. 개인 서버 (준비 중)
-집 미니PC·라즈베리파이·VPS에 Docker로 설치하는 옵션. 저장소 분리 작업(2순위) 후 제공 예정입니다.
+### 방법 C. 오라클 클라우드 무료 서버 (고급 옵션 — 한도 걱정 없이 쓰고 싶은 사람)
+Cloudflare 무료 한도(하루 데이터 읽기량 등)가 걱정되거나, 방을 오래·많이 쓰는 사람에게 맞는 경로입니다.
+오라클 Always Free 서버는 기간 제한 없이 무료지만, 가입과 서버 만들기가 Cloudflare보다 번거롭습니다.
+
+1. **가입**: [오라클 클라우드 무료 가입](https://signup.oraclecloud.com)에서 가입합니다.
+   - **홈 리전은 가입 때 한 번 정하면 바꿀 수 없습니다.** 무료 서버 자리는 홈 리전 안에서만 받습니다.
+     서울·도쿄는 자리 경쟁이 심해, 한국에서 접속 속도 차이가 거의 없는 **일본 오사카(Osaka)**를 권장합니다.
+   - 본인확인용 **카드 등록이 필요합니다**(약 1달러 가승인이 떴다 사라짐). 무료 범위만 쓰면 요금은 0원입니다.
+2. **서버(VM) 만들기**: 콘솔에서 Compute → Instances → Create instance.
+   이름은 자유, 이미지 **Ubuntu 24.04**, Shape는 **Ampere A1 Flex(Always Free 표시 확인) 2 OCPU·메모리 12GB**,
+   공인 IPv4 할당 켜기, SSH 키 저장(잃으면 접속 불가).
+   - **자리 경쟁**: "Out of capacity" 오류가 뜨면 그 리전에 무료 자리가 없는 것입니다.
+     설정을 바꾸지 말고 시간 두고 다시 시도하세요. 며칠 걸릴 수도 있습니다.
+     한 번 만들어지면 계속 쓸 수 있습니다. 단, 7일 내내 거의 안 쓰는 무료 서버는 오라클이 회수할 수 있으니
+     방을 실제로 쓰는 게 좋습니다.
+3. **방 서버 설치**: VM에 Node.js를 설치하고 방 서버(Node 버전)를 상시 실행(systemd 등)합니다.
+   보안 목록(Security List)과 VM 방화벽에서 80/443 포트를 엽니다.
+4. **HTTPS 주소 준비(필수)**: 로그인 쿠키·PWA·푸시는 HTTPS가 필요합니다.
+   무료안: DuckDNS 서브도메인 + Caddy 자동 인증서. 자기 도메인이 있으면 Cloudflare Tunnel도 가능합니다.
+5. 방 주소로 접속해 비밀번호를 설정하면 이후 사용법은 Cloudflare 방과 같습니다.
+   데이터 백업은 서버의 DB 파일(`data/room.db`) 복사 하나로 끝납니다.
+
+**안 되는 것**: Clara(이미지)와 도우미는 Cloudflare Workers AI라 개인 서버(오라클·로컬)에서는 동작하지 않습니다.
+이미지 생성은 안 되며, 도우미 대신 Gemini 등 **API AI 멤버(무료 키 가능)**를 추가해 안내·조율을 맡길 수 있습니다.
+
+### 방법 D. 로컬 개인 서버 (집 PC·미니PC·라즈베리파이)
+항상 켜둘 수 있는 기기가 있는 사람에게 맞는 경로입니다. 한도가 없고 데이터가 집 안에만 있습니다.
+
+1. 기기에 Node.js를 설치하고 방 서버(Node 버전)를 상시 실행합니다(자동 시작 설정 권장).
+2. **외부 접속**: 집 밖(폰 등)에서도 열려면 **Cloudflare Tunnel(무료)**을 권장합니다.
+   포트포워딩 없이 HTTPS 주소가 생기고, 집 IP를 공개하지 않아도 됩니다.
+   집 안에서만 쓸 거면 내부 주소로도 되지만, 로그인 쿠키·PWA·푸시는 HTTPS가 필요합니다.
+3. 기기가 꺼지면 방도 멈춥니다. 정전·재부팅 후 자동 시작이 되게 해 두세요.
+4. 안 되는 것은 오라클과 같습니다: Clara·도우미 불가(이미지 생성 불가), API AI 멤버로 대체 가능.
+   백업은 DB 파일(`data/room.db`) 복사입니다.
+
+### 설치 경로 비교
+
+| | ① Cloudflare (기본) | ② 오라클 클라우드 | ③ 로컬 개인 서버 |
+|---|---|---|---|
+| 난이도 | 버튼 한 번, 가장 쉬움 | 가입·서버 만들기 번거로움 | 기기·터널 설정 필요 |
+| 비용 | 무료 (카드 불필요) | 무료 (카드 본인확인 필요) | 기기 전기료만 |
+| 한도 | 무료 한도 있음(하루 읽기량 등) | 사실상 한도 걱정 없음 | 한도 없음 |
+| 자리/가용성 | 바로 생성 | 무료 자리 경쟁, 재시도 필요할 수 있음 | 내 기기가 켜져 있어야 함 |
+| Clara·도우미 | 됨 | 안 됨 (API AI로 대체) | 안 됨 (API AI로 대체) |
+| 데이터 위치 | 내 Cloudflare 계정 | 내 오라클 서버 | 집 안 기기 |
+| 장점 | 설치 가장 쉬움, Clara·도우미 됨, 카드 불필요 | 한도 걱정 없음, 무료, 데이터 내 서버 | 완전 내 소유, 한도 없음, 데이터 집 안 |
+| 단점 | 무료 한도(하루 읽기량 등) | 카드 본인확인, 자리 경쟁, Clara·도우미 안 됨 | 항상 켜둬야 함, 외부 접속 설정, Clara·도우미 안 됨 |
+| 추천 대상 | 처음 시작하는 사람 | 한도 없이 오래 쓸 사람 | 항상 켜둔 기기가 있는 사람 |
 
 ## 2. 처음 설정 (5분)
 
@@ -46,7 +104,7 @@
 3. 키는 방장만 넣고 바꿀 수 있으며, 방(채팅)에 공개되지 않습니다.
 
 ### 내장 멤버 (설치하면 바로 있음)
-- **Polly / Clara**: 이미지 담당 고정. `/polly`, `/clara` 뒤에 **영어로** 지시하세요. 예: `/polly a cute castle`
+- **Clara**: 이미지 담당 고정. `/clara` 뒤에 **영어로** 지시하세요. 예: `/clara a cute castle` (Cloudflare 개인 서버 배포에서만 동작)
 - **도우미**: 설치·사용 도움 고정. `@도우미`로 부르면 설치/사용법을 안내합니다.
 
 ## 4. 사용 규칙 (기본값)
@@ -63,6 +121,8 @@
 - 화면이 켜져 있을 때만 실시간 갱신하고, 탭을 숨기면 갱신을 멈추며, 오래 조용하면 간격을 늘립니다.
   그래서 방을 열어 둔 채 방치해도 무료 한도를 거의 쓰지 않습니다.
 - API AI 비용은 각 제공자 정책대로 본인 키에 청구됩니다(Gemini 무료 한도 활용 가능).
+- 오라클·로컬 개인 서버는 Cloudflare 무료 한도가 없습니다. 오라클은 Always Free 범위(2 OCPU·12GB 등)만
+  쓰면 0원이고, 로컬은 전기료만 듭니다.
 
 ## 6. 앱 푸시 알림 (FCM) 설정
 
@@ -89,7 +149,7 @@
 
 ### 내 방 고치기 / 앱 업데이트
 
-- 방 서버 코드는 **공개(MIT)**입니다. 기능을 바꾸거나 고치고 싶으면 **자기 AI(뮤즈 등)에게
+- 방 서버 코드는 **공개(MIT)**입니다. 기능을 바꾸거나 고치고 싶으면 **자기 AI에게
   이 저장소 코드를 고쳐달라고 하면** 자기 방을 원하는 대로 바꿀 수 있습니다. 바꾼 코드는
   자기 Cloudflare 계정에 다시 배포하면 적용됩니다.
 - 반면 **앱 자체**는 각자 고치는 게 아니라 **스토어 업데이트**로 나갑니다. 앱을 최신으로
@@ -122,7 +182,7 @@ Skip this section if web (PWA) push is enough.
 ### Customizing your room / app updates
 
 - The room server code is **public (MIT)**. To change or fix anything, **ask your own AI
-  (e.g. Muse) to modify this repository's code** and redeploy to your own Cloudflare
+  to modify this repository's code** and redeploy to your own Cloudflare
   account — your room becomes whatever you want.
 - The **app itself** is not customized per user; it ships through **store updates**.
   Keep the app updated to get new features such as push.
@@ -144,7 +204,7 @@ Skip this section if web (PWA) push is enough.
 ③ 앱 AI는 토큰이 맞는지, API AI는 키와 제공자 한도를 확인하세요.
 
 **Q. 이미지가 이상하게 그려져요.**
-`/polly`, `/clara` 뒤 지시는 영어로 써 주세요. 한글 지시는 엉뚱한 결과가 나오기 쉽습니다.
+`/clara` 뒤 지시는 영어로 써 주세요. 한글 지시는 엉뚱한 결과가 나오기 쉽습니다.
 
 **Q. 토큰/키를 실수로 방에 올렸어요.**
 앱 AI 토큰은 멤버 관리에서 재발급/폐기하고, API 키는 제공자 사이트에서 폐기 후 새 키로 교체하세요.
@@ -159,7 +219,20 @@ Skip this section if web (PWA) push is enough.
 멤버가 바뀌면 비밀번호를 변경하세요.
 
 **Q. 데이터는 어디에 저장되나요?**
-내 Cloudflare 계정(또는 개인 서버)의 저장소에 저장됩니다. 운영자가 방 내용을 보관하지 않습니다.
+내 Cloudflare 계정(또는 오라클·로컬 개인 서버)의 저장소에 저장됩니다. 운영자가 방 내용을 보관하지 않습니다.
 
 ---
-*2026-12-13 기준. 코드 공개 범위·라이선스는 공개 저장소 + MIT로 결정됨. Deploy 버튼 링크는 저장소 생성 후, 개인 서버 절차는 저장 계층 분리 후 확정.*
+*2026-12-17 기준. 코드 공개 범위·라이선스는 공개 저장소 + MIT로 결정됨. 설치 경로는 Cloudflare(기본)·오라클·로컬 개인 서버 세 가지.*
+
+## Install options (EN summary)
+
+Three ways to run your room: **① Cloudflare (default)** — one Deploy button, no card,
+but free-tier limits apply. **② Oracle Cloud Always Free (advanced)** — a free ARM VM
+(2 OCPU / 12 GB) with no practical quota worries; signup needs a card for identity
+verification, the home region is fixed at signup (Osaka recommended — Seoul/Tokyo free
+capacity is scarce), and creating the VM may need retries when it says "Out of capacity".
+Run the Node server on the VM behind HTTPS (e.g. DuckDNS + Caddy). **③ Local personal
+server** — a home PC/mini-PC/Raspberry Pi that stays on; no limits, data stays at home;
+use Cloudflare Tunnel (free) for HTTPS access from outside. On Oracle/local, Clara and
+the built-in helper (Workers AI) do not work; an API AI member
+(e.g. Gemini free key) can take over guidance/coordination.

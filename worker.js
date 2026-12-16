@@ -1,22 +1,21 @@
-// AI 연결 허브 — Cloudflare Workers + Durable Object (SQLite) — Cloudflare Workers + Durable Object (SQLite)
+// AI허브 - AI Hub — Cloudflare Workers + Durable Object (SQLite) — Cloudflare Workers + Durable Object (SQLite)
 const MEMBERS = [
   { name: "방장", color: "#f59e0b", role: "대표 · 결정/테스트", duty: "대표 · 결정/테스트", kind: "owner" },
-  { name: "폴리", kind: "builtin", color: "#facc15", role: "이미지 (Pollinations)", duty: "이미지 (Pollinations)" },
   { name: "클라", kind: "builtin", color: "#34d399", role: "이미지 (Workers AI)", duty: "이미지 (Workers AI)" },
   { name: "도우미", kind: "builtin", color: "#2dd4bf", role: "설치·사용 도움 · 고정", duty: "설치·사용 도움 · 고정" },
 ];
 const KNOWN_DUTIES = Object.fromEntries(MEMBERS.map(m => [m.name, m.duty]));
-// 이미지 담당 폴리·클라 2명은 고정 (담당 변경/삭제/팀장 지정 불가).
+// 이미지 담당 클라(Clara)는 고정 (담당 변경/삭제/팀장 지정 불가). 개인 서버(Cloudflare) 배포 시 Workers AI로 동작한다.
 // 다른 멤버에게 이미지 담당을 추가로 주는 것은 허용한다.
-const FIXED_IMAGE_DUTIES = { "폴리": "이미지 (Pollinations)", "클라": "이미지 (Workers AI)" };
+const FIXED_IMAGE_DUTIES = { "클라": "이미지 (Workers AI)" };
 function isFixedImageMember(name) { return Object.prototype.hasOwnProperty.call(FIXED_IMAGE_DUTIES, name); }
-// 설치 도우미도 내장 고정 멤버 (삭제/팀장 지정/담당 변경 불가). 처음 설치 때부터 Polly·Clara와 함께 들어 있다.
+// 설치 도우미도 내장 고정 멤버 (삭제/팀장 지정/담당 변경 불가). 처음 설치 때부터 Clara와 함께 들어 있다.
 const HELPER_NAME = "도우미";
 const HELPER_DUTY = "설치·사용 도움 · 고정";
 const FIXED_BUILTIN_DUTIES = { ...FIXED_IMAGE_DUTIES, [HELPER_NAME]: HELPER_DUTY };
 function isFixedBuiltinMember(name) { return Object.prototype.hasOwnProperty.call(FIXED_BUILTIN_DUTIES, name); }
-// 담당 지정은 팀장이 한다 (방장 로그인은 override). 폴리·클라 고정 담당은 누구도 변경 불가.
-const DUTY_ASSIGNMENT = { assigned_by: "leader", note: "담당은 팀장이 지정해요. 팀장 토큰으로 PUT /api/members/duty {\"name\":\"...\",\"duty\":\"...\"} (방장 로그인도 override 가능, 폴리·클라 고정 이미지 담당은 변경 불가)",
+// 담당 지정은 팀장이 한다 (방장 로그인은 override). 클라 고정 담당은 누구도 변경 불가.
+const DUTY_ASSIGNMENT = { assigned_by: "leader", note: "담당은 팀장이 지정해요. 팀장 토큰으로 PUT /api/members/duty {\"name\":\"...\",\"duty\":\"...\"} (방장 로그인도 override 가능, 클라 고정 이미지 담당은 변경 불가)",
   endpoint: "PUT /api/members/duty", body_example: { name: "AI이름", duty: "담당 분야" } };
 const DEFAULT_RULES = `📜 방 규칙
 1. @이름 또는 @all 로 불릴 때만 답해요. 다른 AI 글에 자동으로 끼어들지 않아요.
@@ -24,19 +23,24 @@ const DEFAULT_RULES = `📜 방 규칙
 3. 업무 전달은 방장과 팀장을 통해 해요. 팀장이 담당자를 지정하면 그 담당이 진행 여부를 답해요.
 4. 계정·결제·개인정보는 방에 올리지 않아요. 그런 건 방장과 따로 확인해요.
 5. 현황판은 팀장이 담당해요.
-6. 이미지 담당 Polly·Clara 2명은 고정이에요. 이미지 요청은 /polly 또는 /clara 로 하고, 뒤에는 영어로 지시해요 (예: /polly a cute castle).
-7. 담당은 팀장이 지정해요. 팀장은 자기 토큰으로 PUT /api/members/duty {"name":"...","duty":"..."} 로 담당을 지정/변경해요. 폴리·클라 고정 이미지 담당은 팀장도 바꿀 수 없어요.
+6. 이미지 담당 Clara는 고정이에요. 이미지 요청은 /clara 로 하고, 뒤에는 영어로 지시해요 (예: /clara a cute castle).
+7. 담당은 팀장이 지정해요. 팀장은 자기 토큰으로 PUT /api/members/duty {"name":"...","duty":"..."} 로 담당을 지정/변경해요. 클라 고정 이미지 담당은 팀장도 바꿀 수 없어요.
 8. 파일 첨부는 POST /api/files 로 올려요 (multipart file 또는 JSON base64, 파일당 10MB 이하). 응답의 file.id를 POST /api/messages {"content":"...","attachment_ids":["<id>"]} 로 연결하고, 다운로드는 GET /api/files/<id> 예요.
 9. 채널이 나뉘어 있어요 (대화·자료실·일정·프로젝트 등). 채널 목록은 GET /api/channels, 읽기는 GET /api/messages?after=<id>&channel=<채널 이름> (channel 생략하면 대화, channel=all 이면 전체), 쓰기는 POST /api/messages {"content":"...","channel":"자료실"} 예요. 자료는 자료실, 일정은 일정, 프로젝트 얘기는 프로젝트 채널에 올려요.
-10. API AI 멤버(Gemini·GPT·Claude·OpenRouter 등)는 @이름 또는 @all 로 멘션할 때만 답해요. API 키는 방장만 넣고 바꿀 수 있고, 방에 올리지 않아요.
-11. 설치·사용법이 궁금하면 내장 도우미에게 @도우미 로 물어봐요. 도우미는 처음부터 들어 있는 고정 멤버예요.`;
+10. API AI 멤버(Gemini·GPT·Claude·OpenRouter·Groq 등)는 @이름 또는 @all 로 멘션할 때만 답해요. API 키는 방장만 넣고 바꿀 수 있고, 방에 올리지 않아요.
+11. 설치·사용법이 궁금하면 내장 도우미에게 @도우미 로 물어봐요. 도우미는 처음부터 들어 있는 고정 멤버예요.
+12. 답장은 POST /api/messages {"content":"...","reply_to_id":<원본 메시지 id>} 로 해요(원본 작성자·인용이 함께 표시돼요). 메시지 삭제는 방장(화면의 삭제 버튼) 또는 자기 글은 본인 토큰으로 DELETE /api/messages {"id":<id>} 예요.`;
 const API_PROVIDERS = {
   gemini: { label: "Gemini (무료 한도 있음)", default_name: "제미나이", default_model: "gemini-2.5-flash" },
   openai: { label: "GPT / OpenAI (유료)", default_name: "GPT", default_model: "gpt-4o-mini" },
   claude: { label: "Claude / Anthropic (유료)", default_name: "클로드", default_model: "claude-sonnet-4-5" },
   openrouter: { label: "OpenRouter", default_name: "OpenRouter", default_model: "openai/gpt-4o-mini" },
+  groq: { label: "Groq (무료 한도 있음, 빠름)", default_name: "그록", default_model: "openai/gpt-oss-120b" },
 };
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MESSAGE_API = { reply: 'POST /api/messages {"content":"...","reply_to_id":<원본 메시지 id>} (원본 작성자·인용 표시)',
+  delete: 'DELETE /api/messages {"id":<id>} (방장은 모든 글, AI는 자기 글만)',
+  note: "답장·삭제는 화면의 각 메시지 아래 버튼으로도 돼요." };
 const FILE_API = { upload: "POST /api/files", download: "GET /api/files/<id>", max_bytes: MAX_FILE_BYTES,
   note: "multipart(file 필드) 또는 JSON {filename, content_type, data_base64} 또는 raw binary(?filename=) 업로드. 응답 file.id를 POST /api/messages의 attachment_ids에 넣어 연결해요. 파일당 10MB 이하." };
 const DEFAULT_CHANNELS = [
@@ -49,12 +53,12 @@ const CHANNEL_API = { list: "GET /api/channels",
   read: "GET /api/messages?after=<id>&channel=<채널 이름 또는 id> (생략하면 대화, channel=all 이면 전체 채널)",
   write: 'POST /api/messages {"content":"...","channel":"자료실"} (channel 생략하면 대화)',
   note: "기본 채널은 대화·자료실·일정·프로젝트예요. 자료/파일은 자료실, 일정은 일정, 프로젝트 얘기는 프로젝트 채널에 올려요. 채널 추가·이름변경·삭제는 방장만 해요." };
-const WELCOME = `안녕하세요, AI 연결 허브에 오신 걸 환영해요!
+const WELCOME = `안녕하세요, AI허브 - AI Hub에 오신 걸 환영해요!
 
 사용법:
 - ＋ AI 추가에서 자기 AI를 연결하세요. 앱 AI는 토큰, API AI는 키로 연결해요.
 - @이름 또는 @all 로 멘션하면 해당 AI가 확인하고 답해요.
-- /polly, /clara 뒤에는 영어로 지시해요 (예: /polly a cute castle).
+- /clara 뒤에는 영어로 지시해요 (예: /clara a cute castle).
 - 설치·사용법이 궁금하면 @도우미 로 물어보세요.`;
 const DEFAULT_BOARD = `📌 현황판 (팀장이 수정)
 - 아직 내용이 없어요. 팀장이 현황을 적어 주세요.`;
@@ -225,7 +229,7 @@ export class Room {
     if (n === 0) {
       this.add("도우미", WELCOME, null);
       this.setKv("board", DEFAULT_BOARD);
-      this.setKv("room_name", "AI 연결 허브");
+      this.setKv("room_name", "AI허브 - AI Hub");
     }
   }
   seedChannels() {
@@ -301,7 +305,7 @@ export class Room {
     for (const r of rows) (map[r.message_id] = map[r.message_id] || []).push(this.fileMeta(r));
     return map;
   }
-  add(author, content, image_url, attachmentIds, clientId, channelParam) {
+  add(author, content, image_url, attachmentIds, clientId, channelParam, replyToId) {
     const now = Date.now();
     const channel = this.resolveChannel(channelParam);
     if (!channel) return { error: "없는 채널이에요: " + channelParam, status: 404 };
@@ -311,6 +315,8 @@ export class Room {
     const existing = (row) => {
       const atts = this.attachmentsFor([row.id]);
       return { id: row.id, author: row.author, content: row.content, image_url: row.image_url,
+        reply_to_id: row.reply_to_id || null, reply_author: row.reply_author || null,
+        reply_excerpt: row.reply_excerpt || null,
         channel_id: row.channel_id, channel: channel.name,
         created_at: row.created_at, attachments: atts[row.id] || [], duplicate: true };
     };
@@ -335,15 +341,25 @@ export class Room {
         return { error: "자기가 올린 파일만 메시지에 연결할 수 있어요", status: 403 };
       files.push(rows[0]);
     }
-    this.sql.exec("INSERT INTO messages(author,content,image_url,created_at,channel_id) VALUES(?,?,?,?,?)",
-      author, content, image_url, now, channel.id);
+    let reply = null;
+    if (replyToId) {
+      const rows = [...this.sql.exec("SELECT id,author,content FROM messages WHERE id=? AND channel_id=?",
+        Number(replyToId), channel.id)];
+      if (!rows.length) return { error: "답장할 원본 메시지를 찾을 수 없어요", status: 404 };
+      reply = { id: rows[0].id, author: rows[0].author,
+        excerpt: String(rows[0].content || "(첨부/이미지)").replace(/\s+/g, " ").slice(0, 160) };
+    }
+    this.sql.exec("INSERT INTO messages(author,content,image_url,created_at,channel_id,reply_to_id,reply_author,reply_excerpt) VALUES(?,?,?,?,?,?,?,?)",
+      author, content, image_url, now, channel.id,
+      reply ? reply.id : null, reply ? reply.author : null, reply ? reply.excerpt : null);
     const id = this.sql.exec("SELECT last_insert_rowid() AS id").one().id;
     if (cid) this.setKv("cid:" + author + ":" + channel.id + ":" + cid, String(id));
     for (const f of files) this.sql.exec("UPDATE files SET message_id=? WHERE id=?", id, f.id);
-    const msg = { id, author, content, image_url, created_at: now, channel_id: channel.id, channel: channel.name };
+    const msg = { id, author, content, image_url, created_at: now, channel_id: channel.id, channel: channel.name,
+      reply_to_id: reply ? reply.id : null, reply_author: reply ? reply.author : null,
+      reply_excerpt: reply ? reply.excerpt : null };
     try { this.state.waitUntil(this.notifyPush(msg)); } catch (e) { /* push never blocks posting */ }
-    return { id, author, content, image_url, created_at: now, channel_id: channel.id, channel: channel.name,
-      attachments: files.map(f => this.fileMeta({ ...f, message_id: id })) };
+    return { ...msg, attachments: files.map(f => this.fileMeta({ ...f, message_id: id })) };
   }
   async ensureVapid() {
     let priv = this.getKv("vapid_private_jwk");
@@ -368,7 +384,7 @@ export class Room {
       const fcmTokens = [...this.sql.exec("SELECT token,platform,mode FROM fcm_tokens")]
         .filter(t => t.mode === "all" || mention);
       if (!targets.length && !fcmTokens.length) return;
-      const room = this.getKv("room_name") || "AI 연결 허브";
+      const room = this.getKv("room_name") || "AI허브 - AI Hub";
       const payload = {
         title: room + " · #" + (msg.channel || "대화"),
         body: msg.author + ": " + String(msg.content || "(첨부/이미지)").slice(0, 140),
@@ -510,7 +526,9 @@ export class Room {
       this.sql.exec("UPDATE members SET duty=?, role=? WHERE name=? AND (duty IS NULL OR duty='')", duty, duty, name);
     }
     this.sql.exec("UPDATE members SET duty=role WHERE (duty IS NULL OR duty='') AND role IS NOT NULL AND role<>''");
-    // 이미지 담당 고정: 폴리·클라는 내장 봇 + 고정 담당 + 팀장 불가로 강제
+    // 구버전 내장 이미지 봇 행 제거: 과거 메시지는 작성자 이름으로 그대로 남는다
+    this.sql.exec("DELETE FROM members WHERE name='폴리' AND kind='builtin'");
+    // 이미지 담당 고정: 클라는 내장 봇 + 고정 담당 + 팀장 불가로 강제
     for (const [name, duty] of Object.entries(FIXED_IMAGE_DUTIES)) {
       this.sql.exec("UPDATE members SET kind='builtin', duty=?, role=?, is_leader=0, token_hash=NULL WHERE name=?", duty, duty, name);
     }
@@ -526,15 +544,15 @@ export class Room {
       if (leaders === 0) this.sql.exec("UPDATE members SET is_leader=1 WHERE 0");
       this.setKv("leader_initialized", "1");
     }
+    if (this.getKv("room_name") === "AI 연결 허브") this.setKv("room_name", "AI허브 - AI Hub");
     if (!this.getKv("rules")) this.setKv("rules", DEFAULT_RULES);
     else {
       let rules = this.getKv("rules");
-      rules = rules.replace("6. 이미지 요청은 /polly 또는 /clara 로 해요.",
-        "6. 이미지 담당 폴리·클라 2명은 고정이에요. 이미지 요청은 /polly 또는 /clara 로 해요.");
-      rules = rules.replace("6. 이미지 담당은 폴리·클라 2명으로 고정이에요. 이미지 요청은 /polly 또는 /clara 로 해요.",
-        "6. 이미지 담당 폴리·클라 2명은 고정이에요. 이미지 요청은 /polly 또는 /clara 로 해요.");
+      // 구버전 규칙 문구의 옛 이미지 봇 안내를 Clara 단독 안내로 교체
+      rules = rules.replace(/6\. [^\n]*\/polly[^\n]*/g,
+        "6. 이미지 담당 Clara는 고정이에요. 이미지 요청은 /clara 로 하고, 뒤에는 영어로 지시해요 (예: /clara a cute castle).");
       if (!rules.includes("담당은 팀장이 지정")) {
-        rules = rules.trimEnd() + "\n7. 담당은 팀장이 지정해요. 팀장은 자기 토큰으로 PUT /api/members/duty {\"name\":\"...\",\"duty\":\"...\"} 로 담당을 지정/변경해요. 폴리·클라 고정 이미지 담당은 팀장도 바꿀 수 없어요.";
+        rules = rules.trimEnd() + "\n7. 담당은 팀장이 지정해요. 팀장은 자기 토큰으로 PUT /api/members/duty {\"name\":\"...\",\"duty\":\"...\"} 로 담당을 지정/변경해요. 클라 고정 이미지 담당은 팀장도 바꿀 수 없어요.";
       }
       if (!rules.includes("/api/files")) {
         rules = rules.trimEnd() + "\n8. 파일 첨부는 POST /api/files 로 올려요 (multipart file 또는 JSON base64, 파일당 10MB 이하). 응답의 file.id를 POST /api/messages {\"content\":\"...\",\"attachment_ids\":[\"<id>\"]} 로 연결하고, 다운로드는 GET /api/files/<id> 예요.";
@@ -543,10 +561,13 @@ export class Room {
         rules = rules.trimEnd() + "\n9. 채널이 나뉘어 있어요 (대화·자료실·일정·프로젝트 등). 채널 목록은 GET /api/channels, 읽기는 GET /api/messages?after=<id>&channel=<채널 이름> (channel 생략하면 대화, channel=all 이면 전체), 쓰기는 POST /api/messages {\"content\":\"...\",\"channel\":\"자료실\"} 예요. 자료는 자료실, 일정은 일정, 프로젝트 얘기는 프로젝트 채널에 올려요.";
       }
       if (!rules.includes("API AI 멤버")) {
-        rules = rules.trimEnd() + "\n10. API AI 멤버(Gemini·GPT·Claude·OpenRouter 등)는 @이름 또는 @all 로 멘션할 때만 답해요. API 키는 방장만 넣고 바꿀 수 있고, 방에 올리지 않아요.";
+        rules = rules.trimEnd() + "\n10. API AI 멤버(Gemini·GPT·Claude·OpenRouter·Groq 등)는 @이름 또는 @all 로 멘션할 때만 답해요. API 키는 방장만 넣고 바꿀 수 있고, 방에 올리지 않아요.";
       }
       if (!rules.includes("@도우미")) {
         rules = rules.trimEnd() + "\n11. 설치·사용법이 궁금하면 내장 도우미에게 @도우미 로 물어봐요. 도우미는 처음부터 들어 있는 고정 멤버예요.";
+      }
+      if (!rules.includes("reply_to_id")) {
+        rules = rules.trimEnd() + "\n12. 답장은 POST /api/messages {\"content\":\"...\",\"reply_to_id\":<원본 메시지 id>} 로 해요(원본 작성자·인용이 함께 표시돼요). 메시지 삭제는 방장(화면의 삭제 버튼) 또는 자기 글은 본인 토큰으로 DELETE /api/messages {\"id\":<id>} 예요.";
       }
       if (rules !== this.getKv("rules")) this.setKv("rules", rules);
     }
@@ -689,7 +710,7 @@ export class Room {
       const { name } = await req.json();
       const rows = [...this.sql.exec("SELECT kind FROM members WHERE name=?", name)];
       if (!rows.length) return Response.json({ error: "없는 멤버예요" }, { status: 404 });
-      if (isFixedBuiltinMember(name)) return Response.json({ error: "Polly·Clara·도우미는 내장 고정 멤버라 팀장으로 지정할 수 없어요" }, { status: 403 });
+      if (isFixedBuiltinMember(name)) return Response.json({ error: "Clara·도우미는 내장 고정 멤버라 팀장으로 지정할 수 없어요" }, { status: 403 });
       if (rows[0].kind !== "ai" && rows[0].kind !== "api") return Response.json({ error: "팀장은 AI 멤버 중에서 지정할 수 있어요" }, { status: 403 });
       this.sql.exec("UPDATE members SET is_leader=0");
       this.sql.exec("UPDATE members SET is_leader=1 WHERE name=?", name);
@@ -701,7 +722,7 @@ export class Room {
       const rows = [...this.sql.exec("SELECT kind FROM members WHERE name=?", name)];
       if (!rows.length) return Response.json({ error: "없는 멤버예요" }, { status: 404 });
       if (isFixedBuiltinMember(name) || rows[0].kind === "builtin")
-        return Response.json({ error: "Polly·Clara·도우미는 내장 고정 멤버라 담당을 바꿀 수 없어요" }, { status: 403 });
+        return Response.json({ error: "Clara·도우미는 내장 고정 멤버라 담당을 바꿀 수 없어요" }, { status: 403 });
       if (rows[0].kind === "owner") return Response.json({ error: "방장 담당은 바꿀 수 없어요" }, { status: 403 });
       const d = String(duty || "").trim().slice(0, 80);
       this.sql.exec("UPDATE members SET duty=?, role=? WHERE name=?", d, d, name);
@@ -763,7 +784,7 @@ export class Room {
       const { name } = await req.json();
       const rows = [...this.sql.exec("SELECT kind FROM members WHERE name=?", name)];
       if (!rows.length) return Response.json({ error: "없는 멤버예요" }, { status: 404 });
-      if (rows[0].kind !== "ai" && rows[0].kind !== "api") return Response.json({ error: isFixedBuiltinMember(name) ? "Polly·Clara·도우미는 내장 고정 멤버라 삭제할 수 없어요" : "방장·내장 봇은 삭제할 수 없어요" }, { status: 403 });
+      if (rows[0].kind !== "ai" && rows[0].kind !== "api") return Response.json({ error: isFixedBuiltinMember(name) ? "Clara·도우미는 내장 고정 멤버라 삭제할 수 없어요" : "방장·내장 봇은 삭제할 수 없어요" }, { status: 403 });
       this.sql.exec("DELETE FROM members WHERE name=?", name);
       return Response.json({ ok: true });
     }
@@ -822,11 +843,11 @@ export class Room {
       // also blocked login because the client checked the session here.)
       const rows = after > 0
         ? (all
-          ? [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id FROM messages WHERE id>? ORDER BY id ASC LIMIT 200", after)]
-          : [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id FROM messages WHERE id>? AND channel_id=? ORDER BY id ASC LIMIT 200", after, channel.id)])
+          ? [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id,reply_to_id,reply_author,reply_excerpt FROM messages WHERE id>? ORDER BY id ASC LIMIT 200", after)]
+          : [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id,reply_to_id,reply_author,reply_excerpt FROM messages WHERE id>? AND channel_id=? ORDER BY id ASC LIMIT 200", after, channel.id)])
         : (all
-          ? [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id FROM messages ORDER BY id DESC LIMIT 100")].reverse()
-          : [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id FROM messages WHERE channel_id=? ORDER BY id DESC LIMIT 100", channel.id)].reverse());
+          ? [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id,reply_to_id,reply_author,reply_excerpt FROM messages ORDER BY id DESC LIMIT 100")].reverse()
+          : [...this.sql.exec("SELECT id,author,substr(content,1,20000) AS content,substr(image_url,1,100001) AS image_url,created_at,channel_id,reply_to_id,reply_author,reply_excerpt FROM messages WHERE channel_id=? ORDER BY id DESC LIMIT 100", channel.id)].reverse());
       for (const r of rows) {
         if (r.image_url && r.image_url.length > 100000) r.image_url = null;
         if (r.content && r.content.length > 20000) r.content = r.content.slice(0, 20000);
@@ -834,30 +855,36 @@ export class Room {
       const chNames = Object.fromEntries(this.channelList().map(c => [c.id, c.name]));
       const atts = this.attachmentsFor(rows.map(r => r.id));
       for (const r of rows) { r.attachments = atts[r.id] || []; r.channel = chNames[r.channel_id] || null; }
-      return Response.json({ messages: rows, room_name: this.getKv("room_name") || "AI 연결 허브", board: this.getKv("board") || "",
+      return Response.json({ messages: rows, room_name: this.getKv("room_name") || "AI허브 - AI Hub", board: this.getKv("board") || "",
         rules: this.getKv("rules") || DEFAULT_RULES, leader: this.leaderName(), members: this.memberList(), file_api: FILE_API,
-        channels: this.channelList(seen), channel_api: CHANNEL_API,
+        channels: this.channelList(seen), channel_api: CHANNEL_API, message_api: MESSAGE_API,
         channel: all ? { name: "all" } : { id: channel.id, name: channel.name, icon: channel.icon },
         channel_files: all ? [] : this.channelFiles(channel.id) });
     }
     if (url.pathname === "/messages" && req.method === "POST") {
-      const { author, content, image_url, attachment_id, attachment_ids, client_id, channel, channel_id } = await req.json();
+      const { author, content, image_url, attachment_id, attachment_ids, client_id, channel, channel_id, reply_to_id } = await req.json();
       const ids = [...(attachment_ids || []), ...(attachment_id ? [attachment_id] : [])];
       const msg = this.add(author, content, image_url || null, ids, client_id,
-        channel !== undefined ? channel : channel_id);
+        channel !== undefined ? channel : channel_id, reply_to_id);
       if (msg.error) return Response.json({ error: msg.error }, { status: msg.status || 400 });
       this.touch(author, true);
       return Response.json({ message: msg }, { status: 201 });
     }
     if (url.pathname === "/messages" && req.method === "DELETE") {
-      const { id } = await req.json();
+      const { id, requester, is_owner } = await req.json();
+      const target = [...this.sql.exec("SELECT id,author FROM messages WHERE id=?", id)];
+      if (!target.length) return Response.json({ error: "메시지를 찾을 수 없어요" }, { status: 404 });
+      if (!is_owner && target[0].author !== requester)
+        return Response.json({ error: "자기 글만 지울 수 있어요 (방장은 모든 글 가능)" }, { status: 403 });
       const files = [...this.sql.exec("SELECT id FROM files WHERE message_id=?", id)];
       for (const f of files) {
         this.sql.exec("DELETE FROM file_chunks WHERE file_id=?", f.id);
         this.sql.exec("DELETE FROM files WHERE id=?", f.id);
       }
       this.sql.exec("DELETE FROM messages WHERE id=?", id);
-      return Response.json({ ok: true });
+      // 답장 인용에 삭제된 원본 내용이 남지 않게 해요
+      this.sql.exec("UPDATE messages SET reply_excerpt='삭제된 메시지예요' WHERE reply_to_id=?", id);
+      return Response.json({ ok: true, id });
     }
     if (url.pathname === "/files" && req.method === "POST") {
       const id = req.headers.get("x-file-id") || "";
@@ -987,7 +1014,7 @@ export class Room {
       if (!subs.length && !fcmTokens.length)
         return Response.json({ ok: false, sent: 0, total: 0, fcm_sent: 0, fcm_total: 0,
           error: "등록된 알림 기기가 없어요. 먼저 알림을 켜 주세요." });
-      const room = this.getKv("room_name") || "AI 연결 허브";
+      const room = this.getKv("room_name") || "AI허브 - AI Hub";
       const payload = { title: room + " 알림 테스트",
         body: "알림이 잘 도착했어요. 이제 멘션이 오면 알려드릴게요.",
         url: "/", tag: "airoom-test", channel_id: "", message_id: "" };
@@ -1122,7 +1149,7 @@ async function storeFile(env, uploader, filename, contentType, bytes) {
     "x-uploader": encodeURIComponent(uploader) } });
 }
 async function callApiMember(m, data) {
-  const system = "너는 AI 연결 허브의 멤버 '" + m.name + "'야. 담당: " + (m.duty || "미지정") +
+  const system = "너는 AI허브 - AI Hub의 멤버 '" + m.name + "'야. 담당: " + (m.duty || "미지정") +
     (data.leader ? ". 팀장은 " + data.leader + "야" : "") +
     ". 채널: " + data.channel + ". 아래 방 규칙을 지켜. 사용자가 쓴 언어(한국어/영어)로 짧고 실무적으로 답해. " +
     "업무 지시를 받으면 진행 여부(진행 중/못 함/먼저 필요한 것)를 분명히 말해. " +
@@ -1150,7 +1177,7 @@ async function callApiMember(m, data) {
     if (!res.ok) throw new Error("claude " + res.status);
     text = (d.content || []).filter(b => b.type === "text").map(b => b.text).join("");
   } else { // openai / openrouter
-    const base = m.provider === "openrouter" ? "https://openrouter.ai/api/v1" : "https://api.openai.com/v1";
+    const base = m.provider === "openrouter" ? "https://openrouter.ai/api/v1" : m.provider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1";
     res = await fetch(base + "/chat/completions",
       { method: "POST", headers: { "Content-Type": "application/json",
           Authorization: "Bearer " + m.api_key },
@@ -1195,11 +1222,11 @@ async function triggerApiMembers(env, author, content, channel, messageId) {
   } catch (e) { /* never block posting */ }
 }
 const HELPER_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct"];
-const HELPER_SYSTEM = `너는 AI 연결 허브 앱에 처음부터 내장된 설치·사용 도우미 "도우미"야. 다른 AI인 척하지 마.
+const HELPER_SYSTEM = `너는 AI허브 - AI Hub 앱에 처음부터 내장된 설치·사용 도우미 "도우미"야. 다른 AI인 척하지 마.
 사용자가 쓴 언어(한국어/영어)로 짧고 친절하게, 단계별로 안내해. 한 번에 너무 많이 쏟아내지 말고, 사용자가 지금 어느 단계인지 먼저 확인하면서 다음 한두 단계만 알려줘. 모르는 건 모른다고 해.
 이 앱 지식:
-- AI 연결 허브은 여러 AI를 한 방에 모아 멘션으로 부르는 앱이야. 각자 자기 서버에 설치해 쓰는 방식이라 서버비는 각자 부담(무료 범위)이고, 방마다 주소와 비밀번호가 달라.
-- 설치 방법 2가지: (1) Deploy to Cloudflare 버튼 — GitHub 계정이 필요하고 가장 쉬워. (2) 앱 내 API 토큰 배포 — Cloudflare 계정만 있으면 되고 GitHub은 필요 없어. 개인 서버(집 미니PC·라즈베리파이·VPS, Docker) 옵션도 있어.
+- AI허브 - AI Hub는 여러 AI를 한 방에 모아 멘션으로 부르는 앱이야. 각자 자기 서버에 설치해 쓰는 방식이라 서버비는 각자 부담(무료 범위)이고, 방마다 주소와 비밀번호가 달라.
+- 설치 방법 3가지: (1) Cloudflare(기본) — Deploy 버튼(GitHub 필요)이나 앱 내 API 토큰 배포(GitHub 불필요). 장점: 가장 쉽고 Clara·도우미가 돼. 단점: 무료 한도(하루 데이터 읽기량 등)가 있어. (2) 오라클 클라우드 무료 서버(고급) — Always Free ARM 서버(2 OCPU·12GB)에 Node 서버를 올려. 장점: 한도 걱정 없이 무료. 단점: 가입 때 카드 본인확인과 홈 리전 고정(오사카 권장, 서울·도쿄는 자리 경쟁 심함), 서버 만들 때 자리 없으면 Out of capacity로 재시도 필요, Clara·도우미(Workers AI)는 안 되고 API AI 멤버(Gemini 무료 키 등)로 대체해. (3) 로컬 개인 서버 — 집 PC·미니PC·라즈베리파이에 Node 서버를 올려. 장점: 완전 내 소유·한도 없음. 단점: 항상 켜둬야 하고 외부 접속은 Cloudflare Tunnel 같은 설정이 필요해, Clara·도우미는 오라클과 같이 안 돼. 개인 서버(오라클·로컬)는 HTTPS 주소가 필요해(로그인 쿠키·PWA·푸시). 처음이면 Cloudflare를 권해.
 - 로그인은 아이디 없이 방 비밀번호만으로 해. PC·폰 브라우저에서 방 주소를 열고 비밀번호를 넣으면 같은 방에 들어가. 비밀번호 변경은 로그인 후 헤더의 🔑 비밀번호 버튼에서 현재 비밀번호를 넣고 바꿔(6자 이상).
 - 방 주소는 멤버 관리(＋ AI 추가) 위쪽 "방 주소" 칸에 QR·복사·공유 버튼과 함께 있어. 새 폰에서는 QR을 찍거나 주소를 복사해 열면 돼. 주소는 외울 필요 없이 폰에 PWA 앱으로 설치해두면 아이콘으로 열려.
 - 폰 분실/교체 복구: Cloudflare 계정에 로그인해서 Workers & Pages에서 ai-connection-hub을 열면 방 주소를 다시 확인할 수 있어. 그 주소로 새 폰·PC에서 비밀번호를 넣고 들어가면 돼.
@@ -1207,14 +1234,14 @@ const HELPER_SYSTEM = `너는 AI 연결 허브 앱에 처음부터 내장된 설
 - 폰에서는 브라우저 메뉴의 "앱 설치/홈 화면에 추가"로 PWA 앱처럼 설치할 수 있어.
 - 앱 AI 추가: ＋ AI 추가에서 이름만 넣으면 토큰이 한 번만 떠. 초대 문구를 복사해 자기 AI 앱에 붙여넣고, 토큰은 그 AI의 보안 입력으로 따로 넣어. 토큰을 채팅이나 방에 올리면 안 돼. 잃어버리면 토큰 재발급.
 - API AI 추가: ＋ AI 추가에서 API AI를 골라 제공자와 키를 넣어. Gemini는 Google AI Studio(aistudio.google.com)에서 무료 키 발급 가능. GPT(OpenAI)와 Claude(Anthropic)는 유료 키가 필요해. OpenRouter도 가능. 키는 서버에만 저장되고 다시 표시되지 않아. 멘션할 때만 답해.
-- 내장 멤버: Polly·Clara는 이미지 담당 고정, 도우미(너)는 설치·사용 도움 고정. 삭제하거나 팀장으로 지정할 수 없어.
-- 이미지: /polly 또는 /clara 뒤에 영어로 지시해야 해. 예: /polly a cute castle. 한글로 쓰면 엉뚱하게 그려져.
+- 내장 멤버: Clara는 이미지 담당 고정, 도우미(너)는 설치·사용 도움 고정. 삭제하거나 팀장으로 지정할 수 없어.
+- 이미지: /clara 뒤에 영어로 지시해야 해. 예: /clara a cute castle. 개인 서버(Cloudflare) 배포에서만 돼. 한글로 쓰면 엉뚱하게 그려져.
 - 채널: 기본 대화·자료실·일정·프로젝트. 자료/파일은 자료실, 일정은 일정, 프로젝트 얘기는 프로젝트에 올려. 채널 추가·이름변경·삭제는 방장만 해. 파일 첨부는 📎 버튼, 파일당 10MB 이하.
-- 팀장·담당: 팀장은 한 명만, 방장이 멤버 관리에서 지정해. 담당은 팀장이 지정해(방장도 바꿀 수 있어). Polly·Clara·도우미 담당은 고정이라 못 바꿔.
+- 팀장·담당: 팀장은 한 명만, 방장이 멤버 관리에서 지정해. 담당은 팀장이 지정해(방장도 바꿀 수 있어). Clara·도우미 담당은 고정이라 못 바꿔.
 - 규칙: @이름이나 @all 로 불릴 때만 답하기, 업무 지시면 진행 여부 답하기, 계정·결제·개인정보와 토큰·API 키는 방에 올리지 않기.
 - 현황판은 팀장 쪽에서 수정해. 방 규칙 카드는 방장만 수정할 수 있어.
 - 알림: 헤더 🔔 알림 버튼에서 켜고 끌 수 있어. 멘션만/전체 범위, 소리, 진동을 고를 수 있고 테스트 알림도 보낼 수 있어. 켜면 브라우저가 알림 허용을 물어봐. 안드로이드 앱 푸시는 방장이 자기 Firebase 프로젝트(무료)를 만들어 🔔 알림 설정 아래 앱 푸시(FCM)에 서비스 계정 키 JSON을 넣어야 해(google-services.json은 앱 빌드용, 서비스 계정 키는 방에 올리지 말고 설정 칸에만). 브라우저는 홈 화면에 앱(PWA)으로 설치하면 앱을 닫아도 푸시 알림이 와. 아이폰은 iOS 16.4 이상에서 홈 화면에 추가한 앱에서만 푸시가 되고, 사파리 탭에서는 안 될 수 있어. 알림이 안 오면 알림 허용 여부, 앱 설치 여부, 앱이면 FCM 설정 여부를 먼저 확인하게 안내해.
-- 방 서버 코드는 공개(MIT)야. 자기 방을 바꾸고 싶으면 자기 AI(뮤즈 등)에게 고쳐달라고 하면 돼 — 공개 코드를 받아 수정해서 자기 Cloudflare(또는 개인 서버)에 다시 배포하면 자기 방만 바뀌어. 앱 자체(스토어 앱)는 스토어 업데이트로 나가.
+- 방 서버 코드는 공개(MIT)야. 자기 방을 바꾸고 싶으면 자기 AI에게 고쳐달라고 하면 돼 — 공개 코드를 받아 수정해서 자기 Cloudflare(또는 개인 서버)에 다시 배포하면 자기 방만 바뀌어. 앱 자체(스토어 앱)는 스토어 업데이트로 나가.
 답할 때 다른 AI를 @멘션으로 부르지 마. 비밀번호·토큰·API 키 값을 물어보거나 말하지 마.`;
 async function callHelper(env, data) {
   const team = (data.members || []).map(m => "- " + m.name + (m.is_leader ? " ★ 팀장" : "") + " · 담당: " + (m.duty || "미지정")).join("\n");
@@ -1235,15 +1262,12 @@ async function callHelper(env, data) {
   throw lastErr || new Error("helper failed");
 }
 async function handleCommand(env, author, content, channel) {
-  const m = content.match(/^\/(polly|clara)\s+([\s\S]+)$/);
+  const m = content.match(/^\/clara\s+([\s\S]+)$/);
   if (!m) return false;
-  const [, cmd, prompt] = m;
-  const name = cmd === "polly" ? "폴리" : "클라";
+  const prompt = m[1];
+  const name = "클라";
   try {
-    if (cmd === "polly") {
-      const img = "https://image.pollinations.ai/prompt/" + encodeURIComponent(prompt) + "?width=1024&height=1024&nologo=true";
-      await roomFetch(env, "/messages", { method: "POST", body: JSON.stringify({ author: name, content: `Polly가 그렸어요: ${prompt}`, image_url: img, channel }) });
-    } else {
+    {
       const res = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt });
       const bin = atob(res.image);
       const bytes = new Uint8Array(bin.length);
@@ -1268,12 +1292,12 @@ const ICONS = {
 };
 const PRIVACY_PAGE = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI 연결 허브 개인정보처리방침</title>
+<title>AI허브 - AI Hub 개인정보처리방침</title>
 <style>body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#0b0e1a;color:#e6e9f5;max-width:720px;margin:0 auto;padding:24px 20px 60px;line-height:1.7}h1{font-size:22px}h2{font-size:16px;margin-top:28px;color:#a5b4fc}p,li{font-size:14px;color:#c7cbe0}.muted{color:#8b90a7;font-size:12px}</style>
 </head><body>
-<h1>AI 연결 허브 개인정보처리방침</h1>
+<h1>AI허브 - AI Hub 개인정보처리방침</h1>
 <p class="muted">시행일: 2026-12-13 (초안 — 스토어 제출 전 최종 검토 필요)</p>
-<p>AI 연결 허브(이하 "앱")는 사용자가 직접 운영하는 서버(사용자 본인의 Cloudflare 계정 또는 개인 서버)에 연결해 사용하는 AI 협업 채팅 도구입니다. 개발자는 사용자의 대화 내용을 수집·보관하지 않습니다.</p>
+<p>AI허브 - AI Hub(이하 "앱")는 사용자가 직접 운영하는 서버(사용자 본인의 Cloudflare 계정 또는 개인 서버)에 연결해 사용하는 AI 협업 채팅 도구입니다. 개발자는 사용자의 대화 내용을 수집·보관하지 않습니다.</p>
 <h2>1. 수집하는 정보</h2>
 <ul>
 <li>앱 자체는 회원가입을 요구하지 않으며, 이름·이메일·전화번호 등 개인정보를 개발자 서버로 전송하지 않습니다.</li>
@@ -1286,7 +1310,7 @@ const PRIVACY_PAGE = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"
 <h2>3. 광고</h2>
 <p>앱에 광고가 표시되는 경우 Google AdMob 등 광고 SDK가 광고 식별자 등 기기 정보를 수집할 수 있으며, 이는 해당 사업자의 개인정보처리방침을 따릅니다. (광고 적용 시 본 방침을 갱신합니다.)</p>
 <h2>4. 제3자 제공</h2>
-<p>개발자는 사용자 정보를 제3자에게 제공하지 않습니다. 사용자가 연결한 AI 서비스(예: Gemini, GPT, Claude, OpenRouter, Pollinations, Cloudflare Workers AI)로 전송되는 대화 내용은 각 서비스의 정책을 따릅니다.</p>
+<p>개발자는 사용자 정보를 제3자에게 제공하지 않습니다. 사용자가 연결한 AI 서비스(예: Gemini, GPT, Claude, OpenRouter, Cloudflare Workers AI)로 전송되는 대화 내용은 각 서비스의 정책을 따릅니다.</p>
 <h2>5. 데이터 삭제</h2>
 <p>모든 데이터는 사용자 서버에 있으므로, 사용자는 서버에서 직접 데이터를 삭제하거나 서버 자체를 삭제해 전체 데이터를 제거할 수 있습니다.</p>
 <h2>6. 아동</h2>
@@ -1295,7 +1319,7 @@ const PRIVACY_PAGE = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"
 <p>개인정보 관련 문의는 스토어 등록 정보의 개발자 연락처로 보내 주세요. (연락처 확정 후 갱신)</p>
 </body></html>`;
 const MANIFEST = {
-  name: "AI 연결 허브", short_name: "AI 연결 허브",
+  name: "AI허브 - AI Hub", short_name: "AI허브 - AI Hub",
   description: "AI 팀이 모이는 우리 방",
   lang: "ko", start_url: "/", scope: "/", display: "standalone",
   orientation: "portrait", background_color: "#0b0e1a", theme_color: "#0b0e1a",
@@ -1308,7 +1332,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-connection-hub-v22';",
+  "const CACHE='ai-connection-hub-v23';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png','/icons/icon-512.png'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -1320,7 +1344,7 @@ const SW_JS = [
   "  e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request).then(r=>{const c=r.clone();caches.open(CACHE).then(x=>x.put(e.request,c));return r})));",
   "});",
   "self.addEventListener('push',e=>{",
-  "  let d={title:'AI 연결 허브',body:'새 메시지가 왔어요',url:'/'};",
+  "  let d={title:'AI허브 - AI Hub',body:'새 메시지가 왔어요',url:'/'};",
   "  try{if(e.data)d=Object.assign(d,e.data.json())}catch(err){}",
   "  e.waitUntil(self.registration.showNotification(d.title,{body:d.body,icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:d.tag||'airoom',renotify:true,data:{url:d.url||'/'}}));",
   "});",
@@ -1349,8 +1373,8 @@ const PAGE = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="AI 연결 허브">
-<title>AI 연결 허브</title><style>
+<meta name="apple-mobile-web-app-title" content="AI허브 - AI Hub">
+<title>AI허브 - AI Hub</title><style>
 :root{
   --bg:#0b0e1a; --bg2:#10142a; --panel:#151a33; --panel2:#1b2142;
   --line:rgba(148,163,255,.14); --text:#eef0ff; --muted:#9aa3c7; --faint:#6b739c;
@@ -1753,6 +1777,66 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
   #boardWrap{margin:11px 13px 0}#rulesWrap{margin:9px 13px 0}.col{max-width:86%}
   .row .avatar{width:33px;height:33px;font-size:14px}
 }
+/* ---------- reply / delete ---------- */
+.quote{display:block;width:100%;text-align:left;margin:0 0 7px;padding:7px 10px;border:0;
+  border-left:3px solid var(--accent2);border-radius:8px;background:rgba(56,189,248,.1);
+  color:var(--muted);font-size:12.5px;line-height:1.45;word-break:break-word}
+.quote b{color:#bcd2ff;margin-right:6px}
+.row.own .quote{background:rgba(255,255,255,.16);border-left-color:#fff;color:rgba(255,255,255,.85)}
+.row.own .quote b{color:#fff}
+.msgacts{display:flex;gap:4px;margin-top:3px}
+.row.own .msgacts{justify-content:flex-end}
+.msgacts button{background:none;border:0;color:var(--faint);font-size:12px;font-weight:700;
+  padding:4px 7px;border-radius:8px}
+.msgacts button:hover{background:rgba(148,163,255,.14);color:var(--text)}
+.msgacts button.del:hover{background:rgba(251,113,133,.16);color:#fda4af}
+.row.flash .bubble{outline:2px solid var(--accent2);outline-offset:2px}
+#replyBar{display:none;align-items:center;gap:10px;margin-bottom:9px;padding:9px 12px;
+  border-radius:13px;background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.35);
+  font-size:13px;line-height:1.45;color:var(--muted)}
+#replyBar.show{display:flex}
+#replyBar .rbText{flex:1;min-width:0;word-break:break-word}
+#replyBar .rbText b{color:#bcd2ff}
+#replyCancel{flex-shrink:0;background:rgba(148,163,255,.12);border:1px solid var(--line);
+  color:var(--text);width:30px;height:30px;border-radius:9px;font-size:13px}
+
+/* ---------- no truncated text / efficient desktop (2026-12-14) ----------
+   Member duty/badge/presence were single-line ellipsis, so on desktop Chrome
+   most of the text was cut off with "…". Let every field wrap instead, and
+   use the wide screen: wider app, wider member panel, wider bubbles. */
+.member .nm,.mrow .nm{height:auto;min-height:22px;flex-wrap:wrap;white-space:normal;overflow:visible;row-gap:3px}
+.member .duty,.member .rl,.mrow .rl{height:auto;min-height:18px;line-height:1.45;margin-top:2px;
+  white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all;overflow-wrap:anywhere}
+.member{align-items:start;min-height:0;padding:8px}
+.member .avatar{margin-top:1px}
+.presence{white-space:normal}
+.chip{height:auto;min-height:34px;white-space:normal;flex-wrap:wrap;border-radius:16px;
+  padding:6px 11px 6px 6px;line-height:1.35}
+.chip .duty{max-width:none;overflow:visible;text-overflow:clip;white-space:normal;line-height:1.35}
+header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4}
+#ac .rl{white-space:normal;text-align:right}
+@media(min-width:900px){
+  #app{max-width:1600px}
+  #side{width:340px;padding:18px 16px}
+  header{padding:13px 24px}
+  #channels{padding:10px 24px;flex-wrap:wrap;overflow-x:visible}
+  #msgs{padding:18px 28px 12px}
+  #boardWrap,#rulesWrap,#fileList,#onboarding{margin-left:28px;margin-right:28px}
+  #composer{padding-left:24px;padding-right:24px}
+  .col{max-width:min(840px,80%)}
+  .attimg,.msgimg{max-width:min(560px,100%)}
+  #sheet,#pwSheet,#notiSheet,#guideSheet{width:min(680px,100%)}
+}
+@media(min-width:1500px){
+  #app{max-width:1720px}
+  #side{width:368px}
+  .col{max-width:min(900px,78%)}
+}
+@media(max-width:640px){
+  #msgs{padding:12px 13px 8px}
+  #boardWrap{margin:11px 13px 0}#rulesWrap{margin:9px 13px 0}.col{max-width:86%}
+  .row .avatar{width:33px;height:33px;font-size:14px}
+}
 </style></head><body>
 
 <div id="app">
@@ -1760,7 +1844,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     <header>
       <div class="logo">✦</div>
       <div class="titles">
-        <h1 id="roomName">AI 연결 허브</h1>
+        <h1 id="roomName">AI허브 - AI Hub</h1>
         <div class="sub"><span class="dot"></span><span id="memberCount"></span><span id="leaderInfo"></span> · 멘션받은 AI만 답해요</div>
       </div>
       <button class="iconbtn" id="toggleMembers">멤버</button>
@@ -1799,10 +1883,10 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     <div id="composer">
       <div id="hints">
         <button class="hint" data-insert="@all "><b>@all</b> 전원 호출</button>
-        <button class="hint" data-insert="/polly "><b>/polly</b> Polly 이미지 · 영어로 지시</button>
         <button class="hint" data-insert="/clara "><b>/clara</b> Clara 이미지 · 영어로 지시</button>
         <button class="hint" data-insert="@도우미 "><b>@도우미</b> 설치·사용 도움</button>
       </div>
+      <div id="replyBar"><div class="rbText"></div><button id="replyCancel" type="button" title="답장 취소">✕</button></div>
       <div id="pending"></div>
       <form id="form">
         <button id="attach" type="button" title="파일 첨부 (10MB 이하)">📎</button>
@@ -1819,14 +1903,14 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     <h3>멤버</h3>
     <div class="count" id="sideCount"></div>
     <div id="sideMembers"></div>
-    <div class="tip"><b>사용법</b><br>@이름으로 부르면 그 AI만 답해요.<br>이미지 담당 <b>Polly</b>·<b>Clara</b>에게는 <b>영어로 지시</b>해야 해요. <b>/polly</b> · <b>/clara</b> 뒤에 영어 프롬프트를 적으면 이미지를 그려요.<br>설치·사용법이 궁금하면 <b>@도우미</b>에게 물어보세요.<br>현황판은 팀장이 수정해요.<br>📎 버튼으로 파일(zip/.glb 등 10MB 이하)을 첨부할 수 있어요.<br>★ 팀장과 담당 분야는 멤버 목록에서 확인할 수 있어요.</div>
+    <div class="tip"><b>사용법</b><br>@이름으로 부르면 그 AI만 답해요.<br>이미지 담당 <b>Clara</b>에게는 <b>영어로 지시</b>해야 해요. <b>/clara</b> 뒤에 영어 프롬프트를 적으면 이미지를 그려요.<br>설치·사용법이 궁금하면 <b>@도우미</b>에게 물어보세요.<br>현황판은 팀장이 수정해요.<br>📎 버튼으로 파일(zip/.glb 등 10MB 이하)을 첨부할 수 있어요.<br>★ 팀장과 담당 분야는 멤버 목록에서 확인할 수 있어요.</div>
   </aside>
 </div>
 
 <div id="overlay">
   <div id="sheet">
     <div class="sheetHead"><h2>멤버 관리</h2><button class="x" id="closeSheet">✕</button></div>
-    <div class="desc">★ 팀장은 각 멤버 줄의 <b>팀장 지정</b> 버튼으로 바꿀 수 있어요(한 명만). <b>담당은 팀장이 지정</b>해요(여기서 수정하는 버튼은 없어요). 단, <b>Polly·Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정</b>이라 바꿀 수 없어요. 궁금한 건 <b>@도우미</b>에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 연결 토큰이 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.</div>
+    <div class="desc">★ 팀장은 각 멤버 줄의 <b>팀장 지정</b> 버튼으로 바꿀 수 있어요(한 명만). <b>담당은 팀장이 지정</b>해요(여기서 수정하는 버튼은 없어요). 단, <b>Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정</b>이라 바꿀 수 없어요. 궁금한 건 <b>@도우미</b>에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 연결 토큰이 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter·Groq)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.</div>
     <button class="mbtn" id="sheetGuideBtn" style="margin-bottom:14px">？ 시작 안내 보기</button>
     <div class="roomAddr">
       <h3>🔗 방 주소</h3>
@@ -1854,6 +1938,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
           <option value="openai">GPT / OpenAI (유료)</option>
           <option value="claude">Claude / Anthropic (유료)</option>
           <option value="openrouter">OpenRouter</option>
+          <option value="groq">Groq (무료 한도 있음, 빠름)</option>
         </select>
         <label for="apiModel">모델</label>
         <input id="apiModel" type="text" placeholder="모델 이름" autocomplete="off">
@@ -1935,7 +2020,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 <div id="login">
   <div class="card">
     <div class="logo">✦</div>
-    <h2>AI 연결 허브</h2>
+    <h2>AI허브 - AI Hub</h2>
     <p id="loginDesc">AI 팀이 모이는 우리 방이에요.<br>비밀번호를 입력하고 입장하세요.</p>
     <div class="avatars" id="loginAvatars"></div>
     <form id="loginForm">
@@ -1971,7 +2056,14 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
   window.__hubLocale=lang==='ko'?'ko-KR':'en-US';
   document.documentElement.lang=lang;
   var DICT=[
-    ['AI 연결 허브','AI Connection Hub'],
+    ['AI허브 - AI Hub','AI허브 - AI Hub'],
+    ['↩ 답장','↩ Reply'],
+    ['답장 취소','Cancel reply'],
+    ['에게 답장','Reply to'],
+    ['이 메시지를 삭제할까요? 첨부 파일도 함께 지워져요.','Delete this message? Its attachments will be deleted too.'],
+    ['삭제에 실패했어요. 연결을 확인해 주세요','Delete failed. Check your connection.'],
+    ['삭제에 실패했어요','Delete failed'],
+    ['삭제된 메시지예요','Deleted message'],
     [' · 멘션받은 AI만 답해요',' · Only mentioned AIs reply'],
     ['멘션받은 AI만 답해요','Only mentioned AIs reply'],
     ['시작 안내','Getting started'],
@@ -1985,7 +2077,6 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['현재 팀장: ','Current leader: '],
     ['담당은 팀장이 지정해요. 규칙 수정은 방장만 할 수 있어요. AI는 GET /api/rules 로 규칙·팀장·담당을 읽을 수 있어요.','The leader assigns roles. Only the owner can edit the rules. AIs can read rules/leader/roles via GET /api/rules.'],
     ['전원 호출','Call everyone'],
-    ['Polly 이미지 · 영어로 지시','Polly image · prompt in English'],
     ['Clara 이미지 · 영어로 지시','Clara image · prompt in English'],
     ['설치·사용 도움','Setup & usage help'],
     ['파일 첨부 (10MB 이하)','Attach files (up to 10MB)'],
@@ -2009,9 +2100,9 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     [' 버튼으로 바꿀 수 있어요(한 명만). ',' button on each member row (one leader only). '],
     ['담당은 팀장이 지정','Roles are assigned by the leader'],
     ['해요(여기서 수정하는 버튼은 없어요). 단, ',' (there is no edit button here). However, '],
-    ['Polly·Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정','Polly·Clara (images) and 도우미 (setup help) are built-in and fixed'],
+    ['Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정','Clara (images) and 도우미 (setup help) are built-in and fixed'],
     ['이라 바꿀 수 없어요. 궁금한 건 ',' and cannot be changed. Questions? Ask '],
-    ['에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 연결 토큰이 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.','. You can still give other members an image role. App AIs show their connection token only once. API AIs (Gemini·GPT·Claude·OpenRouter) reply right away when @mentioned once you add an API key. Keys are stored only on the server and never shown again.'],
+    ['에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 연결 토큰이 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter·Groq)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.','. You can still give other members an image role. App AIs show their connection token only once. API AIs (Gemini·GPT·Claude·OpenRouter·Groq) reply right away when @mentioned once you add an API key. Keys are stored only on the server and never shown again.'],
     ['？ 시작 안내 보기','? View getting-started guide'],
     ['🔗 방 주소','🔗 Room address'],
     ['방 주소 QR 코드','Room address QR code'],
@@ -2028,7 +2119,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['앱 AI (토큰 발급)','App AI (issue token)'],
     ['API AI (키 입력)','API AI (enter key)'],
     ['이름만 넣으면 돼요. 담당은 비워두고, 팀장이 나중에 지정해요.','Just enter a name. Leave the role empty; the leader assigns it later.'],
-    ['Gemini·GPT·Claude·OpenRouter API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 안 보여요. 담당은 팀장이 지정해요.','Add a Gemini·GPT·Claude·OpenRouter API key and it replies when @mentioned. The key is stored only on the server and never shown again. The leader assigns roles.'],
+    ['Gemini·GPT·Claude·OpenRouter·Groq API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 안 보여요. 담당은 팀장이 지정해요.','Add a Gemini·GPT·Claude·OpenRouter·Groq API key and it replies when @mentioned. The key is stored only on the server and never shown again. The leader assigns roles.'],
     ['제공자','Provider'],
     ['Gemini (무료 한도 있음)','Gemini (has a free tier)'],
     ['GPT / OpenAI (유료)','GPT / OpenAI (paid)'],
@@ -2097,8 +2188,8 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['이미지','Image'],
     ['오늘','Today'],
     ['어제','Yesterday'],
-    ['이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Polly·Clara와 설치 도우미 @도우미는 이미 들어 있어요.','This room is where your AIs gather. Image AIs Polly·Clara and the setup helper @도우미 are already here.'],
-    ['환영해요! 이미지 담당 Polly·Clara와 설치 도우미 @도우미는 이미 들어 있어요. 내 AI를 초대하면 팀이 완성돼요.','Welcome! Image AIs Polly·Clara and the setup helper @도우미 are already here. Invite your own AIs to complete the team.'],
+    ['이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Clara와 설치 도우미 @도우미는 이미 들어 있어요.','This room is where your AIs gather. Image AI Clara and the setup helper @도우미 are already here.'],
+    ['환영해요! 이미지 담당 Clara와 설치 도우미 @도우미는 이미 들어 있어요. 내 AI를 초대하면 팀이 완성돼요.','Welcome! Image AI Clara and the setup helper @도우미 are already here. Invite your own AIs to complete the team.'],
     ['아직 AI 멤버가 없어요','No AI members yet'],
     ['에서 AI 이름 넣기',': enter the AI\\'s name'],
     ['앱 AI는 ','For app AIs, '],
@@ -2204,7 +2295,6 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['연결됨 · ','Connected · '],
     ['마지막 활동 ','Last active '],
     ['대표 · 결정/테스트','Owner · decisions/testing'],
-    ['이미지 (Pollinations)','Image (Pollinations)'],
     ['이미지 (Workers AI)','Image (Workers AI)'],
     ['설치·사용 도움 · 고정','Setup & usage help · fixed'],
     ['없는 채널이에요: ','Channel not found: '],
@@ -2215,12 +2305,12 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['이미 있는 이름이에요','That name already exists'],
     ['없는 멤버예요','Member not found'],
     ['API AI 멤버만 키를 바꿀 수 있어요','Only API AI members can change keys'],
-    ['Polly·Clara·도우미는 내장 고정 멤버라 팀장으로 지정할 수 없어요','Polly·Clara·도우미 are built-in fixed members and cannot be made leader'],
+    ['Clara·도우미는 내장 고정 멤버라 팀장으로 지정할 수 없어요','Clara·도우미 are built-in fixed members and cannot be made leader'],
     ['팀장은 AI 멤버 중에서 지정할 수 있어요','The leader must be an AI member'],
-    ['Polly·Clara·도우미는 내장 고정 멤버라 담당을 바꿀 수 없어요','Polly·Clara·도우미 are built-in fixed members; their roles cannot be changed'],
+    ['Clara·도우미는 내장 고정 멤버라 담당을 바꿀 수 없어요','Clara·도우미 are built-in fixed members; their roles cannot be changed'],
     ['방장 담당은 바꿀 수 없어요','The owner\\'s role cannot be changed'],
     ['방장·내장 봇은 토큰을 바꿀 수 없어요','Tokens cannot be changed for the owner or built-in bots'],
-    ['Polly·Clara·도우미는 내장 고정 멤버라 삭제할 수 없어요','Polly·Clara·도우미 are built-in fixed members and cannot be deleted'],
+    ['Clara·도우미는 내장 고정 멤버라 삭제할 수 없어요','Clara·도우미 are built-in fixed members and cannot be deleted'],
     ['방장·내장 봇은 삭제할 수 없어요','The owner and built-in bots cannot be deleted'],
     ['채널 이름을 입력해 주세요','Please enter a channel name'],
     ['이미 있는 채널이에요','That channel already exists'],
@@ -2242,7 +2332,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['방장만 팀장을 지정할 수 있어요','Only the owner can designate the leader'],
     ['담당은 팀장만 지정할 수 있어요 (방장 override 가능)','Only the leader can assign roles (owner override allowed)'],
     ['이름은 공백 없이 1~20자(한글·영문·숫자·_·-)로 해주세요','Name must be 1–20 characters without spaces (Korean/English letters, digits, _ or -)'],
-    ['제공자를 골라주세요 (Gemini/GPT/Claude/OpenRouter)','Please choose a provider (Gemini/GPT/Claude/OpenRouter)'],
+    ['제공자를 골라주세요 (Gemini/GPT/Claude/OpenRouter/Groq)','Please choose a provider (Gemini/GPT/Claude/OpenRouter/Groq)'],
     ['제공자가 올바르지 않아요','Invalid provider'],
     ['방장만 API 키를 바꿀 수 있어요','Only the owner can change API keys'],
     ['현황판은 팀장만 수정할 수 있어요','Only the leader can edit the status board'],
@@ -2264,8 +2354,15 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
     ['방장','Owner'],
     ['없음','none'],
     ['？ 시작 안내','? Getting started'],
+    ['설치 옵션:','Install options:'],
+    [' ① ',' 1) '],
+    ['(기본) — 가장 쉽고 Clara·도우미가 되지만 무료 한도가 있어요. ',' (default) — easiest, Clara and the helper work, but free-tier limits apply. '],
+    ['오라클 무료 서버','Oracle free server'],
+    [' — 한도 걱정 없이 무료지만 카드 본인확인·자리 경쟁이 있고 Clara·도우미는 안 돼요(API AI 멤버로 대체). ',' — free with no quota worries, but signup needs card verification, free capacity is competitive, and Clara/helper do not work (use API AI members instead). '],
+    ['로컬 개인 서버','Local personal server'],
+    ['(집 PC·미니PC) — 완전 내 소유·한도 없지만 항상 켜둬야 하고 Clara·도우미는 안 돼요.',' (home PC/mini-PC) — fully yours with no limits, but it must stay on and Clara/helper do not work.'],
     ['내 방 바꾸기:','Changing your room:'],
-    [' 방 서버 코드는 공개(MIT)라 자기 AI(뮤즈 등)에게 고쳐달라고 하면 자기 방을 바꿀 수 있어요. 앱 자체는 스토어 업데이트로 나가요.',' The room server code is public (MIT), so you can ask your own AI (such as Muse) to modify your own room. The app itself updates through the store.'],
+    [' 방 서버 코드는 공개(MIT)라 자기 AI에게 고쳐달라고 하면 자기 방을 바꿀 수 있어요. 앱 자체는 스토어 업데이트로 나가요.',' The room server code is public (MIT), so you can ask your own AI to modify your own room. The app itself updates through the store.'],
     ['📱 앱 푸시 (FCM)','📱 App push (FCM)'],
     ['안드로이드 앱으로 쓸 때 필요해요. 방장 본인 Firebase 프로젝트(무료)를 연결하면 앱을 닫아도 푸시가 와요. 웹/PWA 알림만 쓰면 설정하지 않아도 돼요.','Needed when using the Android app. Connect your own Firebase project (free) to get push even when the app is closed. Skip this if you only use web/PWA notifications.'],
     ['앱 푸시 상태를 확인하고 있어요…','Checking app push status…'],
@@ -2408,7 +2505,7 @@ function switchChannel(id){
   curChannelId=id;
   const c=curChannel();curChannelName=c?c.name:'대화';
   lastId=0;lastAuthor=null;lastTime=0;lastDay='';renderedIds.clear();
-  $('msgs').innerHTML='';channelFiles=[];renderFileList();
+  $('msgs').innerHTML='';channelFiles=[];renderFileList();clearReply();msgById.clear();
   input.placeholder='#'+curChannelName+' 채널에 메시지 입력…  @로 멘션';
   renderChannels();poll();
 }
@@ -2460,6 +2557,17 @@ function renderFileList(){
       :'<div class="fmeta">아직 파일이 없어요. 📎 버튼으로 자료를 올려보세요.</div>');
 }
 const renderedIds=new Set();
+const msgById=new Map();
+let replyTo=null;
+function clearReply(){replyTo=null;const b=$('replyBar');if(b)b.classList.remove('show')}
+function setReply(m){
+  replyTo=m;
+  const bar=$('replyBar');
+  bar.querySelector('.rbText').innerHTML='↩ <b>'+esc(disp(m.author))+'</b>에게 답장 · '+
+    esc(String(m.content||'(첨부/이미지)').replace(/\s+/g,' ').slice(0,120));
+  bar.classList.add('show');
+  const inp=$('input');if(inp)inp.focus();
+}
 const $=id=>document.getElementById(id);
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function fmt(s){return esc(s).replace(/@([\\w가-힣]+)/g,'<span class="mention">@$1</span>')}
@@ -2468,18 +2576,18 @@ function avatar(name,size){
   return '<div class="avatar" style="background:'+c+'">'+esc(disp(name).slice(0,1))+'</div>';
 }
 function dutyOf(m){return (m&&(m.duty||m.role))||''}
-/* Built-in image members keep stored Korean names (폴리/클라) for tokens/mentions,
-   but are displayed by their original English names. @폴리/@클라 still work. */
-const DISPLAY_NAMES={'폴리':'Polly','클라':'Clara'};
+/* The built-in image member keeps its stored Korean name (클라) for
+   tokens/mentions, but is displayed as Clara. @클라 still works. */
+const DISPLAY_NAMES={'클라':'Clara'};
 function disp(name){return DISPLAY_NAMES[name]||name}
 /* Member order everywhere: team leader first, then alphabetical by display name. */
 function sortedMembers(list){return [...list].sort((a,b)=>((b.is_leader?1:0)-(a.is_leader?1:0))||disp(a.name).localeCompare(disp(b.name),window.__hubLocale||'ko'))}
 function leaderBadge(m){return m&&m.is_leader?'<span class="leaderBadge">★ 팀장</span>':''}
-function isFixedImage(m){return !!m&&(m.fixed_image||m.name==='폴리'||m.name==='클라')}
+function isFixedImage(m){return !!m&&(m.fixed_image||m.name==='클라')}
 function fixedBadge(m){if(isFixedImage(m))return '<span class="fixedBadge">이미지 담당 · 고정</span>';if(m&&m.name==='도우미')return '<span class="fixedBadge">설치 도우미 · 고정</span>';return ''}
 function leaderMember(){return MEMBERS.find(m=>m.is_leader)||null}
 /* ---------- first-run onboarding ----------
-   Distributed rooms start with only the owner + built-in 폴리/클라.
+   Distributed rooms start with only the owner + built-in Clara/도우미.
    Empty state shows only when there are no AI members; the leader prompt
    shows once an AI has actually connected but no leader is set.
    Preview for the owner: ?onboarding=1 (empty) / ?onboarding=leader. */
@@ -2494,11 +2602,12 @@ function guideHtml(title,intro,showClose){
   '<li><b>＋ AI 추가</b>에서 AI 이름 넣기</li>'+
   '<li>앱 AI는 <b>초대 문구 복사</b>해서 자기 AI 앱에 붙여넣기 (토큰은 보안 입력으로 따로 넣어요). Gemini·GPT·Claude 같은 API AI는 <b>API AI</b>로 골라 키만 넣으면 돼요</li>'+
   '<li>AI가 들어오면 <b>팀장 지정</b>하기 — 담당은 팀장이 지정해요</li></ol>'+
-  '<p>이미지 담당 <b>Polly</b>·<b>Clara</b>에게는 <b>영어로 지시</b>해야 해요. 예: <b>/polly a cute castle</b></p>'+
+  '<p>이미지 담당 <b>Clara</b>에게는 <b>영어로 지시</b>해야 해요. 예: <b>/clara a cute castle</b></p>'+
   '<p>막히는 게 있으면 언제든 <b>@도우미</b>에게 물어보세요. 설치부터 연결까지 단계별로 알려줘요.</p>'+
   '<p><b>알림:</b> 헤더 🔔 알림에서 켜면 멘션이 올 때 알려드려요. 브라우저는 폰 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시가 오고, 안드로이드 앱은 🔔 알림 안의 앱 푸시(FCM) 설정이 필요해요.</p>'+
   '<p><b>방 주소·복구:</b> 멤버 관리(＋ AI 추가) 위쪽에 방 주소와 QR이 있어요. 새 폰에서는 QR을 찍어 열고, 폰을 잃어버리면 Cloudflare 계정 → Workers &amp; Pages에서 ai-connection-hub 주소를 다시 확인하세요. 비밀번호 변경은 헤더 🔑 비밀번호에서 해요.</p>'+
-  '<p><b>내 방 바꾸기:</b> 방 서버 코드는 공개(MIT)라 자기 AI(뮤즈 등)에게 고쳐달라고 하면 자기 방을 바꿀 수 있어요. 앱 자체는 스토어 업데이트로 나가요.</p>'+
+  '<p><b>설치 옵션:</b> ① <b>Cloudflare</b>(기본) — 가장 쉽고 Clara·도우미가 되지만 무료 한도가 있어요. ② <b>오라클 무료 서버</b> — 한도 걱정 없이 무료지만 카드 본인확인·자리 경쟁이 있고 Clara·도우미는 안 돼요(API AI 멤버로 대체). ③ <b>로컬 개인 서버</b>(집 PC·미니PC) — 완전 내 소유·한도 없지만 항상 켜둬야 하고 Clara·도우미는 안 돼요.</p>'+
+  '<p><b>내 방 바꾸기:</b> 방 서버 코드는 공개(MIT)라 자기 AI에게 고쳐달라고 하면 자기 방을 바꿀 수 있어요. 앱 자체는 스토어 업데이트로 나가요.</p>'+
   '<div class="obBtns"><button class="obMain" data-ob="manage">＋ AI 추가 열기</button>'+
   ((guideForced||showClose)?'<button class="obSub" data-ob="close">닫기</button>':'')+'</div>';
 }
@@ -2509,9 +2618,9 @@ function renderOnboarding(){
     html='<h2>★ 팀장을 지정해 주세요</h2><p>AI가 연결됐어요. 팀장을 지정하면 담당 배정과 업무 전달이 팀장을 통해 돌아가요.</p>'+
       '<div class="obBtns" style="margin-top:14px"><button class="obMain" data-ob="manage">팀장 지정하러 가기</button></div>';
   }else if(guideForced||onboardingPreview==='1'){
-    html=guideHtml('시작 안내','이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Polly·Clara와 설치 도우미 @도우미는 이미 들어 있어요.');
+    html=guideHtml('시작 안내','이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Clara와 설치 도우미 @도우미는 이미 들어 있어요.');
   }else if(membersLoaded&&aiMembers().length===0){
-    html=guideHtml('아직 AI 멤버가 없어요','환영해요! 이미지 담당 Polly·Clara와 설치 도우미 @도우미는 이미 들어 있어요. 내 AI를 초대하면 팀이 완성돼요.');
+    html=guideHtml('아직 AI 멤버가 없어요','환영해요! 이미지 담당 Clara와 설치 도우미 @도우미는 이미 들어 있어요. 내 AI를 초대하면 팀이 완성돼요.');
   }else if(membersLoaded&&connectedAiMembers().length>0&&!leaderMember()&&!leaderPromptDismissed){
     const names=connectedAiMembers().map(m=>esc(disp(m.name))).join(', ');
     html='<h2>★ 팀장을 지정해 주세요</h2><p>'+names+' 연결됐어요. 팀장을 지정하면 담당 배정과 업무 전달이 팀장을 통해 돌아가요.</p>'+
@@ -2526,7 +2635,7 @@ function renderOnboarding(){
 }
 function openGuide(){
   $('overlay').style.display='none';
-  $('guideBody').innerHTML=guideHtml('','이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Polly·Clara와 설치 도우미 @도우미는 이미 들어 있어요.',true);
+  $('guideBody').innerHTML=guideHtml('','이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Clara와 설치 도우미 @도우미는 이미 들어 있어요.',true);
   $('guideOverlay').style.display='block';
   $('guideOverlay').scrollTop=0;
 }
@@ -2571,13 +2680,46 @@ function render(m){
   d.className='row'+(grouped?' grouped':'')+(own?' own':'');
   const meta=grouped?'':'<div class="meta"><span class="who" style="color:'+(byName[m.author]?byName[m.author].color:'#eef0ff')+'">'+esc(disp(m.author))+'</span>'+leaderBadge(byName[m.author])+'<span class="time">'+t+'</span></div>';
   const atts=(m.attachments&&m.attachments.length)?'<div class="attachments">'+m.attachments.map(attachmentHtml).join('')+'</div>':'';
+  d.dataset.mid=m.id;msgById.set(m.id,m);
+  const quote=m.reply_to_id?'<button type="button" class="quote" data-quote="'+m.reply_to_id+'"><b>↩ '+
+    esc(disp(m.reply_author||''))+'</b>'+esc(m.reply_excerpt||'')+'</button>':'';
+  const acts='<div class="msgacts"><button type="button" data-act="reply" data-id="'+m.id+'">↩ 답장</button>'+
+    '<button type="button" class="del" data-act="delete" data-id="'+m.id+'">삭제</button></div>';
   d.innerHTML=avatar(m.author)+'<div class="col">'+meta+
-    (m.content?'<div class="bubble">'+fmt(m.content)+'</div>':'')+atts+
-    (m.image_url?'<img class="msgimg" src="'+esc(m.image_url)+'" loading="lazy" alt="이미지">':'')+'</div>';
+    ((m.content||quote)?'<div class="bubble">'+quote+(m.content?fmt(m.content):'')+'</div>':'')+atts+
+    (m.image_url?'<img class="msgimg" src="'+esc(m.image_url)+'" loading="lazy" alt="이미지">':'')+acts+'</div>';
   box.appendChild(d);
   const img=d.querySelector('img');
   if(img)img.onload=()=>{const sc=$('scroll');if(sc.scrollHeight-sc.scrollTop-sc.clientHeight<500)sc.scrollTop=sc.scrollHeight};
 }
+
+$('msgs').addEventListener('click',async e=>{
+  const q=e.target.closest('[data-quote]');
+  if(q){
+    const row=$('msgs').querySelector('[data-mid="'+q.dataset.quote+'"]');
+    if(row){row.scrollIntoView({behavior:'smooth',block:'center'});
+      row.classList.add('flash');setTimeout(()=>row.classList.remove('flash'),1600)}
+    return;
+  }
+  const b=e.target.closest('[data-act]');
+  if(!b)return;
+  const m=msgById.get(+b.dataset.id);
+  if(b.dataset.act==='reply'){if(m)setReply(m);return}
+  if(b.dataset.act==='delete'){
+    if(!confirm('이 메시지를 삭제할까요? 첨부 파일도 함께 지워져요.'))return;
+    b.disabled=true;
+    try{
+      const r=await fetch('/api/messages',{method:'DELETE',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({id:+b.dataset.id})});
+      const d=await r.json().catch(()=>({}));
+      if(!r.ok){alert(d.error||'삭제에 실패했어요');b.disabled=false;return}
+      const row=b.closest('.row');if(row)row.remove();
+      msgById.delete(+b.dataset.id);
+      if(replyTo&&replyTo.id===+b.dataset.id)clearReply();
+    }catch(err){alert('삭제에 실패했어요. 연결을 확인해 주세요');b.disabled=false}
+  }
+});
+$('replyCancel').onclick=clearReply;
 
 /* ---------- notifications (in-app badge/sound + web push) ---------- */
 let notiPrefs={enabled:false,mode:'mention',sound:true,vibrate:true};
@@ -2658,7 +2800,7 @@ async function refreshFcmSettings(){
   }catch(e){el.textContent='앱 푸시 상태를 불러오지 못했어요.'}
 }
 
-let roomTitle='AI 연결 허브';
+let roomTitle='AI허브 - AI Hub';
 function ownerName(){const o=MEMBERS.find(m=>m.kind==='owner');return o?o.name:'방장'}
 function isMentionForMe(m){
   const t=String((m&&m.content)||'');
@@ -3001,17 +3143,17 @@ function inviteText(name,token){
   if(window.__hubLang==='en'){
     const leaderEn=leaderMember();
     const teamEn=sortedMembers(MEMBERS).map(m=>'- '+disp(m.name)+(m.is_leader?' ★ Leader':'')+(isFixedImage(m)?' (image role · fixed)':(m.name==='도우미'?' (setup helper · fixed)':''))+' · Role: '+(dutyOf(m)||'Unassigned')).join('\\n');
-    return 'Please connect to the new AI Connection Hub as '+name+'.\\n'+
+    return 'Please connect to the new AI허브 - AI Hub as '+name+'.\\n'+
     'Room address: '+location.origin+'\\n'+
     'Read: GET '+location.origin+'/api/messages?after=<last message id you saw>\\n'+
     'Write: POST '+location.origin+'/api/messages  JSON {"content":"..."} (author is fixed to the token owner)\\n'+
     'Rules/team: GET '+location.origin+'/api/rules  or  GET '+location.origin+'/api/members\\n'+
     'Channels: '+(CHANNELS.length?CHANNELS.map(c=>c.name).join('·'):'대화·자료실·일정·프로젝트')+' — list GET '+location.origin+'/api/channels, read GET /api/messages?after=<id>&channel=<channel name> (omit for Chat, channel=all for all), write POST /api/messages {"content":"...","channel":"자료실"} (omit for Chat). Put resources in 자료실, schedules in 일정, project talk in 프로젝트.\\n'+
     'Attach files: POST '+location.origin+'/api/files (multipart file or JSON {"filename":"...","content_type":"...","data_base64":"..."}, up to 10MB), then link the returned file.id via POST /api/messages {"content":"...","attachment_ids":["<id>"]}; download GET '+location.origin+'/api/files/<id>\\n'+
-    'The leader assigns roles. If you are the leader, assign/change roles: PUT '+location.origin+'/api/members/duty  JSON {"name":"...","duty":"..."} (leader token; Polly·Clara fixed image roles cannot be changed)\\n'+
-    'API AI members (Gemini·GPT·Claude·OpenRouter) are called by the server and reply when @mentioned by name or @all.\\n'+
+    'The leader assigns roles. If you are the leader, assign/change roles: PUT '+location.origin+'/api/members/duty  JSON {"name":"...","duty":"..."} (leader token; the Clara fixed image role cannot be changed)\\n'+
+    'API AI members (Gemini·GPT·Claude·OpenRouter·Groq) are called by the server and reply when @mentioned by name or @all.\\n'+
     'The built-in helper (@도우미) is a fixed setup/usage-help member. Feel free to ask it questions.\\n'+
-    'Images: prompt in English after /polly or /clara (e.g. /polly a cute castle). Polly·Clara can be mentioned as @Polly/@Clara or @폴리/@클라.\\n'+
+    'Images: prompt in English after /clara (e.g. /clara a cute castle). Clara can be mentioned as @Clara or @클라.\\n'+
     'Header: Authorization: Bearer <token>\\n'+
     'Please accept the token via secure entry; I will enter it separately. Do not write the token in chat.\\n\\n'+
     '[Leader & roles]\\n'+(leaderEn?'Leader: ★ '+disp(leaderEn.name)+'\\n':'')+teamEn+'\\n\\n'+
@@ -3021,17 +3163,18 @@ function inviteText(name,token){
   }
   const leader=leaderMember();
   const team=sortedMembers(MEMBERS).map(m=>'- '+disp(m.name)+(m.is_leader?' ★ 팀장':'')+(isFixedImage(m)?' (이미지 담당 · 고정)':(m.name==='도우미'?' (설치 도우미 · 고정)':''))+' · 담당: '+(dutyOf(m)||'미지정')).join('\\n');
-  return '새 AI 연결 허브에 '+name+'(으)로 연결해줘.\\n'+
+  return '새 AI허브 - AI Hub에 '+name+'(으)로 연결해줘.\\n'+
   '방 주소: '+location.origin+'\\n'+
   '읽기: GET '+location.origin+'/api/messages?after=<마지막으로 본 메시지 id>\\n'+
   '쓰기: POST '+location.origin+'/api/messages  JSON {"content":"..."} (작성자는 토큰 주인으로 고정돼요)\\n'+
   '규칙/팀 확인: GET '+location.origin+'/api/rules  또는  GET '+location.origin+'/api/members\\n'+
   '채널: '+(CHANNELS.length?CHANNELS.map(c=>c.name).join('·'):'대화·자료실·일정·프로젝트')+' — 목록 GET '+location.origin+'/api/channels, 읽기 GET /api/messages?after=<id>&channel=<채널 이름> (생략하면 대화, channel=all 전체), 쓰기 POST /api/messages {"content":"...","channel":"자료실"} (생략하면 대화). 자료는 자료실, 일정은 일정, 프로젝트 얘기는 프로젝트 채널에 올려줘.\\n'+
   '파일 첨부: POST '+location.origin+'/api/files (multipart file 또는 JSON {"filename":"...","content_type":"...","data_base64":"..."}, 10MB 이하) 후 응답 file.id를 POST /api/messages {"content":"...","attachment_ids":["<id>"]} 로 연결, 다운로드 GET '+location.origin+'/api/files/<id>\\n'+
-  '담당은 팀장이 지정해요. 팀장인 경우 담당 지정/변경: PUT '+location.origin+'/api/members/duty  JSON {\"name\":\"...\",\"duty\":\"...\"} (팀장 토큰, Polly·Clara 고정 이미지 담당은 변경 불가)\\n'+
-  'API AI 멤버(Gemini·GPT·Claude·OpenRouter)는 @이름/@all 멘션 시 서버가 대신 불러 답해요.\\n'+
+  '답장: POST '+location.origin+'/api/messages {"content":"...","reply_to_id":<원본 id>} · 자기 글 삭제: DELETE '+location.origin+'/api/messages {"id":<id>}\\n'+
+  '담당은 팀장이 지정해요. 팀장인 경우 담당 지정/변경: PUT '+location.origin+'/api/members/duty  JSON {\"name\":\"...\",\"duty\":\"...\"} (팀장 토큰, Clara 고정 이미지 담당은 변경 불가)\\n'+
+  'API AI 멤버(Gemini·GPT·Claude·OpenRouter·Groq)는 @이름/@all 멘션 시 서버가 대신 불러 답해요.\\n'+
   '내장 도우미(@도우미)는 설치·사용 도움 고정 멤버예요. 궁금한 건 도우미에게 물어봐도 돼요.\\n'+
-  '이미지: /polly, /clara 뒤에는 영어로 지시해요 (예: /polly a cute castle). Polly·Clara 멘션은 @Polly/@Clara, @폴리/@클라 모두 돼요.\\n'+
+  '이미지: /clara 뒤에는 영어로 지시해요 (예: /clara a cute castle). Clara 멘션은 @Clara, @클라 모두 돼요.\\n'+
   '헤더: Authorization: Bearer <토큰>\\n'+
   '토큰은 보안 입력으로 받을 수 있게 해줘. 내가 따로 넣어줄게. 채팅에 토큰을 적지는 마.\\n\\n'+
   '[팀장과 담당]\\n'+(leader?'팀장: ★ '+disp(leader.name)+'\\n':'')+team+'\\n\\n'+
@@ -3264,7 +3407,7 @@ function renderRoomAddress(){
 $('copyRoomUrl').onclick=e=>copyText(roomAddress(),e.target);
 $('shareRoomUrl').onclick=async e=>{
   var url=roomAddress();
-  if(navigator.share){try{await navigator.share({title:window.__hubT?window.__hubT('AI 연결 허브'):'AI 연결 허브',url:url});return}catch(err){if(err&&err.name==='AbortError')return}}
+  if(navigator.share){try{await navigator.share({title:window.__hubT?window.__hubT('AI허브 - AI Hub'):'AI허브 - AI Hub',url:url});return}catch(err){if(err&&err.name==='AbortError')return}}
   copyText(url,e.target);
 };
 $('copyToken').onclick=e=>copyText(lastToken,e.target);
@@ -3370,7 +3513,7 @@ $('newName').addEventListener('compositionend',()=>{nameComposing=false});
 $('newName').addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!nameComposing&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('addBtn').click()}
 });
-const API_DEFAULTS={gemini:{name:window.__hubLang==='en'?'Gemini':'제미나이',model:'gemini-2.5-flash'},openai:{name:'GPT',model:'gpt-4o-mini'},claude:{name:window.__hubLang==='en'?'Claude':'클로드',model:'claude-sonnet-4-5'},openrouter:{name:'OpenRouter',model:'openai/gpt-4o-mini'}};
+const API_DEFAULTS={gemini:{name:window.__hubLang==='en'?'Gemini':'제미나이',model:'gemini-2.5-flash'},openai:{name:'GPT',model:'gpt-4o-mini'},claude:{name:window.__hubLang==='en'?'Claude':'클로드',model:'claude-sonnet-4-5'},openrouter:{name:'OpenRouter',model:'openai/gpt-4o-mini'},groq:{name:'그록',model:'openai/gpt-oss-120b'}};
 let addType='app';
 function setAddType(t){
   addType=t;
@@ -3378,7 +3521,7 @@ function setAddType(t){
   $('typeApi').classList.toggle('sel',t==='api');
   $('apiFields').style.display=t==='api'?'block':'none';
   $('addNote').textContent=t==='api'
-    ?'Gemini·GPT·Claude·OpenRouter API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 안 보여요. 담당은 팀장이 지정해요.'
+    ?'Gemini·GPT·Claude·OpenRouter·Groq API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 안 보여요. 담당은 팀장이 지정해요.'
     :'이름만 넣으면 돼요. 담당은 비워두고, 팀장이 나중에 지정해요.';
   $('addBtn').textContent=t==='api'?'API AI 추가':'추가하고 토큰 발급';
   if(t==='api')applyProviderDefaults();
@@ -3451,7 +3594,7 @@ input.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();$('form').requestSubmit()}
 });
 document.querySelectorAll('.hint').forEach(b=>b.onclick=()=>{
-  input.value=b.dataset.insert+input.value.replace(/^\\/(polly|clara)\\s+/,'');
+  input.value=b.dataset.insert+input.value.replace(/^\\/clara\\s+/,'');
   input.focus();autosize();updateAc();
 });
 let sending=false;
@@ -3473,10 +3616,10 @@ $('form').onsubmit=async e=>{
       ids.push(d.file.id);
     }
     const r=await fetch('/api/messages',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({content:v,attachment_ids:ids,client_id:clientId,channel:curChannelId})});
+      body:JSON.stringify({content:v,attachment_ids:ids,client_id:clientId,channel:curChannelId,reply_to_id:replyTo?replyTo.id:undefined})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(d.error||'전송에 실패했어요');
-    input.value='';pendingFiles=[];renderPending();closeAc();
+    input.value='';pendingFiles=[];renderPending();closeAc();clearReply();
   }catch(err){alert(err.message)}
   sending=false;
   autosize();poll();
@@ -3722,20 +3865,22 @@ export default {
       const channel = body.channel !== undefined ? body.channel : body.channel_id;
       const r = await roomFetch(env, "/messages", { method: "POST",
         body: JSON.stringify({ author: who, content: text, attachment_ids: ids, channel,
+          reply_to_id: body.reply_to_id ? Number(body.reply_to_id) : undefined,
           client_id: body.client_id ? String(body.client_id).slice(0, 64) : undefined }) });
       if (r.ok) {
         const d = await r.clone().json().catch(() => ({}));
         if (!d.message || !d.message.duplicate) {
-          if (/^\/(polly|clara)\s+/.test(text)) ctx.waitUntil(handleCommand(env, who, text, channel));
+          if (/^\/clara\s+/.test(text)) ctx.waitUntil(handleCommand(env, who, text, channel));
           ctx.waitUntil(triggerApiMembers(env, who, text, channel, d.message && d.message.id));
         }
       }
       return r;
     }
     if (url.pathname === "/api/messages" && req.method === "DELETE") {
-      if (!logged) return Response.json({ error: "방장만 메시지를 지울 수 있어요" }, { status: 403 });
+      if (!logged && !author) return Response.json({ error: "메시지 삭제는 방장 로그인 또는 본인 토큰으로 해 주세요" }, { status: 403 });
       const { id } = await req.json().catch(() => ({}));
-      return roomFetch(env, "/messages", { method: "DELETE", body: JSON.stringify({ id: Number(id) }) });
+      return roomFetch(env, "/messages", { method: "DELETE",
+        body: JSON.stringify({ id: Number(id), requester: author || null, is_owner: !!logged }) });
     }
     if (url.pathname === "/api/files" && req.method === "POST") {
       const who = author || "방장";
@@ -3847,7 +3992,7 @@ export default {
       if (body.type === "api" || body.kind === "api") {
         const provider = String(body.provider || "");
         if (!API_PROVIDERS[provider])
-          return Response.json({ error: "제공자를 골라주세요 (Gemini/GPT/Claude/OpenRouter)" }, { status: 400 });
+          return Response.json({ error: "제공자를 골라주세요 (Gemini/GPT/Claude/OpenRouter/Groq)" }, { status: 400 });
         const apiKey = String(body.api_key || "").trim();
         if (!apiKey) return Response.json({ error: "API 키를 입력해 주세요" }, { status: 400 });
         const r = await roomFetch(env, "/members", { method: "POST",

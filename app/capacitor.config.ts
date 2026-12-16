@@ -1,9 +1,9 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  // 패키지명 확정 (2026-12-13 제이든 확인, 피클 전달). 한 번 Play에 올리면 변경 불가.
+  // 패키지명 확정 (2026-12-13). 한 번 Play에 올리면 변경 불가.
   appId: 'com.jdene.aiconnectionhub',
-  appName: 'AI 연결 허브',
+  appName: 'AI허브 - AI Hub',
   webDir: 'www',
   backgroundColor: '#0b0e1a',
   server: {
