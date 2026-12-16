@@ -1,8 +1,9 @@
 name: Android Debug APK
 
 # 2026-12-17: 고정 서명 지원.
-#   GitHub Secrets(KEYSTORE_BASE64·KEYSTORE_PASSWORD·KEY_ALIAS·KEY_PASSWORD)가 있으면
-#   키스토어를 복원해 debug·release 모두 같은 키로 서명한다 → 새 버전을 지우지 않고 덮어써 설치 가능.
+#   GitHub Secrets(KEYSTORE_BASE64·KEYSTORE_PASSWORD·KEY_ALIAS)가 있으면 키스토어를 복원해
+#   debug·release 모두 같은 키로 서명한다 → 새 버전을 지우지 않고 덮어써 설치 가능.
+#   키(alias) 비밀번호는 KEYSTORE_PASSWORD 와 같은 값을 쓴다(별도 시크릿 없음).
 #   Secrets 가 없으면 기존처럼 Debug 키로 서명한다(폴백).
 
 on:
@@ -76,6 +77,7 @@ jobs:
           PY
 
       # 키스토어 시크릿이 있으면 고정 서명을 준비한다. 없으면 스크립트가 조용히 건너뛴다(폴백).
+      # 키 비밀번호는 키스토어 비밀번호와 같은 값이라 별도 시크릿을 두지 않는다.
       - name: 고정 서명 준비 (Secrets 있으면)
         id: sign
         working-directory: app
@@ -83,7 +85,7 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: python3 scripts/configure-signing.py
 
       - name: assembleDebug
@@ -104,22 +106,25 @@ jobs:
 
       - name: 서명·패키지 정보 확인 (apksigner / aapt)
         run: |
+          set +e
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           BUILD_TOOLS=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
           APK="out/${{ steps.apk.outputs.name }}"
-          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -E "^package|^application-label|sdkVersion|targetSdkVersion" || true
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -E "^package|^application-label|sdkVersion|targetSdkVersion"
 
-          echo "--- 서명 인증서 ---"
-          CERTS=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" || true)
-          echo "$CERTS" | grep -E "Signer #1 certificate (DN|SHA-256)|Number of signers" || true
+          echo "--- 서명 인증서 (apksigner) ---"
+          CERTS=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" 2>&1)
+          echo "$CERTS" | grep -E "Signer #1 certificate|DOES NOT VERIFY|ERROR"
 
           {
             echo "### 서명 결과"
             if echo "$CERTS" | grep -q "Android Debug"; then
               echo "- ⚠️ **Debug 키로 서명됨** — 고정 서명 Secrets 가 아직 없습니다. 기기에서 지우고 새로 설치해야 할 수 있습니다."
-            else
+            elif echo "$CERTS" | grep -q "Signer #1 certificate"; then
               echo "- ✅ **고정 키로 서명됨** — 다음 빌드부터 기존 앱을 지우지 않고 덮어써 설치할 수 있습니다."
-              echo "$CERTS" | grep -E "Signer #1 certificate (DN|SHA-256)" | sed 's/^/  - /'
+              echo "$CERTS" | grep -E "Signer #1 certificate" | sed 's/^/  - /'
+            else
+              echo "- ❓ 서명을 확인하지 못했습니다. 위 로그의 apksigner 출력을 보세요."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 

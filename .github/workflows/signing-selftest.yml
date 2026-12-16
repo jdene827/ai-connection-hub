@@ -68,19 +68,22 @@ jobs:
 
       - name: 서명 인증서 검증 (임시 키가 실제로 쓰였는지)
         run: |
+          set +e
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           BUILD_TOOLS=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
           APK="app/android/app/build/outputs/apk/debug/app-debug.apk"
-          CERTS=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK")
-          echo "$CERTS" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          echo "--- apksigner verify --print-certs ---"
+          CERTS=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" 2>&1)
+          echo "$CERTS"
           if echo "$CERTS" | grep -q "CN=Signing Selftest"; then
             echo "✅ 자체 점검 통과 — 임시 키스토어로 서명되었습니다."
-          else
-            echo "❌ 자체 점검 실패 — 임시 키스토어가 아니라 다른 키로 서명되었습니다."
-            exit 1
+            exit 0
           fi
+          echo "❌ 자체 점검 실패 — 임시 키스토어가 아니라 다른 키로 서명되었습니다."
+          exit 1
 
       - name: 점검용 APK 업로드
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: signing-selftest-apk
