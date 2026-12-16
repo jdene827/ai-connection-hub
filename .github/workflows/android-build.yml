@@ -104,28 +104,35 @@ jobs:
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
           ls -l out/
 
-      - name: 서명·패키지 정보 확인 (apksigner / aapt)
+      - name: 서명·패키지 정보 확인 (aapt / keytool)
         run: |
           set +e
           SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          BUILD_TOOLS=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          BUILD_TOOLS=$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -1)
           APK="out/${{ steps.apk.outputs.name }}"
-          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -E "^package|^application-label|sdkVersion|targetSdkVersion"
+          echo "빌드툴 경로: ${BUILD_TOOLS:-없음}"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^application-label:"
 
-          echo "--- 서명 인증서 (apksigner) ---"
-          CERTS=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" 2>&1)
-          echo "$CERTS" | grep -E "Signer #1 certificate|DOES NOT VERIFY|ERROR"
+          echo "--- 서명 인증서 (keytool -printcert -jarfile) ---"
+          CERTS=$(keytool -printcert -jarfile "$APK" 2>&1)
+          echo "$CERTS" | grep -E "Owner:|SHA256:"
+          JARVERIFY=$(jarsigner -verify "$APK" 2>&1 | grep -E "^jar (verified|is unsigned)")
+          echo "서명 무결성: ${JARVERIFY:-확인 실패}"
 
+          FIXED_SHA="FA:83:75:45:E6:74:97:8A:B5:0D:40:BA:4B:4B:71:E2:07:AF:7C:D4:13:81:5B:94:A7:E4:A2:10:AB:AD:1B:70"
           {
             echo "### 서명 결과"
-            if echo "$CERTS" | grep -q "Android Debug"; then
-              echo "- ⚠️ **Debug 키로 서명됨** — 고정 서명 Secrets 가 아직 없습니다. 기기에서 지우고 새로 설치해야 할 수 있습니다."
-            elif echo "$CERTS" | grep -q "Signer #1 certificate"; then
-              echo "- ✅ **고정 키로 서명됨** — 다음 빌드부터 기존 앱을 지우지 않고 덮어써 설치할 수 있습니다."
-              echo "$CERTS" | grep -E "Signer #1 certificate" | sed 's/^/  - /'
+            if echo "$CERTS" | grep -qi "CN=Android Debug"; then
+              echo "- ⚠️ **Debug 키로 서명됨** — 고정 서명 Secrets 가 없거나 적용되지 않았습니다. 기기에서 지우고 새로 설치해야 합니다."
+            elif echo "$CERTS" | grep -qi "$FIXED_SHA"; then
+              echo "- ✅ **AI허브 고정 키(alias aihub)로 서명됨** — 기존 앱을 지우지 않고 덮어써 설치할 수 있습니다."
+              echo "- 인증서 SHA-256: \`$FIXED_SHA\`"
+            elif echo "$CERTS" | grep -q "Owner:"; then
+              echo "- ❓ 예상한 고정 키와 다른 인증서입니다. 위 로그의 Owner·SHA-256 을 확인하세요."
             else
-              echo "- ❓ 서명을 확인하지 못했습니다. 위 로그의 apksigner 출력을 보세요."
+              echo "- ❓ 서명을 확인하지 못했습니다. 위 로그를 보세요."
             fi
+            echo "- 서명 무결성: ${JARVERIFY:-확인 실패}"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: APK 업로드
