@@ -397,8 +397,8 @@
   }
 
   // ── FCM 푸시 알림 ─────────────────────────────────────────────────────
-  // google-services.json 이 들어간 빌드에서만 true. CI(scripts/patch-android.py)가
-  // 파일 포함 여부에 맞춰 이 값을 바꾼다.
+  // google-services.json 이 들어간 빌드에서만 true. CI(npm postinstall 의
+  // scripts/prepare-build.py)가 파일 포함 여부에 맞춰 이 값을 바꾼다.
   // false 인 빌드에서 Push.register() 를 부르면 Firebase 기본 앱이 없어
   // 네이티브가 IllegalStateException 으로 프로세스를 죽인다(JS catch 로는 못 막음).
   var FCM_ENABLED = false;
