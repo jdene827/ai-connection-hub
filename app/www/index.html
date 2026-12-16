@@ -82,7 +82,9 @@
   .recent{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 14px; margin-bottom:16px;}
   .recent h3{font-size:13px; color:var(--accent2); margin-bottom:8px;}
   .recent .saved-item:last-child{margin-bottom:0;}
-  .paths{display:flex; flex-direction:column; gap:12px; margin-bottom:18px;}
+  .paths{display:flex; flex-direction:column; gap:12px; margin-bottom:12px;}
+  .homenote{font-size:12.5px; color:var(--muted); line-height:1.65; margin:0 0 18px; padding:10px 12px; background:var(--surface); border:1px solid var(--border); border-radius:12px;}
+  .homenote b{color:var(--accent2);}
   .path-card{
     text-align:left; width:100%; padding:16px; border-radius:14px;
     background:var(--surface); border:1px solid var(--border); white-space:normal;
@@ -102,6 +104,8 @@
     color:var(--accent2); font-weight:600; line-height:1.4;
   }
   .badge.warm{color:#fbbf24;}
+  .badge.rec{color:#052e16; background:#34d399; border-color:#34d399; font-weight:700;}
+  .badge.warn{color:#fda4af; border-color:#fda4af;}
   .path-card .pd{display:block; font-size:13px; color:var(--muted); line-height:1.5; margin-bottom:8px;}
   .spec{display:flex; flex-direction:column; gap:3px; margin:2px 0 8px;}
   .spec-row{display:flex; gap:6px; font-size:12.5px; line-height:1.5;}
@@ -119,6 +123,10 @@
   .server-title{font-size:19px; margin-bottom:6px;}
   .server-sub{color:var(--muted); font-size:13.5px; line-height:1.55; margin-bottom:12px;}
   .detail-spec{background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:14px;}
+  .warnline{font-size:12.5px; color:#fda4af; line-height:1.6; margin:-2px 0 14px;}
+  .panel.ai-tip{border-color:rgba(52,211,153,.45);}
+  .panel.ai-tip h3{color:#34d399;}
+  .panel.ai-tip p{font-size:13px; color:var(--muted); line-height:1.65;}
   .panel{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; margin-bottom:14px;}
   .panel h3{font-size:15px; margin-bottom:10px;}
   .steps{margin:0 0 12px 20px; color:var(--muted); font-size:14px; line-height:1.65;}
@@ -191,6 +199,7 @@
     </div>
 
     <div id="cards" class="paths"></div>
+    <p class="homenote" data-i18n-html="homeAiTip">팀방(2~4번)에서 처음 연결할 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요 — 주간 무료 토큰 제공, 웹·작업 실행에 강점.</p>
   </section>
 
   <!-- 1. 서버 없이 API만 바로 사용 -->
@@ -269,6 +278,8 @@
       homeBtn: "🏠 홈", backHome: "← 처음 화면으로",
       homeTitle: "어떤 방식으로 시작할까요?",
       homeDesc: "처음이면 1번(서버 없이 API만)이 가장 쉬워요. 팀방이 필요하면 2~4번 서버를 골라요. 언제든 위의 🏠 버튼으로 이 화면에 돌아올 수 있어요.",
+      homeAiTip: "팀방(2~4번)에서 처음 연결할 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요 — 주간 무료 토큰 제공, 웹·작업 실행에 강점.",
+      aiTipTitle: "추천 AI 비서",
       recentTitle: "최근 연결 바로 열기", localRecentPrefix: "로컬 API ·",
       tapStart: "눌러서 시작 →",
       specPrice: "가격", specFree: "무료 사용량", specPros: "장점", specCons: "단점",
@@ -297,6 +308,8 @@
       homeBtn: "🏠 Home", backHome: "← Back to start",
       homeTitle: "How would you like to start?",
       homeDesc: "If this is your first time, option 1 (APIs only, no server) is easiest. For a team room, pick a server in options 2–4. You can always come back to this screen with the 🏠 button.",
+      homeAiTip: "The AI assistant recommended to connect first in a team room (options 2–4) is <b>Muse (Meta Muse)</b> — weekly free tokens, strong at web work and running tasks.",
+      aiTipTitle: "Recommended AI assistant",
       recentTitle: "Open a recent connection", localRecentPrefix: "Local API ·",
       tapStart: "Tap to start →",
       specPrice: "Price", specFree: "Free usage", specPros: "Pros", specCons: "Cons",
@@ -403,12 +416,13 @@
       num: "2",
       title: { ko: "클라우드플레어 서버 사용", en: "Use a Cloudflare server" },
       badges: [
+        { ko: "팀방 추천", en: "Recommended for Teams", cls: "rec" },
         { ko: "Cloudflare 무료 계정 생성 필요", en: "Needs a free Cloudflare account" },
         { ko: "팀방 · 24시간 운영", en: "Team room · 24/7" }
       ],
       desc: { ko: "팀방 · 24시간 운영 · 원클릭 배포", en: "Team room · 24/7 · one-click deploy" },
       price: { ko: "무료 플랜 (유료 $5/월~)", en: "Free plan (paid from $5/month)" },
-      free: { ko: "Workers 하루 10만 요청 / D1 하루 500만 읽기·10만 쓰기", en: "Workers 100K requests/day · D1 5M reads / 100K writes per day" },
+      free: { ko: "무료 사용으로 대화방 운영 가능 · Workers 하루 10만 요청 / D1 하루 500만 읽기·10만 쓰기", en: "Run team rooms on the free plan · Workers 100K requests/day · D1 5M reads / 100K writes per day" },
       pros: { ko: "원클릭 배포(Deploy to Cloudflare)로 가장 쉽고, 24시간 운영·AI 팀원 연동 가능", en: "Easiest with one-click Deploy to Cloudflare · runs 24/7 · connect AI team members" },
       cons: { ko: "Cloudflare 계정 필요, 무료 한도 초과 시 제한", en: "Needs a Cloudflare account; limited when the free quota runs out" }
     },
@@ -416,6 +430,7 @@
       num: "3",
       title: { ko: "오라클 서버 사용", en: "Use an Oracle server" },
       badges: [
+        { ko: "신규 사용자 비추천 · 기존 오라클 서버가 있으면 추천", en: "Not recommended for new users · Recommended if you already have an Oracle server", cls: "warn" },
         { ko: "Oracle Cloud 계정 생성 필요", en: "Needs an Oracle Cloud account" },
         { ko: "무료 클라우드 VM", en: "Free cloud VM" }
       ],
@@ -438,6 +453,12 @@
       pros: { ko: "외부 서버·클라우드 제한 없음, 내 기기에 데이터 보관", en: "No external server or cloud limits; data stays on my device" },
       cons: { ko: "PC를 끄면 방도 닫히고, 외부 접속은 별도 설정(포트포워딩/터널) 필요", en: "Room closes when the PC is off; outside access needs extra setup (port forwarding/tunnel)" }
     }
+  };
+
+  // ── 서버(팀방)에서 처음 연결할 추천 AI 비서 ────────────────────────
+  var AI_TIP = {
+    ko: "처음 연결할 추천 AI 비서: 뮤즈 (Meta Muse). 주간 무료 토큰을 제공하고 웹·작업 실행에 강해요. 방의 AI 멤버에서 이름을 넣고 초대 문구(토큰)를 복사해 뮤즈에게 전하면 @뮤즈로 불러 쓸 수 있어요.",
+    en: "Recommended AI assistant to connect first: Muse (Meta Muse). It offers weekly free tokens and is strong at web work and running tasks. Add an AI member in the room, copy the invite text (token) and give it to Muse, then call it with @Muse."
   };
 
   // ── 서버 3가지 방식의 단계 안내 ───────────────────────────────────────
@@ -472,6 +493,8 @@
       desc: { ko: "오라클 Always Free VM에 방 서버를 설치해 한도 걱정 없이 써요. 계정 가입과 서버 설치는 조금 번거로워요.",
               en: "Install the room server on an Oracle Always Free VM for worry-free use. Signup and server setup take a bit more work." },
       addrPh: { ko: "https://내서버주소.example.com", en: "https://my-server.example.com" },
+      alert: { ko: "오라클은 신규 사용자에게 비추천이에요 — 계정·카드 인증과 서버 설치가 까다로워요. 이미 오라클 서버가 있거나 서버 운영이 익숙한 경우에만 추천해요.",
+               en: "Oracle is not recommended for new users — signup, card verification and server setup are fussy. Choose it only if you already have an Oracle server or are used to running servers." },
       steps: {
         ko: [
           "<b>Oracle 계정·Always Free VM 생성</b> — <a href=\"https://signup.oraclecloud.com\" target=\"_blank\" rel=\"noopener\">signup.oraclecloud.com</a>에서 가입(카드 본인확인 필요) → Compute → Create instance → 이미지 Ubuntu 24.04, Always Free 표시가 있는 Shape(Ampere A1 Flex), 공인 IPv4 켜기, SSH 키 저장. 무료 자리가 없으면 시간 두고 다시 시도해요(한국에서 빠른 오사카 리전 권장).",
@@ -855,6 +878,8 @@
       specRowHtml("good", t("specPros"), pick(p.pros)) +
       specRowHtml("bad", t("specCons"), pick(p.cons)) +
       '</span></div>';
+    if (sp.alert) html += '<p class="warnline">⚠️ ' + esc(pick(sp.alert)) + '</p>';
+    html += '<div class="panel ai-tip"><h3>' + esc(t("aiTipTitle")) + '</h3><p>' + esc(pick(AI_TIP)) + '</p></div>';
     html += '<div class="panel"><h3>' + esc(t("stepsTitle")) + '</h3><ol class="steps">' + steps + '</ol>';
     if (sp.code) html += '<span class="code">' + esc(sp.code) + '</span>';
     html += '<div class="row">' + links + '</div>';
