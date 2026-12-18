@@ -105,6 +105,41 @@
   .empty-note{font-size:13px; color:var(--muted); line-height:1.6; margin:0 0 12px;}
   #roomsEmpty{margin:-2px 0 12px;}
   .addroom-btn{width:100%; padding:15px 12px; font-size:15.5px; border-radius:14px;}
+  /* 1.1.8: 방 개수 안내 (기본 1개 무료 + 추가 방은 보상형 광고로 영구 해제) */
+  .room-quota{
+    font-size:12.5px; color:var(--muted); line-height:1.45;
+    margin:0 0 10px; padding:7px 10px; text-align:center;
+    background:var(--surface); border:1px solid var(--border); border-radius:10px;
+  }
+  .room-quota.full{color:#fbbf24; border-color:rgba(251,191,36,.45);}
+  /* 보상형 광고 시청 안내 팝업 */
+  .modal{
+    position:fixed; inset:0; z-index:1000;
+    display:flex; align-items:center; justify-content:center;
+    padding:20px; background:rgba(5,7,15,.74);
+  }
+  .modal-card{
+    width:100%; max-width:360px;
+    background:var(--surface); border:1px solid var(--border); border-radius:18px;
+    padding:20px 18px 16px; text-align:center;
+    box-shadow:0 18px 50px rgba(0,0,0,.45);
+  }
+  .modal-icon{font-size:34px; line-height:1; margin-bottom:8px;}
+  .modal-card h3{font-size:17px; margin-bottom:8px;}
+  .modal-desc{font-size:13.5px; color:var(--muted); line-height:1.6; margin-bottom:10px;}
+  .modal-note{font-size:12px; color:var(--muted); line-height:1.55; opacity:.85; margin-top:10px;}
+  .modal-actions{display:flex; gap:8px; margin-top:4px;}
+  .modal-actions button{flex:1; padding:12px 10px; font-size:14px;}
+  .modal-actions button:disabled{opacity:.55; cursor:default;}
+  /* 토스트 안내 */
+  .toast{
+    position:fixed; left:50%; bottom:calc(26px + env(safe-area-inset-bottom));
+    transform:translateX(-50%); z-index:1100;
+    max-width:min(88vw,360px); padding:10px 14px; border-radius:12px;
+    background:#0f1428; border:1px solid var(--border); color:var(--text);
+    font-size:13px; line-height:1.45; text-align:center;
+    box-shadow:0 10px 30px rgba(0,0,0,.45);
+  }
 
   /* 방 추가: 4가지 시작 방식 선택 (기존 첫 화면) */
   #addroom{padding:22px 18px; overflow-y:auto;}
@@ -226,6 +261,7 @@
     <p class="screen-desc" data-i18n="roomsDesc">들어갈 방을 골라요. 목록에 없으면 아래 ＋ 방 추가하기로 새 방을 연결해요.</p>
     <div id="roomList" class="room-list"></div>
     <p class="empty-note hidden" id="roomsEmpty" data-i18n="roomsEmpty">아직 저장된 방이 없어요 — 아래 ＋ 방 추가하기로 첫 방을 연결해요.</p>
+    <div id="roomQuota" class="room-quota hidden"></div>
     <button id="addRoomBtn" class="primary addroom-btn" type="button" data-i18n="addRoom">＋ 방 추가하기</button>
     <p class="homenote" data-i18n-html="roomsNote">＋ 방 추가하기에서 <b>① 서버 없이 API만</b>(가장 쉬움) 또는 <b>②~④ 팀방 서버</b>를 골라요. 팀방 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요.</p>
   </section>
@@ -296,6 +332,21 @@
   </section>
 </main>
 
+<!-- 1.1.8: 보상형 광고 시청 안내 팝업 — 기본 방 1개 무료, 추가 방은 광고 1회 시청으로 1개씩 영구 해제 -->
+<div id="rewardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="rewardTitle">
+  <div class="modal-card">
+    <div class="modal-icon" aria-hidden="true">🎬</div>
+    <h3 id="rewardTitle" data-i18n="rewardTitle">방 1개 더 열기</h3>
+    <p class="modal-desc" id="rewardDesc"></p>
+    <div class="modal-actions">
+      <button id="rewardCancelBtn" type="button" data-i18n="rewardCancel">취소</button>
+      <button id="rewardWatchBtn" class="primary" type="button" data-i18n="rewardWatch">광고 보고 1개 더 추가</button>
+    </div>
+    <p class="modal-note" data-i18n="rewardNote">광고 1회 시청당 방 1개가 영구적으로 열려요. 중간에 닫으면 열리지 않아요.</p>
+  </div>
+</div>
+<div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
 <script>
 (function(){
   "use strict";
@@ -343,7 +394,18 @@
       forgotNote: "한 번 연결한 주소는 이 기기의 최근 연결에 남아요.",
       adArea: "광고 영역 (AdMob 배너 자리 · 테스트)",
       frameTitle: "AI허브 - AI Hub 방", open: "열기", del: "삭제",
-      auto: "🌐 자동", stepsTitle: "진행 순서"
+      auto: "🌐 자동", stepsTitle: "진행 순서",
+      roomsQuota: "방 {n} / {m} · 남은 자리 {r}개",
+      roomsQuotaFull: "방 {n} / {m} · 다음 방은 광고를 보면 1개 더 열려요",
+      rewardTitle: "방 1개 더 열기",
+      rewardDesc: "지금 방 {n} / {m}개를 쓰고 있어요. 광고를 끝까지 보면 방을 1개 더 추가할 수 있어요.",
+      rewardWatch: "광고 보고 1개 더 추가",
+      rewardLoading: "광고 불러오는 중…",
+      rewardCancel: "취소",
+      rewardNote: "광고 1회 시청당 방 1개가 영구적으로 열려요. 중간에 닫으면 열리지 않아요.",
+      rewardUnlocked: "방 1개가 추가로 열렸어요!",
+      rewardNotWatched: "광고를 끝까지 보지 않아 잠금이 해제되지 않았어요.",
+      rewardLoadFail: "광고를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
     },
     en: {
       appName: "AI허브 - AI Hub", headerSub: "Rooms · pick one to enter",
@@ -380,7 +442,18 @@
       forgotNote: "Addresses you connect to once stay in Recent connections on this device.",
       adArea: "Ad area (AdMob banner placeholder · test)",
       frameTitle: "AI허브 - AI Hub room", open: "Open", del: "Delete",
-      auto: "🌐 Auto", stepsTitle: "Steps"
+      auto: "🌐 Auto", stepsTitle: "Steps",
+      roomsQuota: "Rooms {n} / {m} · {r} slot(s) left",
+      roomsQuotaFull: "Rooms {n} / {m} · Watch an ad to unlock the next room",
+      rewardTitle: "Unlock one more room",
+      rewardDesc: "You are using {n} of {m} rooms. Watch an ad to the end to add one more room.",
+      rewardWatch: "Watch ad · add 1 room",
+      rewardLoading: "Loading ad…",
+      rewardCancel: "Cancel",
+      rewardNote: "One ad unlocks one room permanently. Closing the ad early does not unlock it.",
+      rewardUnlocked: "One more room unlocked!",
+      rewardNotWatched: "You didn't watch the whole ad, so the room was not unlocked.",
+      rewardLoadFail: "Couldn't load the ad. Please try again in a moment."
     }
   };
 
@@ -658,6 +731,9 @@
     buildProviderSel();
     renderHome();
     renderRooms();
+    // 보상형 광고 팝업 문구·버튼도 현재 언어로 맞춘다.
+    updateRewardModalText();
+    setRewardBusy(rewardShowing);
     renderProviderInfo();
     if (currentView === "server" && serverPath) {
       renderServerDetail();
@@ -669,9 +745,21 @@
   var KEY_ADDRS = "hub.roomAddresses.v1";
   var KEY_LAST  = "hub.lastRoomAddress.v1";
 
-  // ── AdMob (제일 상단 테스트 배너) ────────────────────────────────────
-  // TODO(배포 담당): 실제 광고 단위 ID로 교체. 아래는 Google 공식 테스트 ID.
+  // ── AdMob 광고 ID (상단 배너 · 방 추가 보상형) ───────────────────────
+  // Google 공식 테스트 ID — 로컬 디버그 빌드·웹 미리보기에서 사용.
+  var ADMOB_APP_TEST_ID = "ca-app-pub-3940256099942544~3347511713";
   var ADMOB_BANNER_TEST_ID = "ca-app-pub-3940256099942544/6300978111";
+  var ADMOB_REWARDED_TEST_ID = "ca-app-pub-3940256099942544/5224354917";
+  // 실제(운영) ID — AdMob 콘솔 `AI허브 - AI Hub` 앱 · `AI허브_상단배너` · `AI허브_보상형`.
+  var ADMOB_APP_PROD_ID = "ca-app-pub-1638720085697677~9485504439";
+  var ADMOB_BANNER_PROD_ID = "ca-app-pub-1638720085697677/8256183242";
+  var ADMOB_REWARDED_PROD_ID = "ca-app-pub-1638720085697677/4312748005";
+  // scripts/prepare-build.py 가 빌드 환경에 맞춰 true/false 로 바꾼다.
+  // (CI 릴리스 빌드 = true → 실제 ID · 로컬 디버그 빌드/웹 미리보기 = false → 테스트 ID)
+  var ADMOB_USE_PROD = false;
+  function isTestAds(){ return !ADMOB_USE_PROD; }
+  function admobBannerId(){ return ADMOB_USE_PROD ? ADMOB_BANNER_PROD_ID : ADMOB_BANNER_TEST_ID; }
+  function admobRewardedId(){ return ADMOB_USE_PROD ? ADMOB_REWARDED_PROD_ID : ADMOB_REWARDED_TEST_ID; }
   var AD_TOP_FALLBACK = 56; // CSS px(=dp). 적응형 앵커드 배너는 보통 50~60dp
   // 배너가 실제로 차지하는 높이만큼 웹 화면 위쪽을 비워 헤더·방 목록이 가려지지 않게 한다.
   // bannerAdSizeChanged 는 AdView.adSize 의 width/height(dp)를 그대로 준다 — CSS px 과 같다.
@@ -712,13 +800,13 @@
         }
       } catch(e){ console.warn("AdMob 크기 리스너 실패", e); }
     }
-    AdMob.initialize({ initializeForTesting: true }).then(function(){
+    AdMob.initialize({ initializeForTesting: isTestAds() }).then(function(){
       return AdMob.showBanner({
-        adId: ADMOB_BANNER_TEST_ID,
+        adId: admobBannerId(),
         adSize: "ADAPTIVE_BANNER",
         position: "TOP_CENTER",
         margin: 0,
-        isTesting: true
+        isTesting: isTestAds()
       });
     }).catch(function(e){ console.warn("AdMob 초기화 실패", e); });
   }
@@ -775,13 +863,41 @@
 
   // ── 주소 저장 ─────────────────────────────────────────────────────────
   function loadAddrs(){
-    try { return JSON.parse(localStorage.getItem(KEY_ADDRS) || "[]"); }
-    catch(e){ return []; }
+    try {
+      var list = JSON.parse(localStorage.getItem(KEY_ADDRS) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch(e){ return []; }
+  }
+  // ── 방 개수 한도 (1.1.8) ─────────────────────────────────────────────
+  // 기본 1개 무료. 2번째 방부터는 보상형 광고 1회 시청으로 허용 상한을 +1 영구 해제한다.
+  // 해제 횟수(추가 슬롯 수)를 저장하고, 허용 상한 = FREE_ROOM_LIMIT + 해제 횟수.
+  var FREE_ROOM_LIMIT = 1;
+  var KEY_ROOM_UNLOCKS = "hub.roomUnlocks.v1";
+  function loadRoomUnlocks(){
+    var n = parseInt(localStorage.getItem(KEY_ROOM_UNLOCKS) || "0", 10);
+    if (!(n >= 0)) n = 0;
+    if (n > 99) n = 99;
+    return n;
+  }
+  function saveRoomUnlocks(n){
+    n = Math.max(0, Math.min(99, parseInt(n, 10) || 0));
+    try { localStorage.setItem(KEY_ROOM_UNLOCKS, String(n)); } catch(e){}
+    return n;
+  }
+  function roomLimit(){ return FREE_ROOM_LIMIT + loadRoomUnlocks(); }
+  function canAddRoom(){ return loadAddrs().length < roomLimit(); }
+  // 기존 사용자 마이그레이션: 업그레이드 전 이미 방이 2개 이상 저장돼 있으면
+  // 허용 상한을 기존 방 수 이상으로 자동으로 올려 기존 방 사용·진입이 막히지 않게 한다.
+  function migrateRoomUnlocks(){
+    var need = Math.max(0, loadAddrs().length - FREE_ROOM_LIMIT);
+    if (loadRoomUnlocks() < need) saveRoomUnlocks(need);
   }
   function saveAddr(addr){
     var list = loadAddrs().filter(function(a){ return a !== addr; });
     list.unshift(addr);
-    localStorage.setItem(KEY_ADDRS, JSON.stringify(list.slice(0, 10)));
+    // 예전에는 10개로 잘랐지만, 보상형 광고로 해제한 슬롯이 10개를 넘어도 새 방이 사라지지 않게 한다.
+    var maxList = Math.max(10, roomLimit());
+    localStorage.setItem(KEY_ADDRS, JSON.stringify(list.slice(0, maxList)));
     localStorage.setItem(KEY_LAST, addr);
   }
   function removeAddr(addr){
@@ -823,7 +939,13 @@
   var addroomEl = document.getElementById("addroom");
   var roomList  = document.getElementById("roomList");
   var roomsEmpty = document.getElementById("roomsEmpty");
+  var roomQuota = document.getElementById("roomQuota");
   var addRoomBtn = document.getElementById("addRoomBtn");
+  var rewardModal = document.getElementById("rewardModal");
+  var rewardDesc = document.getElementById("rewardDesc");
+  var rewardWatchBtn = document.getElementById("rewardWatchBtn");
+  var rewardCancelBtn = document.getElementById("rewardCancelBtn");
+  var toastEl = document.getElementById("toast");
   var localEl   = document.getElementById("local");
   var serverEl  = document.getElementById("server");
   var frame     = document.getElementById("roomFrame");
@@ -1032,6 +1154,139 @@
     // 첫 화면에는 저장된 방만 보여 준다(기본 로컬 방 행은 두지 않는다 —
     // 로컬 대화는 ＋ 방 추가하기 → 2번 '서버 없이 API만'으로 들어간다).
     if (roomsEmpty) roomsEmpty.classList.toggle("hidden", addrs.length > 0);
+    // 1.1.8: 방 개수 한도 안내 — `방 N / M`, 상한이면 다음 방은 광고로 열린다고 알린다.
+    if (roomQuota) {
+      var n = addrs.length, m = roomLimit();
+      var full = n >= m;
+      roomQuota.textContent = t(full ? "roomsQuotaFull" : "roomsQuota")
+        .replace("{n}", String(n)).replace("{m}", String(m))
+        .replace("{r}", String(Math.max(0, m - n)));
+      roomQuota.classList.toggle("full", full);
+      roomQuota.classList.remove("hidden");
+    }
+  }
+
+  // ── 보상형 광고: 방 추가 잠금 해제 (1.1.8) ──────────────────────────────
+  // 기본 방 1개는 무료. 2번째 방부터는 보상형 광고 1회 시청으로 허용 상한을 +1 영구 해제한다.
+  var toastTimer = null;
+  function showToast(msg){
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.classList.remove("hidden");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){
+      toastEl.classList.add("hidden");
+      toastTimer = null;
+    }, 2800);
+  }
+  function getAdMobPlugin(){
+    var cap = window.Capacitor;
+    return (cap && cap.Plugins && cap.Plugins.AdMob) || null;
+  }
+  var rewardShowing = false;    // 광고 불러오기·시청 진행 중
+  var rewardEarned = false;     // 이번 시청에서 보상 받음
+  var rewardAfterUnlock = null; // 보상 후 바로 실행할 동작(함수)
+  function updateRewardModalText(){
+    if (rewardDesc) {
+      rewardDesc.textContent = t("rewardDesc")
+        .replace("{n}", String(loadAddrs().length))
+        .replace("{m}", String(roomLimit()));
+    }
+  }
+  function setRewardBusy(busy){
+    if (rewardWatchBtn) {
+      rewardWatchBtn.disabled = !!busy;
+      rewardWatchBtn.textContent = busy ? t("rewardLoading") : t("rewardWatch");
+    }
+    if (rewardCancelBtn) rewardCancelBtn.disabled = !!busy;
+  }
+  function openRewardModal(afterUnlock){
+    rewardAfterUnlock = (typeof afterUnlock === "function") ? afterUnlock : null;
+    rewardShowing = false;
+    rewardEarned = false;
+    setRewardBusy(false);
+    updateRewardModalText();
+    if (rewardModal) rewardModal.classList.remove("hidden");
+  }
+  function closeRewardModal(){
+    if (rewardShowing) return; // 광고 불러오는 중에는 닫지 않는다
+    if (rewardModal) rewardModal.classList.add("hidden");
+    rewardAfterUnlock = null;
+  }
+  // 방을 추가할 슬롯이 남아 있으면 바로 실행, 아니면 보상형 광고 시청 안내 팝업을 띄운다.
+  function requireRoomSlot(action){
+    if (canAddRoom()) { action(); return; }
+    openRewardModal(action);
+  }
+  function completeRewardUnlock(){
+    saveRoomUnlocks(loadRoomUnlocks() + 1);
+    rewardShowing = false;
+    rewardEarned = true;
+    if (rewardModal) rewardModal.classList.add("hidden");
+    var action = rewardAfterUnlock;
+    rewardAfterUnlock = null;
+    renderRooms();
+    showToast(t("rewardUnlocked"));
+    if (action) action();
+  }
+  function onRewardEarned(){
+    if (!rewardShowing || rewardEarned) return; // 이 팝업에서 요청한 시청이 아니면 무시
+    completeRewardUnlock();
+  }
+  function onRewardDismissed(){
+    // 광고를 중간에 닫은 경우: 상한은 올리지 않고, 팝업에서 다시 시도할 수 있게 둔다.
+    if (!rewardShowing || rewardEarned) return;
+    rewardShowing = false;
+    setRewardBusy(false);
+    showToast(t("rewardNotWatched"));
+  }
+  function onRewardFailed(e){
+    if (!rewardShowing || rewardEarned) return;
+    rewardShowing = false;
+    setRewardBusy(false);
+    showToast(t("rewardLoadFail"));
+    console.warn("보상형 광고 실패", e);
+  }
+  function startRewardedAd(){
+    if (rewardShowing) return;
+    var AdMob = getAdMobPlugin();
+    if (!AdMob || typeof AdMob.prepareRewardVideoAd !== "function" || typeof AdMob.showRewardVideoAd !== "function") {
+      // 브라우저 미리보기 등 네이티브 AdMob 플러그인이 없는 환경
+      showToast(t("rewardLoadFail"));
+      return;
+    }
+    rewardShowing = true;
+    rewardEarned = false;
+    setRewardBusy(true);
+    try {
+      Promise.resolve(AdMob.prepareRewardVideoAd({
+        adId: admobRewardedId(),
+        isTesting: isTestAds()
+      })).then(function(){
+        return AdMob.showRewardVideoAd();
+      }).then(function(){
+        // Android 플러그인은 보상을 받은 순간 resolve 한다(중도 닫기는 resolve/reject 없이 Dismissed 이벤트).
+        onRewardEarned();
+      }).catch(function(e){
+        onRewardFailed(e);
+      });
+    } catch(e) {
+      onRewardFailed(e);
+    }
+  }
+  function initRewardedAds(){
+    var AdMob = getAdMobPlugin();
+    if (!AdMob || typeof AdMob.addListener !== "function") return;
+    function listen(name, fn){
+      try {
+        var handle = AdMob.addListener(name, fn);
+        if (handle && handle.catch) handle.catch(function(e){ console.warn("보상형 리스너 실패", name, e); });
+      } catch(e){ console.warn("보상형 리스너 실패", name, e); }
+    }
+    listen("onRewardedVideoAdReward", onRewardEarned);
+    listen("onRewardedVideoAdDismissed", onRewardDismissed);
+    listen("onRewardedVideoAdFailedToLoad", onRewardFailed);
+    listen("onRewardedVideoAdFailedToShow", onRewardFailed);
   }
 
   // ── 서버 방식 상세 화면 ───────────────────────────────────────────────
@@ -1086,7 +1341,13 @@
   var forgotBtn = document.getElementById("forgotBtn");
   forgotBtn.onclick = function(){ forgotPanel.classList.toggle("hidden"); };
   homeBtn.onclick = showHome;
-  addRoomBtn.onclick = function(){ goView("addroom"); };
+  // 1.1.8: 허용 상한(기본 1개 + 광고 해제)에 도달했으면 광고 안내 팝업 → 보상 후 방 추가 화면으로.
+  addRoomBtn.onclick = function(){
+    requireRoomSlot(function(){ goView("addroom"); });
+  };
+  rewardWatchBtn.onclick = startRewardedAd;
+  rewardCancelBtn.onclick = closeRewardModal;
+  rewardModal.addEventListener("click", function(e){ if (e.target === rewardModal) closeRewardModal(); });
   document.getElementById("addRoomBackBtn").onclick = showHome;
   // 로컬·서버 안내는 방 추가 화면에서 들어오므로 뒤로가기는 그 화면으로 돌아간다.
   document.getElementById("localBackBtn").onclick = function(){ goBackView("addroom"); };
@@ -1099,7 +1360,10 @@
       return;
     }
     errMsg.textContent = "";
-    openRoom(addr);
+    // 이미 저장된 방으로 다시 연결하는 것은 개수 제한 없이 허용.
+    if (loadAddrs().indexOf(addr) >= 0) { openRoom(addr); return; }
+    // 새 방: 슬롯이 남아 있으면 바로 연결, 아니면 보상형 광고로 1개 해제 후 연결.
+    requireRoomSlot(function(){ openRoom(addr); });
   };
   addrInput.addEventListener("keydown", function(e){
     if(e.key === "Enter" && !e.isComposing) document.getElementById("connectBtn").click();
@@ -1313,10 +1577,12 @@
   // ── 시작 ──────────────────────────────────────────────────────────────
   // 첫 화면은 방 목록(저장된 개인 서버 + 로컬 방). 목록 아래 "＋ 방 추가하기"로
   // 기존 4가지 시작 방식 화면에 들어간다.
+  migrateRoomUnlocks(); // 1.1.8: 기존에 저장된 방이 2개 이상이면 허용 상한을 그만큼 올린다
   initHistory();
   applyLang();
   initPush(); // 권한 응답을 기다리지는 않음
   initAdMob();
+  initRewardedAds();
   syncLocalInputs();
   renderLocalChat();
   showView("rooms");
