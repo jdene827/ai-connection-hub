@@ -240,10 +240,10 @@
     <p class="homenote" data-i18n-html="homeAiTip">팀방(2~4번)에서 처음 연결할 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요 — 주간 무료 토큰 제공, 웹·작업 실행에 강점.</p>
   </section>
 
-  <!-- 1. 서버 없이 API만 바로 사용 -->
+  <!-- 2. 서버 없이 API만 바로 사용 -->
   <section id="local" class="hidden">
     <button class="backbtn" id="localBackBtn" type="button" data-i18n="backAdd">← 방 추가로</button>
-    <h2 data-i18n="localTitle">1. 서버 없이 API만 바로 사용</h2>
+    <h2 data-i18n="localTitle">2. 서버 없이 API만 바로 사용</h2>
     <p class="screen-desc" data-i18n="localDesc">서버·계정 없이 API 키만 넣으면 바로 대화해요. 키와 대화는 이 기기에만 저장돼요.</p>
     <label for="providerSel" data-i18n="provider">제공자</label>
     <select id="providerSel"></select>
@@ -264,7 +264,7 @@
     <div class="err" id="localErr"></div>
   </section>
 
-  <!-- 2~4. 서버 사용 안내 + 연결 -->
+  <!-- 1·3~4. 서버 사용 안내 + 연결 -->
   <section id="server" class="hidden">
     <button class="backbtn" id="serverBackBtn" type="button" data-i18n="backAdd">← 방 추가로</button>
     <div id="serverDetail"></div>
@@ -315,20 +315,17 @@
       roomsTitle: "방 목록",
       roomsDesc: "들어갈 방을 골라요. 목록에 없으면 아래 ＋ 방 추가하기로 새 방을 연결해요.",
       roomsEmpty: "아직 저장된 방이 없어요 — 아래 ＋ 방 추가하기로 첫 방을 연결해요.",
-      roomsNote: "＋ 방 추가하기에서 <b>① 서버 없이 API만</b>(가장 쉬움) 또는 <b>②~④ 팀방 서버</b>를 골라요. 팀방 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요.",
+      roomsNote: "＋ 방 추가하기에서 <b>① 팀방 서버</b>(추천) 또는 <b>② 서버 없이 API만</b>(가장 쉬움)을 골라요. 팀방 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요.",
       addRoom: "＋ 방 추가하기", headerAdd: "방 추가",
-      localRoomName: "로컬 방 (내 폰에서 바로 쓰기)",
-      localRoomDesc: "서버 없이 API 키로 바로 대화",
-      localRoomDescKey: "서버 없이 API 키로 바로 대화 · 키 저장됨",
       kindCloudflare: "Cloudflare 팀방", kindLocal: "로컬 서버", kindServer: "개인 서버",
       deleteQ: "이 방을 목록에서 지울까요?", deleteYes: "지우기", deleteNo: "취소",
       homeTitle: "어떤 방식으로 시작할까요?",
-      homeDesc: "처음이면 1번(서버 없이 API만)이 가장 쉬워요. 팀방이 필요하면 2~4번 서버를 골라요. 언제든 위의 🏠 버튼으로 방 목록에 돌아올 수 있어요.",
-      homeAiTip: "팀방(2~4번)에서 처음 연결할 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요 — 주간 무료 토큰 제공, 웹·작업 실행에 강점.",
+      homeDesc: "처음이면 2번(서버 없이 API만)이 가장 쉬워요. 팀방이 필요하면 1·3~4번 서버를 골라요. 언제든 위의 🏠 버튼으로 방 목록에 돌아올 수 있어요.",
+      homeAiTip: "팀방(1·3~4번)에서 처음 연결할 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요 — 주간 무료 토큰 제공, 웹·작업 실행에 강점.",
       aiTipTitle: "추천 AI 비서",
       tapStart: "눌러서 시작 →",
       specPrice: "가격", specFree: "무료 사용량", specPros: "장점", specCons: "단점",
-      localTitle: "1. 서버 없이 API만 바로 사용",
+      localTitle: "2. 서버 없이 API만 바로 사용",
       localDesc: "서버·계정 없이 API 키만 넣으면 바로 대화해요. 키와 대화는 이 기기에만 저장돼요.",
       provider: "제공자", apiKey: "API 키", apiKeyPh: "발급받은 키를 붙여넣어요",
       model: "모델", chatPh: "메시지를 입력해요", send: "보내기", sending: "답변 중…",
@@ -355,20 +352,17 @@
       roomsTitle: "Rooms",
       roomsDesc: "Pick a room to enter. If it is not listed, tap ＋ Add room below to connect a new one.",
       roomsEmpty: "No saved rooms yet — tap ＋ Add room below to connect your first one.",
-      roomsNote: "Under ＋ Add room, choose <b>① APIs only</b> (easiest) or a <b>team room server (②~④)</b>. The recommended AI assistant for a team room is <b>Muse (Meta Muse)</b>.",
+      roomsNote: "Under ＋ Add room, choose a <b>team room server (①, recommended)</b> or <b>② APIs only</b> (easiest). The recommended AI assistant for a team room is <b>Muse (Meta Muse)</b>.",
       addRoom: "＋ Add room", headerAdd: "Add room",
-      localRoomName: "Local room (use it right on this phone)",
-      localRoomDesc: "Chat with an API key, no server",
-      localRoomDescKey: "Chat with an API key, no server · key saved",
       kindCloudflare: "Cloudflare team room", kindLocal: "Local server", kindServer: "Personal server",
       deleteQ: "Remove this room from the list?", deleteYes: "Remove", deleteNo: "Cancel",
       homeTitle: "How would you like to start?",
-      homeDesc: "If this is your first time, option 1 (APIs only, no server) is easiest. For a team room, pick a server in options 2–4. You can always come back to the room list with the 🏠 button.",
-      homeAiTip: "The AI assistant recommended to connect first in a team room (options 2–4) is <b>Muse (Meta Muse)</b> — weekly free tokens, strong at web work and running tasks.",
+      homeDesc: "If this is your first time, option 2 (APIs only, no server) is easiest. For a team room, pick a server in options 1, 3–4. You can always come back to the room list with the 🏠 button.",
+      homeAiTip: "The AI assistant recommended to connect first in a team room (options 1, 3–4) is <b>Muse (Meta Muse)</b> — weekly free tokens, strong at web work and running tasks.",
       aiTipTitle: "Recommended AI assistant",
       tapStart: "Tap to start →",
       specPrice: "Price", specFree: "Free usage", specPros: "Pros", specCons: "Cons",
-      localTitle: "1. Use APIs only — no server",
+      localTitle: "2. Use APIs only — no server",
       localDesc: "No server or account — just add an API key and chat. Your key and chats stay on this device.",
       provider: "Provider", apiKey: "API key", apiKeyPh: "Paste your key",
       model: "Model", chatPh: "Type a message", send: "Send", sending: "Replying…",
@@ -450,9 +444,11 @@
   };
 
   // ── 첫 시작 4가지 방식 (가격·무료 사용량·장점·단점) ────────────────────
+  // 화면에 나오는 순서는 PATH_ORDER 로 정한다(카드 순서와 num 이 같도록 맞춰 둔다).
+  var PATH_ORDER = ["cloudflare", "local", "oracle", "localserver"];
   var PATHS = {
     local: {
-      num: "1",
+      num: "2",
       title: { ko: "서버 없이 API만 바로 사용", en: "Use APIs only — no server" },
       badges: [
         { ko: "서버 불필요", en: "No server" },
@@ -468,7 +464,7 @@
       cons: { ko: "1인 대화 전용 (외부 AI 팀원 자동 연결·방 공유 불가)", en: "1:1 chat only (no auto-connected AI teammates or shared room)" }
     },
     cloudflare: {
-      num: "2",
+      num: "1",
       title: { ko: "클라우드플레어 서버 사용", en: "Use a Cloudflare server" },
       badges: [
         { ko: "팀방 추천", en: "Recommended for Teams", cls: "rec" },
@@ -903,8 +899,9 @@
   function renderHome(){
     if (!cardsEl) return;
     cardsEl.innerHTML = "";
-    Object.keys(PATHS).forEach(function(pid){
+    PATH_ORDER.forEach(function(pid){
       var p = PATHS[pid];
+      if (!p) return;
       var btn = document.createElement("button");
       btn.type = "button";
       btn.className = "path-card";
@@ -1008,35 +1005,13 @@
     item.appendChild(open); item.appendChild(del);
     return item;
   }
-  function localRoomRowEl(){
-    var item = document.createElement("div");
-    item.className = "room-item";
-    var open = document.createElement("button");
-    open.type = "button"; open.className = "room-open";
-    var main = document.createElement("span");
-    main.className = "room-main";
-    var name = document.createElement("span");
-    name.className = "room-name"; name.textContent = t("localRoomName");
-    var sub = document.createElement("span");
-    sub.className = "room-sub";
-    sub.textContent = (localKeys[localProvider] ? t("localRoomDescKey") : t("localRoomDesc")) +
-      " · " + providerLabel(localProvider);
-    main.appendChild(name); main.appendChild(sub);
-    var chev = document.createElement("span");
-    chev.className = "room-chev"; chev.textContent = "›";
-    var av = document.createElement("span");
-    av.className = "avatar"; av.textContent = "✦";
-    open.appendChild(av); open.appendChild(main); open.appendChild(chev);
-    open.onclick = function(){ openLocal(); };
-    item.appendChild(open);
-    return item;
-  }
   function renderRooms(){
     if (!roomList) return;
     roomList.innerHTML = "";
     var addrs = loadAddrs();
     addrs.forEach(function(addr){ roomList.appendChild(roomRowEl(addr)); });
-    roomList.appendChild(localRoomRowEl()); // 서버가 없어도 항상 있는 기본 방
+    // 첫 화면에는 저장된 방만 보여 준다(기본 로컬 방 행은 두지 않는다 —
+    // 로컬 대화는 ＋ 방 추가하기 → 2번 '서버 없이 API만'으로 들어간다).
     if (roomsEmpty) roomsEmpty.classList.toggle("hidden", addrs.length > 0);
   }
 
