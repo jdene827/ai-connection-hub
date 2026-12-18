@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""AI허브 MainActivity 뒤로가기 패치 — `npx cap add android` 뒤에 실행한다.
+"""AI허브 MainActivity 패치 — `npx cap add android` 뒤에 실행한다.
 
-왜 필요한가 (2026-12-18 AI허브 1.1.4):
+왜 필요한가 (2026-12-18 AI허브 1.1.4·1.1.5):
   방 화면(https://<내방>.workers.dev)은 `allowNavigation: ['*']` 로 WebView 가 외부 URL 을
   직접 연다. 그림 크게 보기처럼 방 페이지가 `history.pushState(...)` 로 화면을 바꿔 두어도
   Capacitor Android 셸은 WebView 히스토리를 보지 않고 앱을 바로 닫아 버렸다.
   외부 URL 페이지에는 Capacitor JS 플러그인(`@capacitor/app`)이 없으므로 안드로이드
   네이티브 MainActivity 에서 뒤로가기를 받아, WebView 가 뒤로 갈 수 있으면 먼저
   `WebView.goBack()` 을 부르고, 더 갈 곳이 없을 때만 앱을 닫는다.
+  1.1.5 부터는 그 마지막 순간(첫 화면 = 방 목록)에 바로 닫지 않고
+  "종료하시겠습니까?" AlertDialog(취소 / 종료)를 띄워, 종료를 누를 때만 `finish()` 한다.
 
   CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들기 때문에(기본
   MainActivity 는 빈 BridgeActivity 하위 클래스) 손으로 고친 파일이 남지 않는다.
@@ -26,16 +28,19 @@ import pathlib
 import re
 import sys
 
-MARKER = "// ==== AI허브 뒤로가기 패치 (자동 주입: app/scripts/patch_main_activity.py) ===="
+MARKER = "// ==== AI Hub back/exit patch (auto-injected: app/scripts/patch_main_activity.py) ===="
 DEFAULT_APP_ID = "com.jdene.aiconnectionhub"
 
-# Java 주석은 ASCII 로만 둔다(빌드 러너 로캘과 무관하게 javac 인코딩 문제를 없애기 위해).
+# Java 소스는 ASCII 로만 둔다(빌드 러너 로캘과 무관하게 javac 인코딩 문제를 없애기 위해).
+# 한국어 문구는 \\uXXXX 유니코드 이스케이프로 넣는다 — javac 가 토큰화 전에 풀어 준다.
 JAVA_TEMPLATE = """package __PACKAGE__;
 
+import android.content.DialogInterface;
 import android.os.Bundle;
 import android.webkit.WebView;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.appcompat.app.AlertDialog;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
@@ -44,9 +49,20 @@ __MARKER__
 // The room (https://<room>.workers.dev) is opened as an external URL inside the WebView
 // (allowNavigation: '*'), where Capacitor JS plugins are not available. Handle the
 // Android back gesture/button here in native code: go back in the WebView history first
-// (for example the room's image viewer uses history.pushState), and close the app only
-// when the WebView cannot go back any further.
+// (for example the room's image viewer uses history.pushState), and when there is
+// nothing left to go back to (the app's first screen = room list) ask the user before
+// closing the app instead of finishing straight away.
 public class MainActivity extends BridgeActivity {
+
+    // "Exit the app?", "Exit", "Cancel" in Korean. Unicode-escaped to keep this file ASCII.
+    private static final String MSG_KO = "\\uc885\\ub8cc\\ud558\\uc2dc\\uaca0\\uc2b5\\ub2c8\\uae4c?";
+    private static final String YES_KO = "\\uc885\\ub8cc";
+    private static final String NO_KO = "\\ucde8\\uc18c";
+    private static final String MSG_EN = "Exit the app?";
+    private static final String YES_EN = "Exit";
+    private static final String NO_EN = "Cancel";
+
+    private AlertDialog exitDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,11 +80,38 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
 
-                // No WebView history left: fall through to the default back action (exit).
-                setEnabled(false);
-                MainActivity.this.getOnBackPressedDispatcher().onBackPressed();
+                // Nothing left in the WebView history: this is the room list (first screen).
+                confirmExit();
             }
         });
+    }
+
+    // The shell follows the device language when the user has not picked one in the app.
+    private boolean preferKorean() {
+        String language = java.util.Locale.getDefault().getLanguage();
+        return language == null || language.isEmpty() || language.startsWith("ko");
+    }
+
+    private void confirmExit() {
+        if (isFinishing()) {
+            return;
+        }
+        if (exitDialog != null && exitDialog.isShowing()) {
+            return; // back pressed twice: one dialog is enough
+        }
+
+        final boolean ko = preferKorean();
+        exitDialog = new AlertDialog.Builder(this)
+                .setMessage(ko ? MSG_KO : MSG_EN)
+                .setPositiveButton(ko ? YES_KO : YES_EN, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        finish();
+                    }
+                })
+                .setNegativeButton(ko ? NO_KO : NO_EN, null)
+                .setCancelable(true)
+                .show();
     }
 }
 """
@@ -80,7 +123,14 @@ REQUIRED_TOKENS = (
     "getOnBackPressedDispatcher()",
     "canGoBack()",
     "goBack()",
+    "AlertDialog",
+    "confirmExit",
+    "setPositiveButton",
+    "finish();",
 )
+
+# 화면에 보이는 한국어가 그대로(비ASCII) 들어가지 않았는지 확인한다.
+FORBIDDEN_KOREAN = "종료하시겠습니까"
 
 
 def log(message: str) -> None:
@@ -105,7 +155,7 @@ def build_java(app_id: str) -> str:
 
 
 def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
-    """MainActivity.java 를 뒤로가기 패치본으로 바꾼다. 성공하면 0."""
+    """MainActivity.java 를 뒤로가기·종료확인 패치본으로 바꾼다. 성공하면 0."""
     root = pathlib.Path(__file__).resolve().parent.parent  # app/
     app_root = app_root or root
 
@@ -141,6 +191,10 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
         target = matches[0]
 
     desired = build_java(app_id)
+    if FORBIDDEN_KOREAN in desired or any(ord(ch) > 127 for ch in desired):
+        print("[patch-main-activity][실패] 생성한 MainActivity.java 에 비ASCII 글자가 있습니다.", file=sys.stderr)
+        return 1
+
     current = target.read_text(encoding="utf-8") if target.is_file() else ""
     if current == desired:
         log(f"이미 적용됨: {target.relative_to(app_root)}")
@@ -157,7 +211,7 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
         )
         return 1
 
-    log(f"MainActivity 뒤로가기 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
+    log(f"MainActivity 뒤로가기·종료확인 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
     return 0
 
 

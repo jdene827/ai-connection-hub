@@ -7,12 +7,14 @@ Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
 ## 구조
 
 - `www/index.html` — 셸 화면 (단일 파일, 방 테마와 같은 다크 네이비)
-  - 첫 실행: 4가지 시작 방식 선택 카드(① 서버 없이 API만 ② 클라우드플레어 서버 ③ 오라클 서버 ④ 로컬 서버). 각 카드에 가격·무료 사용량·장점·단점을 표시. 로컬 API 키나 저장된 개인 서버가 있으면 상단에 "최근 연결 바로 열기"
+  - 첫 화면: **방 목록**(카카오톡 채팅방 목록처럼) + 목록 아래 `＋ 방 추가하기`. 저장된 개인 서버(이름·방식·주소)와 늘 있는 기본 `로컬 방 (내 폰에서 바로 쓰기)`, 각 행은 눌러 입장·✕로 삭제(한 번 더 확인). 저장된 방이 없으면 안내 문구를 보여준다
+  - `＋ 방 추가하기`: 4가지 시작 방식 선택 카드(① 서버 없이 API만 ② 클라우드플레어 서버 ③ 오라클 서버 ④ 로컬 서버). 각 카드에 가격·무료 사용량·장점·단점을 표시. `← 방 목록`·🏠 버튼으로 돌아온다
   - ①번: 로컬 API 모드 — 제공자 Gemini(무료)/Groq(무료)/OpenRouter/OpenAI(ChatGPT API - 유료)/Claude(Anthropic API - 유료), 제공자별 무료 사용량·가격·장단점 카드, API 키/모델 입력 + 대화. 키·대화 기록은 기기 localStorage에만 저장
   - ②~④번: 서버 방식 상세 안내(단계별 절차 + 링크 + 방 주소 입력해 연결). Cloudflare는 Deploy to Cloudflare 원클릭 배포, 오라클·로컬은 설치 가이드 절차 요약. QR 스캔 버튼은 자리만 — 플러그인 연동 TODO
-  - 주소는 기기 localStorage에만 저장, 저장된 주소 목록/삭제. 로컬 서버는 `http://192.168.x.x:8787` 같은 사설 주소도 허용
-  - 언제든 헤더 🏠 버튼/뒤로 버튼으로 4가지 선택 화면으로 돌아올 수 있음
-  - 방은 최상위 이동(top-level navigation)으로 열림 — iframe이면 서드파티 쿠키가 막혀 로그인이 끊기기 때문. 하단에 AdMob 배너 자리
+  - 주소는 기기 localStorage에만 저장. 로컬 서버는 `http://192.168.x.x:8787` 같은 사설 주소도 허용
+  - 화면 이동은 `history.pushState` 로 히스토리를 쌓는다 — 안드로이드 뒤로가기가 이전 화면(방 목록 ← 방 추가 ← 로컬·서버 안내)으로 가고, 방 목록(첫 화면)에서만 "종료하시겠습니까?" 를 묻는다
+  - 방은 최상위 이동(top-level navigation)으로 열림 — iframe이면 서드파티 쿠키가 막혀 로그인이 끊기기 때문
+  - **제일 위에 AdMob 배너 자리** — 네이티브 배너(ADAPTIVE_BANNER, TOP_CENTER)가 그 영역을 덮고, `bannerAdSizeChanged` 로 받은 실제 높이만큼 웹 화면 위쪽을 비운다
 - `capacitor.config.ts` — appId `com.jdene.aiconnectionhub` (**2026-12-13 확정, 변경 불가**)
 - AdMob: `@capacitor-community/admob`, 지금은 **Google 공식 테스트 광고 ID**만 들어 있음
 - FCM 푸시: `@capacitor/push-notifications` — 셸이 토큰을 받아 방 주소에 `?fcm_token=`으로 붙여 넘기고, 방이 로그인 후 등록한다. 알림 탭 시 `?channel=`로 해당 채널을 연다
@@ -30,15 +32,21 @@ python3 scripts/configure-signing.py   # MainActivity 뒤로가기 패치 적용
 npx cap open android   # Android Studio에서 실기기 실행/디버그
 ```
 
-`scripts/patch_main_activity.py` 가 하는 일 (1.1.4):
+`scripts/patch_main_activity.py` 가 하는 일 (1.1.5):
 
 - **안드로이드 뒤로가기 = WebView 히스토리 먼저**: `npx cap add android` 가 만드는 기본
   `MainActivity`(빈 `BridgeActivity` 하위 클래스)를 덮어써, 뒤로가기를 받으면
   `getBridge().getWebView().canGoBack()` 일 때 `goBack()` 으로 WebView 히스토리를 먼저
-  되돌리고, 갈 곳이 없을 때만 앱을 닫는다(`OnBackPressedCallback` + `OnBackPressedDispatcher`
-  라서 Android 13/14 API 33+ 뒤로가기에도 대응). 방은 `allowNavigation: ['*']` 로 외부 URL 을
-  WebView 에서 열어 Capacitor JS 플러그인이 없으므로(그림 크게 보기는 방 페이지의
-  `history.pushState`), 네이티브에서 처리해야 한다.
+  되돌린다(`OnBackPressedCallback` + `OnBackPressedDispatcher` 라서 Android 13/14 API 33+
+  뒤로가기에도 대응). 방은 `allowNavigation: ['*']` 로 외부 URL 을 WebView 에서 열어
+  Capacitor JS 플러그인이 없으므로(그림 크게 보기는 방 페이지의 `history.pushState`),
+  네이티브에서 처리해야 한다. 셸 화면(방 목록 → 방 추가 → 안내)도 `history.pushState` 로
+  히스토리를 쌓아 같은 뒤로가기로 이전 화면에 돌아온다.
+- **나갈 때 종료 확인 (1.1.5)**: WebView 히스토리가 더 없을 때(첫 화면 = 방 목록) 바로
+  `finish()` 하지 않고 네이티브 `AlertDialog` 로 **"종료하시겠습니까?"** (`취소` / `종료`)를
+  띄워 `종료` 를 누를 때만 닫는다. 문구는 기기 언어가 한국어면 한국어, 그 밖이면 영어
+  (`Exit the app?` / `Exit` / `Cancel`)이고, Java 소스는 ASCII 로 유지하려고 한국어를
+  `\uXXXX` 이스케이프로 넣는다.
 - CI 는 매번 `android/` 를 새로 만들기 때문에 `.github/workflows/android-build.yml` 의
   `npx cap add android` 뒤에 도는 `scripts/configure-signing.py` 가 이 패치를 먼저 호출한다.
 
@@ -121,8 +129,10 @@ your room; the app itself updates via the store.
 - [ ] 방 주소 입력 → 방 열림 → 비밀번호 로그인 유지 (최상위 이동 방식, 앱 재시작·백그라운드 복귀 후에도)
   - 로그인이 안 유지되면 방 서버에 앱 전용 토큰 로그인 추가 검토
 - [ ] 파일 첨부(파일 선택), 이미지 표시, 멘션 알림(웹푸시는 WebView에서 제한될 수 있음)
-- [ ] 뒤로가기 버튼 동작 (방 안에서 뒤로 / 셸로 복귀)
-- [ ] AdMob 테스트 배너 표시 위치 (하단 자리와 겹치지 않는지)
+- [ ] 뒤로가기 버튼 동작 (방 안에서 뒤로 / 셸로 복귀 / 방 목록 ← 방 추가 ← 로컬·서버 안내)
+- [ ] 방 목록 첫 화면: 저장된 방 누르면 입장, ✕ 삭제는 한 번 더 확인, `＋ 방 추가하기` 로 1~4번 화면
+- [ ] 앱을 나갈 때(방 목록에서 뒤로) "종료하시겠습니까?" 창이 뜨고 `취소` 는 앱으로 돌아오는지
+- [ ] AdMob 테스트 배너가 **제일 위**에 뜨고 헤더·방 목록을 가리지 않는지
 - [ ] FCM: 알림 권한 허용 → 토큰 등록 → 테스트 푸시 수신 → 탭하면 해당 채널 열림
 - [ ] `google-services.json` 없는 빌드에서도 앱/방 열기가 정상인지 (푸시만 꺼짐)
 

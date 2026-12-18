@@ -68,20 +68,47 @@
     background:linear-gradient(135deg,var(--accent),#5b8cff);
   }
   .err{color:#fda4af; font-size:13px; min-height:18px; margin:8px 0;}
-  .saved-item{
-    display:flex; align-items:center; gap:8px;
-    background:var(--surface2); border:1px solid var(--border);
-    border-radius:12px; padding:10px 12px; margin-bottom:8px;
+  /* 첫 화면: 방 목록 (카카오톡 채팅방 목록처럼) */
+  #rooms{padding:16px 16px 22px; overflow-y:auto;}
+  #rooms .screen-desc{margin-bottom:6px;}
+  .room-list{display:flex; flex-direction:column; gap:8px; margin:12px 0 14px;}
+  .room-item{
+    display:flex; align-items:stretch; min-height:66px;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:16px; overflow:hidden;
   }
-  .saved-item .addr{flex:1; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
-  .saved-item button{padding:6px 10px; font-size:13px;}
+  .room-open{
+    flex:1; min-width:0; display:flex; align-items:center; gap:12px;
+    background:transparent; border:0; border-radius:0;
+    padding:11px 8px 11px 12px; text-align:left; white-space:normal;
+  }
+  .room-open:active{background:var(--surface2);}
+  .avatar{
+    width:44px; height:44px; border-radius:14px; flex:none;
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; font-weight:700; color:#fff;
+    background:linear-gradient(135deg,var(--accent),var(--accent2));
+  }
+  .room-main{flex:1; min-width:0; display:flex; flex-direction:column; gap:3px;}
+  .room-name{font-size:15.5px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .room-sub{font-size:12.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .room-chev{flex:none; color:var(--muted); font-size:19px; line-height:1;}
+  .room-del{
+    flex:none; width:44px; padding:0; border:0; border-left:1px solid var(--border);
+    border-radius:0; background:transparent; color:var(--muted); font-size:15px;
+  }
+  .room-del:active{background:var(--surface2); color:#fda4af;}
+  .room-confirm{flex:1; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:10px 12px;}
+  .room-confirm .q{flex:1; min-width:110px; font-size:13.5px; line-height:1.4;}
+  .room-confirm button{padding:7px 11px; font-size:13px;}
+  .room-confirm button.danger{color:#fda4af; border-color:rgba(253,164,175,.55);}
+  .empty-note{font-size:13px; color:var(--muted); line-height:1.6; margin:0 0 12px;}
+  #roomsEmpty{margin:-2px 0 12px;}
+  .addroom-btn{width:100%; padding:15px 12px; font-size:15.5px; border-radius:14px;}
 
-  /* 첫 시작(4가지 선택) */
-  #home{padding:22px 18px; overflow-y:auto;}
-  #home .screen-desc{margin-bottom:16px;}
-  .recent{background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:12px 14px; margin-bottom:16px;}
-  .recent h3{font-size:13px; color:var(--accent2); margin-bottom:8px;}
-  .recent .saved-item:last-child{margin-bottom:0;}
+  /* 방 추가: 4가지 시작 방식 선택 (기존 첫 화면) */
+  #addroom{padding:22px 18px; overflow-y:auto;}
+  #addroom .screen-desc{margin-bottom:16px;}
   .paths{display:flex; flex-direction:column; gap:12px; margin-bottom:12px;}
   .homenote{font-size:12.5px; color:var(--muted); line-height:1.65; margin:0 0 18px; padding:10px 12px; background:var(--surface); border:1px solid var(--border); border-radius:12px;}
   .homenote b{color:var(--accent2);}
@@ -149,11 +176,14 @@
   /* 방 화면 */
   #roomWrap{flex:1; display:none; flex-direction:column; min-height:0;}
   #roomFrame{flex:1; width:100%; border:0; background:var(--bg);}
-  /* AdMob 배너 자리 (네이티브 플러그인이 이 영역 위에 배너를 띄움) */
+  /* AdMob 배너 자리 — 제일 위(헤더 위). 네이티브 플러그인이 이 영역 위에 배너를 띄운다.
+     높이는 bannerAdSizeChanged 이벤트가 주는 실제 배너 높이(dp=CSS px)로 맞추고,
+     이벤트가 오기 전에는 56px 로 둔다(적응형 배너는 보통 50~60dp). */
   #adBanner{
-    height:56px; flex:none; display:flex; align-items:center; justify-content:center;
-    background:var(--surface); border-top:1px solid var(--border);
-    color:var(--muted); font-size:12px; text-align:center; padding:0 10px;
+    height:calc(var(--adHeight,56px) + env(safe-area-inset-top));
+    flex:none; display:flex; align-items:center; justify-content:center;
+    background:var(--surface); border-bottom:1px solid var(--border);
+    color:var(--muted); font-size:12px; text-align:center; padding:env(safe-area-inset-top) 10px 0;
   }
   .hidden{display:none !important;}
 
@@ -177,26 +207,34 @@
 </style>
 </head>
 <body>
+<!-- AdMob 배너 자리: 제일 상단. 실제 배너는 네이티브 플러그인이 이 영역 위에 표시 (아래 스크립트 참고) -->
+<div id="adBanner" data-i18n="adArea">광고 영역 (AdMob 배너 자리 · 테스트)</div>
 <header>
   <div class="logo">✦</div>
   <div class="headtitle">
     <h1 data-i18n="appName">AI허브 - AI Hub</h1>
-    <div class="sub" id="headerSub" data-i18n="headerSub">시작 방식을 골라 주세요</div>
+    <div class="sub" id="headerSub" data-i18n="headerSub">방 목록 · 방을 골라 입장</div>
   </div>
   <select id="langSel" aria-label="Language / 언어"></select>
-  <button id="homeBtn" class="hidden" type="button" data-i18n="homeBtn">🏠 홈</button>
+  <button id="homeBtn" class="hidden" type="button" data-i18n="homeBtn">🏠 방 목록</button>
 </header>
 
 <main>
-  <!-- 첫 시작: 4가지 시작 방식 선택 -->
-  <section id="home">
-    <h2 data-i18n="homeTitle">어떤 방식으로 시작할까요?</h2>
-    <p class="screen-desc" data-i18n="homeDesc">처음이면 1번(서버 없이 API만)이 가장 쉬워요. 팀방이 필요하면 2~4번 서버를 골라요. 언제든 위의 🏠 버튼으로 이 화면에 돌아올 수 있어요.</p>
+  <!-- 첫 화면: 방 목록 (카카오톡 채팅방 목록처럼) + 목록 아래 방 추가하기 -->
+  <section id="rooms">
+    <h2 data-i18n="roomsTitle">방 목록</h2>
+    <p class="screen-desc" data-i18n="roomsDesc">들어갈 방을 골라요. 목록에 없으면 아래 ＋ 방 추가하기로 새 방을 연결해요.</p>
+    <div id="roomList" class="room-list"></div>
+    <p class="empty-note hidden" id="roomsEmpty" data-i18n="roomsEmpty">아직 저장된 방이 없어요 — 아래 ＋ 방 추가하기로 첫 방을 연결해요.</p>
+    <button id="addRoomBtn" class="primary addroom-btn" type="button" data-i18n="addRoom">＋ 방 추가하기</button>
+    <p class="homenote" data-i18n-html="roomsNote">＋ 방 추가하기에서 <b>① 서버 없이 API만</b>(가장 쉬움) 또는 <b>②~④ 팀방 서버</b>를 골라요. 팀방 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요.</p>
+  </section>
 
-    <div id="recentBox" class="recent hidden">
-      <h3 data-i18n="recentTitle">최근 연결 바로 열기</h3>
-      <div id="recentList"></div>
-    </div>
+  <!-- 방 추가: 4가지 시작 방식 선택 -->
+  <section id="addroom" class="hidden">
+    <button class="backbtn" id="addRoomBackBtn" type="button" data-i18n="backRooms">← 방 목록</button>
+    <h2 data-i18n="homeTitle">어떤 방식으로 시작할까요?</h2>
+    <p class="screen-desc" data-i18n="homeDesc">처음이면 1번(서버 없이 API만)이 가장 쉬워요. 팀방이 필요하면 2~4번 서버를 골라요. 언제든 위의 🏠 버튼으로 방 목록에 돌아올 수 있어요.</p>
 
     <div id="cards" class="paths"></div>
     <p class="homenote" data-i18n-html="homeAiTip">팀방(2~4번)에서 처음 연결할 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요 — 주간 무료 토큰 제공, 웹·작업 실행에 강점.</p>
@@ -204,7 +242,7 @@
 
   <!-- 1. 서버 없이 API만 바로 사용 -->
   <section id="local" class="hidden">
-    <button class="backbtn" id="localBackBtn" type="button" data-i18n="backHome">← 처음 화면으로</button>
+    <button class="backbtn" id="localBackBtn" type="button" data-i18n="backAdd">← 방 추가로</button>
     <h2 data-i18n="localTitle">1. 서버 없이 API만 바로 사용</h2>
     <p class="screen-desc" data-i18n="localDesc">서버·계정 없이 API 키만 넣으면 바로 대화해요. 키와 대화는 이 기기에만 저장돼요.</p>
     <label for="providerSel" data-i18n="provider">제공자</label>
@@ -228,7 +266,7 @@
 
   <!-- 2~4. 서버 사용 안내 + 연결 -->
   <section id="server" class="hidden">
-    <button class="backbtn" id="serverBackBtn" type="button" data-i18n="backHome">← 처음 화면으로</button>
+    <button class="backbtn" id="serverBackBtn" type="button" data-i18n="backAdd">← 방 추가로</button>
     <div id="serverDetail"></div>
 
     <div class="connect-box">
@@ -258,9 +296,6 @@
   </section>
 </main>
 
-<!-- AdMob 배너 자리: 실제 배너는 네이티브 플러그인이 표시 (아래 스크립트 참고) -->
-<div id="adBanner" data-i18n="adArea">광고 영역 (AdMob 배너 자리 · 테스트)</div>
-
 <script>
 (function(){
   "use strict";
@@ -274,13 +309,23 @@
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
   var STRINGS = {
     ko: {
-      appName: "AI허브 - AI Hub", headerSub: "시작 방식을 골라 주세요",
-      homeBtn: "🏠 홈", backHome: "← 처음 화면으로",
+      appName: "AI허브 - AI Hub", headerSub: "방 목록 · 방을 골라 입장",
+      homeBtn: "🏠 방 목록", backHome: "← 처음 화면으로", backAdd: "← 방 추가로", backRooms: "← 방 목록",
+      headerRooms: "방 목록 · 방을 골라 입장",
+      roomsTitle: "방 목록",
+      roomsDesc: "들어갈 방을 골라요. 목록에 없으면 아래 ＋ 방 추가하기로 새 방을 연결해요.",
+      roomsEmpty: "아직 저장된 방이 없어요 — 아래 ＋ 방 추가하기로 첫 방을 연결해요.",
+      roomsNote: "＋ 방 추가하기에서 <b>① 서버 없이 API만</b>(가장 쉬움) 또는 <b>②~④ 팀방 서버</b>를 골라요. 팀방 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요.",
+      addRoom: "＋ 방 추가하기", headerAdd: "방 추가",
+      localRoomName: "로컬 방 (내 폰에서 바로 쓰기)",
+      localRoomDesc: "서버 없이 API 키로 바로 대화",
+      localRoomDescKey: "서버 없이 API 키로 바로 대화 · 키 저장됨",
+      kindCloudflare: "Cloudflare 팀방", kindLocal: "로컬 서버", kindServer: "개인 서버",
+      deleteQ: "이 방을 목록에서 지울까요?", deleteYes: "지우기", deleteNo: "취소",
       homeTitle: "어떤 방식으로 시작할까요?",
-      homeDesc: "처음이면 1번(서버 없이 API만)이 가장 쉬워요. 팀방이 필요하면 2~4번 서버를 골라요. 언제든 위의 🏠 버튼으로 이 화면에 돌아올 수 있어요.",
+      homeDesc: "처음이면 1번(서버 없이 API만)이 가장 쉬워요. 팀방이 필요하면 2~4번 서버를 골라요. 언제든 위의 🏠 버튼으로 방 목록에 돌아올 수 있어요.",
       homeAiTip: "팀방(2~4번)에서 처음 연결할 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요 — 주간 무료 토큰 제공, 웹·작업 실행에 강점.",
       aiTipTitle: "추천 AI 비서",
-      recentTitle: "최근 연결 바로 열기", localRecentPrefix: "로컬 API ·",
       tapStart: "눌러서 시작 →",
       specPrice: "가격", specFree: "무료 사용량", specPros: "장점", specCons: "단점",
       localTitle: "1. 서버 없이 API만 바로 사용",
@@ -304,13 +349,23 @@
       auto: "🌐 자동", stepsTitle: "진행 순서"
     },
     en: {
-      appName: "AI허브 - AI Hub", headerSub: "Pick how to start",
-      homeBtn: "🏠 Home", backHome: "← Back to start",
+      appName: "AI허브 - AI Hub", headerSub: "Rooms · pick one to enter",
+      homeBtn: "🏠 Rooms", backHome: "← Back to start", backAdd: "← Back to add", backRooms: "← Room list",
+      headerRooms: "Rooms · pick one to enter",
+      roomsTitle: "Rooms",
+      roomsDesc: "Pick a room to enter. If it is not listed, tap ＋ Add room below to connect a new one.",
+      roomsEmpty: "No saved rooms yet — tap ＋ Add room below to connect your first one.",
+      roomsNote: "Under ＋ Add room, choose <b>① APIs only</b> (easiest) or a <b>team room server (②~④)</b>. The recommended AI assistant for a team room is <b>Muse (Meta Muse)</b>.",
+      addRoom: "＋ Add room", headerAdd: "Add room",
+      localRoomName: "Local room (use it right on this phone)",
+      localRoomDesc: "Chat with an API key, no server",
+      localRoomDescKey: "Chat with an API key, no server · key saved",
+      kindCloudflare: "Cloudflare team room", kindLocal: "Local server", kindServer: "Personal server",
+      deleteQ: "Remove this room from the list?", deleteYes: "Remove", deleteNo: "Cancel",
       homeTitle: "How would you like to start?",
-      homeDesc: "If this is your first time, option 1 (APIs only, no server) is easiest. For a team room, pick a server in options 2–4. You can always come back to this screen with the 🏠 button.",
+      homeDesc: "If this is your first time, option 1 (APIs only, no server) is easiest. For a team room, pick a server in options 2–4. You can always come back to the room list with the 🏠 button.",
       homeAiTip: "The AI assistant recommended to connect first in a team room (options 2–4) is <b>Muse (Meta Muse)</b> — weekly free tokens, strong at web work and running tasks.",
       aiTipTitle: "Recommended AI assistant",
-      recentTitle: "Open a recent connection", localRecentPrefix: "Local API ·",
       tapStart: "Tap to start →",
       specPrice: "Price", specFree: "Free usage", specPros: "Pros", specCons: "Cons",
       localTitle: "1. Use APIs only — no server",
@@ -606,34 +661,47 @@
     }
     buildProviderSel();
     renderHome();
-    renderRecent();
+    renderRooms();
     renderProviderInfo();
-    if (currentView === "server" && serverPath) renderServerDetail();
-    if (currentView === "local") {
-      headerSub.textContent = t("localTitle");
-    } else if (currentView === "server" && serverPath) {
-      headerSub.textContent = pick(SERVER_PATHS[serverPath].title);
+    if (currentView === "server" && serverPath) {
+      renderServerDetail();
       addrInput.placeholder = pick(SERVER_PATHS[serverPath].addrPh);
-    } else {
-      headerSub.textContent = t("headerSub");
     }
+    syncHeader();
   }
 
   var KEY_ADDRS = "hub.roomAddresses.v1";
   var KEY_LAST  = "hub.lastRoomAddress.v1";
 
-  // ── AdMob ─────────────────────────────────────────────────────────────
+  // ── AdMob (제일 상단 테스트 배너) ────────────────────────────────────
   // TODO(배포 담당): 실제 광고 단위 ID로 교체. 아래는 Google 공식 테스트 ID.
   var ADMOB_BANNER_TEST_ID = "ca-app-pub-3940256099942544/6300978111";
+  var AD_TOP_FALLBACK = 56; // CSS px(=dp). 적응형 앵커드 배너는 보통 50~60dp
+  // 배너가 실제로 차지하는 높이만큼 웹 화면 위쪽을 비워 헤더·방 목록이 가려지지 않게 한다.
+  // bannerAdSizeChanged 는 AdView.adSize 의 width/height(dp)를 그대로 준다 — CSS px 과 같다.
+  function setAdTopSpace(cssPx){
+    var h = Number(cssPx);
+    if (!(h > 0)) h = AD_TOP_FALLBACK;
+    document.documentElement.style.setProperty("--adHeight", h + "px");
+  }
   function initAdMob(){
+    setAdTopSpace(AD_TOP_FALLBACK); // 플러그인이 없어도(브라우저 미리보기) 자리는 유지
     var cap = window.Capacitor;
     var AdMob = cap && cap.Plugins && cap.Plugins.AdMob;
     if(!AdMob){ return; } // 브라우저 미리보기에서는 자리만 표시
+    try {
+      if (AdMob.addListener) {
+        var listener = AdMob.addListener("bannerAdSizeChanged", function(size){
+          setAdTopSpace(size && size.height);
+        });
+        if (listener && listener.catch) listener.catch(function(e){ console.warn("AdMob 크기 리스너 실패", e); });
+      }
+    } catch(e){ console.warn("AdMob 크기 리스너 실패", e); }
     AdMob.initialize({ initializeForTesting: true }).then(function(){
       return AdMob.showBanner({
         adId: ADMOB_BANNER_TEST_ID,
         adSize: "ADAPTIVE_BANNER",
-        position: "BOTTOM_CENTER",
+        position: "TOP_CENTER",
         margin: 0,
         isTesting: true
       });
@@ -705,7 +773,8 @@
     var list = loadAddrs().filter(function(a){ return a !== addr; });
     localStorage.setItem(KEY_ADDRS, JSON.stringify(list));
     if(localStorage.getItem(KEY_LAST) === addr) localStorage.removeItem(KEY_LAST);
-    renderRecent();
+    pendingDelete = null;
+    renderRooms();
   }
   // 로컬 서버(같은 네트워크 PC·localhost)는 http 주소도 허용한다.
   function isLocalHost(host){
@@ -735,7 +804,11 @@
   }
 
   // ── 요소 ──────────────────────────────────────────────────────────────
-  var homeEl    = document.getElementById("home");
+  var roomsEl   = document.getElementById("rooms");
+  var addroomEl = document.getElementById("addroom");
+  var roomList  = document.getElementById("roomList");
+  var roomsEmpty = document.getElementById("roomsEmpty");
+  var addRoomBtn = document.getElementById("addRoomBtn");
   var localEl   = document.getElementById("local");
   var serverEl  = document.getElementById("server");
   var frame     = document.getElementById("roomFrame");
@@ -746,8 +819,6 @@
   var forgotPanel = document.getElementById("forgotPanel");
   var serverDetail = document.getElementById("serverDetail");
   var cardsEl   = document.getElementById("cards");
-  var recentBox = document.getElementById("recentBox");
-  var recentList = document.getElementById("recentList");
   var providerSel = document.getElementById("providerSel");
   var apiKeyInput = document.getElementById("apiKeyInput");
   var modelInput = document.getElementById("modelInput");
@@ -756,10 +827,42 @@
   var chatSendBtn = document.getElementById("chatSendBtn");
   var localErr = document.getElementById("localErr");
 
-  var currentView = "home";
+  var currentView = "rooms"; // 첫 화면 = 방 목록
   var serverPath = null;
+  var pendingDelete = null;  // 삭제 확인 중인 방 주소 (목록에서 한 번 더 물어본다)
 
   // ── 화면 전환 ─────────────────────────────────────────────────────────
+  // 방 목록 → 방 추가 → (로컬·서버 안내) 로 이동할 때 WebView 히스토리를 쌓는다.
+  // 그래야 안드로이드 뒤로가기가 앱을 닫지 않고 이전 화면으로 돌아가고,
+  // 방 목록(첫 화면)에서만 MainActivity 가 "종료하시겠습니까?" 를 물어볼 수 있다.
+  var navDepth = 0;
+  function initHistory(){
+    try { history.replaceState({ hubView: "rooms", hubPrev: null, hubPath: null }, ""); } catch(e){}
+    navDepth = 0;
+  }
+  function stateFor(name){
+    return { hubView: name, hubPrev: currentView, hubPath: name === "server" ? serverPath : null };
+  }
+  function goView(name){
+    if (name === currentView) { showView(name); return; }
+    try {
+      history.pushState(stateFor(name), "");
+      navDepth++;
+    } catch(e){ /* pushState 를 못 쓰는 환경이면 화면만 바꾼다 */ }
+    showView(name);
+  }
+  function goBackView(fallback){
+    if (navDepth > 0) {
+      try { history.back(); return; } catch(e){}
+    }
+    goView(fallback || "rooms");
+  }
+  window.addEventListener("popstate", function(e){
+    var st = e.state || {};
+    if (navDepth > 0) navDepth--;
+    if (st.hubPath) serverPath = st.hubPath;
+    showView(st.hubView || "rooms");
+  });
   function openRoom(addr, extra){
     saveAddr(addr); // 저장 주소는 파라미터 없는 깨끗한 주소로
     currentAddr = addr;
@@ -770,23 +873,29 @@
   }
   function showView(name){
     currentView = name;
-    homeEl.classList.toggle("hidden", name !== "home");
+    roomsEl.classList.toggle("hidden", name !== "rooms");
+    addroomEl.classList.toggle("hidden", name !== "addroom");
     localEl.classList.toggle("hidden", name !== "local");
     serverEl.classList.toggle("hidden", name !== "server");
-    homeBtn.classList.toggle("hidden", name === "home");
-    if (name === "home") {
-      headerSub.textContent = t("headerSub");
+    homeBtn.classList.toggle("hidden", name === "rooms");
+    if (name === "rooms") {
+      pendingDelete = null;
+      renderRooms();
+    } else if (name === "addroom") {
       renderHome();
-      renderRecent();
-    } else if (name === "local") {
-      headerSub.textContent = t("localTitle");
-    } else if (name === "server" && serverPath) {
-      headerSub.textContent = pick(SERVER_PATHS[serverPath].title);
     }
-    var el = name === "home" ? homeEl : name === "local" ? localEl : serverEl;
+    syncHeader();
+    var el = name === "rooms" ? roomsEl : name === "addroom" ? addroomEl : name === "local" ? localEl : serverEl;
     el.scrollTop = 0;
   }
-  function showHome(){ showView("home"); }
+  function syncHeader(){
+    if (currentView === "rooms") headerSub.textContent = t("headerRooms");
+    else if (currentView === "addroom") headerSub.textContent = t("headerAdd");
+    else if (currentView === "local") headerSub.textContent = t("localTitle");
+    else if (currentView === "server" && serverPath) headerSub.textContent = pick(SERVER_PATHS[serverPath].title);
+    else headerSub.textContent = t("headerSub");
+  }
+  function showHome(){ goView("rooms"); }
 
   function specRowHtml(cls, label, value){
     return '<span class="spec-row ' + cls + '"><b>' + esc(label) + '</b><span>' + esc(value) + '</span></span>';
@@ -820,42 +929,115 @@
       cardsEl.appendChild(btn);
     });
   }
-  function renderRecent(){
-    if (!recentList) return;
-    recentList.innerHTML = "";
-    var count = 0;
-    // 최근 개인 서버 주소
-    loadAddrs().forEach(function(addr){
-      count++;
-      var item = document.createElement("div");
-      item.className = "saved-item";
-      var span = document.createElement("span");
-      span.className = "addr"; span.textContent = addr;
-      var open = document.createElement("button");
-      open.type = "button"; open.textContent = t("open");
-      open.onclick = function(){ openRoom(addr); };
-      var del = document.createElement("button");
-      del.type = "button"; del.textContent = t("del");
-      del.onclick = function(){ removeAddr(addr); };
-      item.appendChild(span); item.appendChild(open); item.appendChild(del);
-      recentList.appendChild(item);
-    });
-    // 최근 로컬 API 키 (저장된 제공자만)
-    Object.keys(PROVIDERS).forEach(function(pid){
-      if (!localKeys[pid]) return;
-      count++;
-      var item2 = document.createElement("div");
-      item2.className = "saved-item";
-      var span2 = document.createElement("span");
-      span2.className = "addr";
-      span2.textContent = t("localRecentPrefix") + " " + pick(PROVIDERS[pid].label);
-      var open2 = document.createElement("button");
-      open2.type = "button"; open2.textContent = t("open");
-      open2.onclick = function(){ openLocal(pid); };
-      item2.appendChild(span2); item2.appendChild(open2);
-      recentList.appendChild(item2);
-    });
-    recentBox.classList.toggle("hidden", count === 0);
+  // ── 방 목록 (카카오톡 채팅방 목록처럼) ────────────────────────────────
+  function hostOf(addr){
+    try { return new URL(addr).host; } catch(e){ return String(addr || ""); }
+  }
+  function roomTitleOf(addr){
+    var host = hostOf(addr);
+    var hostname = host.split(":")[0];
+    if (isLocalHost(hostname)) return host; // 로컬 서버는 주소 그대로
+    var clean = hostname.replace(/^www\./i, "");
+    // Cloudflare 무료 배포 주소는 <방이름>.<계정>.workers.dev — 방 이름만 보여준다.
+    if (/\.workers\.dev$/i.test(hostname)) return clean.split(".")[0] || clean;
+    return clean || addr;
+  }
+  function roomKindOf(addr){
+    var hostname = hostOf(addr).split(":")[0];
+    if (isLocalHost(hostname)) return t("kindLocal");
+    if (/\.workers\.dev$/i.test(hostname)) return t("kindCloudflare");
+    return t("kindServer");
+  }
+  // 목록에서는 긴 https:// 를 빼고 보여줘 주소가 덜 잘리게 한다.
+  function displayAddr(addr){
+    return String(addr || "").replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  }
+  function avatarHue(seed){
+    var s = String(seed || ""), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+    return h;
+  }
+  function avatarEl(text, seed){
+    var av = document.createElement("span");
+    av.className = "avatar";
+    av.textContent = (String(text || "?").trim().charAt(0) || "?").toUpperCase();
+    var hue = avatarHue(seed);
+    av.style.background = "linear-gradient(135deg,hsl(" + hue + ",78%,62%),hsl(" + ((hue + 42) % 360) + ",78%,52%))";
+    return av;
+  }
+  function roomRowEl(addr){
+    var item = document.createElement("div");
+    item.className = "room-item";
+    // 삭제는 한 번 더 물어본다(주소를 잘못 지우면 다시 찾기 번거롭다).
+    if (pendingDelete === addr) {
+      var conf = document.createElement("div");
+      conf.className = "room-confirm";
+      var q = document.createElement("span");
+      q.className = "q"; q.textContent = t("deleteQ");
+      var yes = document.createElement("button");
+      yes.type = "button"; yes.className = "danger"; yes.textContent = t("deleteYes");
+      yes.onclick = function(){ removeAddr(addr); };
+      var no = document.createElement("button");
+      no.type = "button"; no.textContent = t("deleteNo");
+      no.onclick = function(){ pendingDelete = null; renderRooms(); };
+      conf.appendChild(q); conf.appendChild(yes); conf.appendChild(no);
+      item.appendChild(conf);
+      return item;
+    }
+    var open = document.createElement("button");
+    open.type = "button"; open.className = "room-open";
+    open.setAttribute("data-addr", addr);
+    var main = document.createElement("span");
+    main.className = "room-main";
+    var name = document.createElement("span");
+    name.className = "room-name"; name.textContent = roomTitleOf(addr);
+    var sub = document.createElement("span");
+    sub.className = "room-sub"; sub.textContent = roomKindOf(addr) + " · " + displayAddr(addr);
+    main.appendChild(name); main.appendChild(sub);
+    var chev = document.createElement("span");
+    chev.className = "room-chev"; chev.textContent = "›";
+    open.appendChild(avatarEl(roomTitleOf(addr), addr));
+    open.appendChild(main); open.appendChild(chev);
+    open.onclick = function(){ openRoom(addr); };
+
+    var del = document.createElement("button");
+    del.type = "button"; del.className = "room-del"; del.textContent = "✕";
+    del.setAttribute("aria-label", t("del"));
+    del.onclick = function(){ pendingDelete = addr; renderRooms(); };
+
+    item.appendChild(open); item.appendChild(del);
+    return item;
+  }
+  function localRoomRowEl(){
+    var item = document.createElement("div");
+    item.className = "room-item";
+    var open = document.createElement("button");
+    open.type = "button"; open.className = "room-open";
+    var main = document.createElement("span");
+    main.className = "room-main";
+    var name = document.createElement("span");
+    name.className = "room-name"; name.textContent = t("localRoomName");
+    var sub = document.createElement("span");
+    sub.className = "room-sub";
+    sub.textContent = (localKeys[localProvider] ? t("localRoomDescKey") : t("localRoomDesc")) +
+      " · " + providerLabel(localProvider);
+    main.appendChild(name); main.appendChild(sub);
+    var chev = document.createElement("span");
+    chev.className = "room-chev"; chev.textContent = "›";
+    var av = document.createElement("span");
+    av.className = "avatar"; av.textContent = "✦";
+    open.appendChild(av); open.appendChild(main); open.appendChild(chev);
+    open.onclick = function(){ openLocal(); };
+    item.appendChild(open);
+    return item;
+  }
+  function renderRooms(){
+    if (!roomList) return;
+    roomList.innerHTML = "";
+    var addrs = loadAddrs();
+    addrs.forEach(function(addr){ roomList.appendChild(roomRowEl(addr)); });
+    roomList.appendChild(localRoomRowEl()); // 서버가 없어도 항상 있는 기본 방
+    if (roomsEmpty) roomsEmpty.classList.toggle("hidden", addrs.length > 0);
   }
 
   // ── 서버 방식 상세 화면 ───────────────────────────────────────────────
@@ -894,7 +1076,7 @@
     }
     syncLocalInputs();
     renderProviderInfo();
-    showView("local");
+    goView("local");
   }
   function openServer(pid){
     if (!SERVER_PATHS[pid]) pid = "cloudflare";
@@ -904,14 +1086,17 @@
     addrInput.value = "";
     addrInput.placeholder = pick(SERVER_PATHS[pid].addrPh);
     renderServerDetail();
-    showView("server");
+    goView("server");
   }
 
   var forgotBtn = document.getElementById("forgotBtn");
   forgotBtn.onclick = function(){ forgotPanel.classList.toggle("hidden"); };
   homeBtn.onclick = showHome;
-  document.getElementById("localBackBtn").onclick = showHome;
-  document.getElementById("serverBackBtn").onclick = showHome;
+  addRoomBtn.onclick = function(){ goView("addroom"); };
+  document.getElementById("addRoomBackBtn").onclick = showHome;
+  // 로컬·서버 안내는 방 추가 화면에서 들어오므로 뒤로가기는 그 화면으로 돌아간다.
+  document.getElementById("localBackBtn").onclick = function(){ goBackView("addroom"); };
+  document.getElementById("serverBackBtn").onclick = function(){ goBackView("addroom"); };
 
   document.getElementById("connectBtn").onclick = function(){
     var addr = normalize(addrInput.value);
@@ -1020,7 +1205,7 @@
   apiKeyInput.addEventListener("change", function(){
     localKeys[localProvider] = apiKeyInput.value.trim();
     try { localStorage.setItem(KEY_LOCAL_KEYS, JSON.stringify(localKeys)); } catch(e){}
-    renderRecent();
+    renderRooms();
   });
   modelInput.addEventListener("change", function(){
     localModels[localProvider] = modelInput.value.trim() || LOCAL_DEFAULT_MODELS[localProvider];
@@ -1107,7 +1292,7 @@
     var model = modelInput.value.trim() || LOCAL_DEFAULT_MODELS[localProvider];
     localErr.textContent = "";
     localChat.push({ role: "user", text: text });
-    saveLocalChat(); renderLocalChat(); renderRecent();
+    saveLocalChat(); renderLocalChat(); renderRooms();
     chatInput.value = "";
     localSending = true;
     chatSendBtn.disabled = true;
@@ -1132,14 +1317,15 @@
   });
 
   // ── 시작 ──────────────────────────────────────────────────────────────
-  // 첫 화면은 4가지 시작 방식 선택. 로컬 API 키나 저장된 개인 서버가 있으면
-  // 상단 "최근 연결 바로 열기"에서 한 번에 들어갈 수 있다.
+  // 첫 화면은 방 목록(저장된 개인 서버 + 로컬 방). 목록 아래 "＋ 방 추가하기"로
+  // 기존 4가지 시작 방식 화면에 들어간다.
+  initHistory();
   applyLang();
   initPush(); // 권한 응답을 기다리지는 않음
   initAdMob();
   syncLocalInputs();
   renderLocalChat();
-  showView("home");
+  showView("rooms");
 })();
 </script>
 </body>
