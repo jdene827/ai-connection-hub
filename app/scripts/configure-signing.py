@@ -13,7 +13,9 @@
   KEY_ALIAS          키 alias — 없으면 aihub
 
 동작:
-  * KEYSTORE_BASE64 가 비어 있으면 아무 것도 바꾸지 않고 끝난다(기존 Debug 서명 폴백).
+  * 제일 먼저 scripts/patch_main_activity.py 로 MainActivity.java 뒤로가기 패치를 적용한다
+    (서명 시크릿 유무와 관계없이 항상 — CI 에서 `npx cap add android` 뒤에 도는 스크립트가 이것뿐이다).
+  * KEYSTORE_BASE64 가 비어 있으면 서명은 아무 것도 바꾸지 않고 끝난다(기존 Debug 서명 폴백).
   * 키스토어가 있는데 비밀번호가 없거나, Base64·키스토어가 깨졌으면 1로 끝나
     빌드를 멈춘다(서명이 조용히 틀어진 APK가 나가는 것보다 낫다).
   * 비밀번호는 절대 출력하지 않는다. 진단용으로 alias·인증서 지문만 출력한다.
@@ -26,6 +28,11 @@ import pathlib
 import shutil
 import subprocess
 import sys
+
+# 같은 scripts/ 폴더의 MainActivity 패치 스크립트. CI 는 `npx cap add android` 뒤에 이
+# 스크립트를 실행하므로, 서명 시크릿 유무와 관계없이 여기서 뒤로가기 패치도 함께 적용한다.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from patch_main_activity import patch_main_activity  # noqa: E402
 
 MARKER = "// ==== AI허브 고정 서명 (자동 주입: app/scripts/configure-signing.py) ===="
 
@@ -103,6 +110,10 @@ def props_escape(value: str) -> str:
 
 
 def main() -> int:
+    # 0) MainActivity 뒤로가기 패치 (android/ 가 새로 만들어진 뒤라야 파일이 있다).
+    if patch_main_activity() != 0:
+        return 1
+
     b64 = (os.environ.get("KEYSTORE_BASE64") or "").strip()
     store_password = os.environ.get("KEYSTORE_PASSWORD") or ""
     key_password = os.environ.get("KEY_PASSWORD") or store_password
