@@ -11,6 +11,13 @@
   1.1.5 부터는 그 마지막 순간(첫 화면 = 방 목록)에 바로 닫지 않고
   "종료하시겠습니까?" AlertDialog(취소 / 종료)를 띄워, 종료를 누를 때만 `finish()` 한다.
 
+  1.1.7 부터는 상단 AdMob 배너(TOP_CENTER)가 WebView 위에 겹쳐 올라가 방 화면(외부
+  URL)의 상단 버튼 줄을 가리는 문제를 막는다. @capacitor-community/admob 는 배너 컨테이너를
+  BridgeWebView 와 같은 CoordinatorLayout 에 자식으로 addView 해 두므로, 그 컨테이너가
+  추가·제거·표시/숨김·크기 변경될 때마다(OnHierarchyChangeListener + OnGlobalLayoutListener)
+  화면 맨 위 배너의 실제 아래 끝(getBottom)만큼 BridgeWebView 의 LayoutParams.topMargin 을
+  밀어 내리고, 배너가 없거나 숨겨지거나 높이가 0이면 topMargin 을 0으로 되돌린다.
+
   CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들기 때문에(기본
   MainActivity 는 빈 BridgeActivity 하위 클래스) 손으로 고친 파일이 남지 않는다.
   그래서 이 스크립트가 빌드 때마다 MainActivity.java 를 다시 쓴다.
@@ -37,10 +44,16 @@ JAVA_TEMPLATE = """package __PACKAGE__;
 
 import android.content.DialogInterface;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.webkit.WebView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
@@ -84,6 +97,113 @@ public class MainActivity extends BridgeActivity {
                 confirmExit();
             }
         });
+
+        installBannerOffset();
+    }
+
+    // 1.1.7: the AdMob TOP_CENTER banner is a native overlay inside the same
+    // CoordinatorLayout that holds the BridgeWebView. The room page is an external URL
+    // (Capacitor JS plugins are not available there), so HTML cannot reserve space for
+    // the banner. Watch that layout instead and push the whole WebView down by the
+    // banner container's bottom edge; reset the margin to 0 when the banner is hidden,
+    // removed or has zero height.
+    private void installBannerOffset() {
+        Bridge bridge = getBridge();
+        final WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) {
+            return;
+        }
+        ViewParent parent = webView.getParent();
+        if (!(parent instanceof ViewGroup)) {
+            return;
+        }
+        final ViewGroup root = (ViewGroup) parent;
+
+        // The AdMob plugin adds/removes its banner container on this parent. Calling
+        // CoordinatorLayout.setOnHierarchyChangeListener keeps its own internal listener
+        // and stores this one alongside it, so behavior changes keep working.
+        root.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+            @Override
+            public void onChildViewAdded(View p, View child) {
+                scheduleBannerOffsetUpdate(root, webView);
+            }
+
+            @Override
+            public void onChildViewRemoved(View p, View child) {
+                scheduleBannerOffsetUpdate(root, webView);
+            }
+        });
+
+        // Visibility (GONE/VISIBLE) and size changes of the banner arrive as layout passes.
+        root.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                updateBannerOffset(root, webView);
+            }
+        });
+
+        scheduleBannerOffsetUpdate(root, webView);
+    }
+
+    private void scheduleBannerOffsetUpdate(final ViewGroup root, final WebView webView) {
+        root.post(new Runnable() {
+            @Override
+            public void run() {
+                updateBannerOffset(root, webView);
+            }
+        });
+    }
+
+    // Measures the visible top banner (a direct child other than the WebView) and uses its
+    // bottom edge as the WebView top margin. Bottom/center overlays and zero-height
+    // containers are ignored, so the margin goes back to 0 when the banner disappears.
+    private void updateBannerOffset(ViewGroup root, WebView webView) {
+        int rootHeight = root.getHeight();
+        if (rootHeight <= 0) {
+            return;
+        }
+        int inset = 0;
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View child = root.getChildAt(i);
+            if (child == webView) {
+                continue;
+            }
+            if (child.getVisibility() != View.VISIBLE || child.getHeight() <= 0) {
+                continue;
+            }
+            // Only a banner placed at the top of the shell. The AdMob plugin sets
+            // CoordinatorLayout.LayoutParams.gravity = Gravity.TOP for TOP_CENTER; skip
+            // bottom/center overlays (and full-screen children).
+            ViewGroup.LayoutParams childParams = child.getLayoutParams();
+            if (childParams instanceof CoordinatorLayout.LayoutParams) {
+                int vertical = ((CoordinatorLayout.LayoutParams) childParams).gravity & Gravity.VERTICAL_GRAVITY_MASK;
+                if (vertical != Gravity.TOP) {
+                    continue;
+                }
+            }
+            int top = child.getTop();
+            int bottom = child.getBottom();
+            if (top < 0 || bottom <= top || bottom >= rootHeight) {
+                continue;
+            }
+            if (bottom > inset) {
+                inset = bottom;
+            }
+        }
+        applyWebViewTopInset(webView, inset);
+    }
+
+    private void applyWebViewTopInset(WebView webView, int topPx) {
+        ViewGroup.LayoutParams params = webView.getLayoutParams();
+        if (!(params instanceof ViewGroup.MarginLayoutParams)) {
+            return;
+        }
+        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) params;
+        if (margins.topMargin == topPx) {
+            return;
+        }
+        margins.topMargin = topPx;
+        webView.setLayoutParams(margins);
     }
 
     // The shell follows the device language when the user has not picked one in the app.
@@ -127,6 +247,13 @@ REQUIRED_TOKENS = (
     "confirmExit",
     "setPositiveButton",
     "finish();",
+    "installBannerOffset",
+    "updateBannerOffset",
+    "applyWebViewTopInset",
+    "setOnHierarchyChangeListener",
+    "OnGlobalLayoutListener",
+    "CoordinatorLayout.LayoutParams",
+    "topMargin",
 )
 
 # 화면에 보이는 한국어가 그대로(비ASCII) 들어가지 않았는지 확인한다.

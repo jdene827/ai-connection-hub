@@ -14,7 +14,7 @@ Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
   - 주소는 기기 localStorage에만 저장. 로컬 서버는 `http://192.168.x.x:8787` 같은 사설 주소도 허용
   - 화면 이동은 `history.pushState` 로 히스토리를 쌓는다 — 안드로이드 뒤로가기가 이전 화면(방 목록 ← 방 추가 ← 로컬·서버 안내)으로 가고, 방 목록(첫 화면)에서만 "종료하시겠습니까?" 를 묻는다
   - 방은 최상위 이동(top-level navigation)으로 열림 — iframe이면 서드파티 쿠키가 막혀 로그인이 끊기기 때문
-  - **제일 위에 AdMob 배너 자리** — 네이티브 배너(ADAPTIVE_BANNER, TOP_CENTER)가 그 영역을 덮고, `bannerAdSizeChanged` 로 받은 실제 높이만큼 웹 화면 위쪽을 비운다
+  - **제일 위에 AdMob 배너** — 네이티브 배너(ADAPTIVE_BANNER, TOP_CENTER)가 화면 맨 위에 뜨고, **1.1.7부터는 네이티브(MainActivity)가 배너 컨테이너의 실제 높이만큼 `BridgeWebView` 의 `topMargin` 을 내려** 로컬 화면은 물론 외부 URL 방 화면의 상단 버튼 줄까지 가리지 않는다(배너가 없거나 숨겨지면 0으로 복원). 네이티브 셸에서는 로컬 자리표시자(`#adBanner`)를 숨기고, 브라우저 미리보기에서만 56px 자리표시자를 보여준다
 - `capacitor.config.ts` — appId `com.jdene.aiconnectionhub` (**2026-12-13 확정, 변경 불가**)
 - AdMob: `@capacitor-community/admob`, 지금은 **Google 공식 테스트 광고 ID**만 들어 있음
 - FCM 푸시: `@capacitor/push-notifications` — 셸이 토큰을 받아 방 주소에 `?fcm_token=`으로 붙여 넘기고, 방이 로그인 후 등록한다. 알림 탭 시 `?channel=`로 해당 채널을 연다
@@ -32,7 +32,7 @@ python3 scripts/configure-signing.py   # MainActivity 뒤로가기 패치 적용
 npx cap open android   # Android Studio에서 실기기 실행/디버그
 ```
 
-`scripts/patch_main_activity.py` 가 하는 일 (1.1.5):
+`scripts/patch_main_activity.py` 가 하는 일 (1.1.5·1.1.7):
 
 - **안드로이드 뒤로가기 = WebView 히스토리 먼저**: `npx cap add android` 가 만드는 기본
   `MainActivity`(빈 `BridgeActivity` 하위 클래스)를 덮어써, 뒤로가기를 받으면
@@ -47,6 +47,13 @@ npx cap open android   # Android Studio에서 실기기 실행/디버그
   띄워 `종료` 를 누를 때만 닫는다. 문구는 기기 언어가 한국어면 한국어, 그 밖이면 영어
   (`Exit the app?` / `Exit` / `Cancel`)이고, Java 소스는 ASCII 로 유지하려고 한국어를
   `\uXXXX` 이스케이프로 넣는다.
+- **상단 배너만큼 WebView 내리기 (1.1.7)**: `@capacitor-community/admob` 는 `TOP_CENTER`
+  배너 컨테이너를 `BridgeWebView` 와 같은 `CoordinatorLayout` 에 자식으로 겹쳐 올린다.
+  방 화면(외부 URL)에서는 로컬 `index.html` 의 JS가 실행되지 않으므로, 네이티브에서
+  `OnHierarchyChangeListener`·`OnGlobalLayoutListener` 로 배너 컨테이너(맨 위로 정렬된
+  자식)의 추가·제거·표시/숨김·크기 변경을 감지해 그 **실제 아래 끝(`getBottom`)만큼
+  `BridgeWebView` 의 `topMargin` 을 설정**하고, 배너가 없거나 숨겨지거나 높이가 0이면
+  `0`으로 되돌린다.
 - CI 는 매번 `android/` 를 새로 만들기 때문에 `.github/workflows/android-build.yml` 의
   `npx cap add android` 뒤에 도는 `scripts/configure-signing.py` 가 이 패치를 먼저 호출한다.
 

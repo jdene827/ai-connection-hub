@@ -680,19 +680,38 @@
     if (!(h > 0)) h = AD_TOP_FALLBACK;
     document.documentElement.style.setProperty("--adHeight", h + "px");
   }
+  // 1.1.7: 안드로이드 네이티브(MainActivity)가 상단 AdMob 배너의 실제 높이만큼 WebView 의
+  // topMargin 을 내려 주므로(방 화면 외부 URL 까지 같은 여백), 네이티브 셸에서는 로컬
+  // 자리표시자(#adBanner)를 숨겨 여백이 두 번 생기지 않게 한다.
+  // 브라우저 미리보기에서만 자리표시자(56px)를 유지한다.
+  function isNativeShell(){
+    var cap = window.Capacitor;
+    if (!cap) { return false; }
+    if (typeof cap.isNativePlatform === "function") { return cap.isNativePlatform(); }
+    if (typeof cap.getPlatform === "function") { return cap.getPlatform() !== "web"; }
+    return false;
+  }
   function initAdMob(){
-    setAdTopSpace(AD_TOP_FALLBACK); // 플러그인이 없어도(브라우저 미리보기) 자리는 유지
+    var nativeShell = isNativeShell();
+    var placeholder = document.getElementById("adBanner");
+    if (nativeShell) {
+      if (placeholder) placeholder.classList.add("hidden");
+    } else {
+      setAdTopSpace(AD_TOP_FALLBACK); // 브라우저 미리보기: 자리 유지
+    }
     var cap = window.Capacitor;
     var AdMob = cap && cap.Plugins && cap.Plugins.AdMob;
     if(!AdMob){ return; } // 브라우저 미리보기에서는 자리만 표시
-    try {
-      if (AdMob.addListener) {
-        var listener = AdMob.addListener("bannerAdSizeChanged", function(size){
-          setAdTopSpace(size && size.height);
-        });
-        if (listener && listener.catch) listener.catch(function(e){ console.warn("AdMob 크기 리스너 실패", e); });
-      }
-    } catch(e){ console.warn("AdMob 크기 리스너 실패", e); }
+    if (!nativeShell) {
+      try {
+        if (AdMob.addListener) {
+          var listener = AdMob.addListener("bannerAdSizeChanged", function(size){
+            setAdTopSpace(size && size.height);
+          });
+          if (listener && listener.catch) listener.catch(function(e){ console.warn("AdMob 크기 리스너 실패", e); });
+        }
+      } catch(e){ console.warn("AdMob 크기 리스너 실패", e); }
+    }
     AdMob.initialize({ initializeForTesting: true }).then(function(){
       return AdMob.showBanner({
         adId: ADMOB_BANNER_TEST_ID,
