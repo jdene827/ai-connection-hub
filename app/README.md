@@ -26,8 +26,21 @@ cd app
 npm install          # postinstall 로 scripts/prepare-build.py 가 자동 실행된다
 npx cap add android
 npx cap sync
+python3 scripts/configure-signing.py   # MainActivity 뒤로가기 패치 적용 (+ Secrets 있으면 고정 서명)
 npx cap open android   # Android Studio에서 실기기 실행/디버그
 ```
+
+`scripts/patch_main_activity.py` 가 하는 일 (1.1.4):
+
+- **안드로이드 뒤로가기 = WebView 히스토리 먼저**: `npx cap add android` 가 만드는 기본
+  `MainActivity`(빈 `BridgeActivity` 하위 클래스)를 덮어써, 뒤로가기를 받으면
+  `getBridge().getWebView().canGoBack()` 일 때 `goBack()` 으로 WebView 히스토리를 먼저
+  되돌리고, 갈 곳이 없을 때만 앱을 닫는다(`OnBackPressedCallback` + `OnBackPressedDispatcher`
+  라서 Android 13/14 API 33+ 뒤로가기에도 대응). 방은 `allowNavigation: ['*']` 로 외부 URL 을
+  WebView 에서 열어 Capacitor JS 플러그인이 없으므로(그림 크게 보기는 방 페이지의
+  `history.pushState`), 네이티브에서 처리해야 한다.
+- CI 는 매번 `android/` 를 새로 만들기 때문에 `.github/workflows/android-build.yml` 의
+  `npx cap add android` 뒤에 도는 `scripts/configure-signing.py` 가 이 패치를 먼저 호출한다.
 
 `scripts/prepare-build.py` 가 하는 일 (건너뛰면 앱이 실행 즉시 죽는다):
 
