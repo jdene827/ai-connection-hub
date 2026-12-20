@@ -1,3 +1,5 @@
 # 로컬 개발용. 실제 값은 .dev.vars 에 넣고 커밋하지 마세요.
-SESSION_SECRET=change-me-to-a-long-random-string
+# 32자 이상의 무작위 문자열로 만드세요: openssl rand -hex 32
+# (짧거나 자리표시자 값이면 worker.js 가 500 으로 거절합니다.)
+SESSION_SECRET=<paste-a-random-string-of-at-least-32-chars>
 # 방 비밀번호는 첫 접속 때 설정 화면에서 정합니다 (고정 기본값 없음)

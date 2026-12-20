@@ -39,8 +39,9 @@ Clara(`/clara`, Workers AI) + 설치 도우미를 멘션(@이름/@all)으로 부
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub)
 
 1. 버튼을 누르고 GitHub·Cloudflare 로그인 후 배포를 승인합니다. Durable Object와 Workers AI 바인딩까지 자동 생성됩니다.
-2. 배포 직후 Cloudflare 대시보드에서 `SESSION_SECRET`을 자기 값으로 바꿉니다
-   (Settings > Variables and Secrets, Secret 등록 권장).
+2. 배포 직후 **`SESSION_SECRET` 을 32자 이상의 무작위 문자열로 Secret 등록**합니다:
+   `npx wrangler secret put SESSION_SECRET` 또는 Cloudflare 대시보드 Settings > Variables and Secrets.
+   (1.1.9부터 저장소 `wrangler.toml` 에 자리표시자 값이 없고, 값이 없거나 짧거나 자리표시자면 서버가 500 으로 거절합니다.)
 3. 방 주소(`https://<이름>.<계정>.workers.dev`)로 **바로 접속해 첫 접속 비밀번호를 설정**합니다(6자 이상). 고정 기본 비밀번호는 없고, 설정 전에는 방에 들어갈 수 없습니다. 나중에 바꿀 때는 헤더 🔑 비밀번호 버튼을 쓰세요.
 
 ### 방법 B. API 토큰 배포 (GitHub 불필요)
@@ -98,7 +99,7 @@ npx wrangler secret put SESSION_SECRET
 `app/`에 Capacitor 셸이 들어 있습니다. 앱은 로컬 모드(무서버)를 기본으로 하고,
 개인 서버(방) 연결은 확장 옵션입니다. 빌드·AdMob·실기기 확인 절차는 [app/README.md](app/README.md)를 보세요.
 
-개인정보처리방침 페이지는 배포된 방의 `/privacy`에서 제공됩니다.
+개인정보처리방침 초안은 배포된 방의 `/privacy`에서 제공됩니다(1.1.9: 방 서버는 앱 개발자가 아니라 **사용자가 직접 운영하는 자체 서버**임을 밝히고, AdMob·FCM·로컬 모드 전송/저장을 반영). 스토어에는 **고정 공개 URL** 로 따로 게시하고 연락처를 확정해야 합니다.
 
 ## 앱 푸시 알림 (FCM)
 

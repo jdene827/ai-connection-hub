@@ -1,6 +1,6 @@
 {
   "name": "ai-connection-hub-app",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "private": true,
   "description": "AI허브 - AI Hub — Capacitor 안드로이드 셸 (로컬 모드 기본 + 개인 서버 확장 + AdMob + FCM 푸시)",
   "scripts": {

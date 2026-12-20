@@ -1,33 +1,34 @@
 #!/usr/bin/env python3
-"""AI허브 MainActivity 패치 — `npx cap add android` 뒤에 실행한다.
+"""AI허브 안드로이드 네이티브 패치 — `npx cap add android` 뒤에 실행한다.
 
-왜 필요한가 (2026-12-18 AI허브 1.1.4·1.1.5):
-  방 화면(https://<내방>.workers.dev)은 `allowNavigation: ['*']` 로 WebView 가 외부 URL 을
-  직접 연다. 그림 크게 보기처럼 방 페이지가 `history.pushState(...)` 로 화면을 바꿔 두어도
-  Capacitor Android 셸은 WebView 히스토리를 보지 않고 앱을 바로 닫아 버렸다.
-  외부 URL 페이지에는 Capacitor JS 플러그인(`@capacitor/app`)이 없으므로 안드로이드
-  네이티브 MainActivity 에서 뒤로가기를 받아, WebView 가 뒤로 갈 수 있으면 먼저
-  `WebView.goBack()` 을 부르고, 더 갈 곳이 없을 때만 앱을 닫는다.
-  1.1.5 부터는 그 마지막 순간(첫 화면 = 방 목록)에 바로 닫지 않고
-  "종료하시겠습니까?" AlertDialog(취소 / 종료)를 띄워, 종료를 누를 때만 `finish()` 한다.
+CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들기 때문에 손으로 고친
+파일이 남지 않는다. 그래서 이 스크립트가 빌드 때마다 아래를 다시 쓴다.
+(워크플로에서 `npx cap add android`·`cap sync` 뒤에 도는
+`scripts/configure-signing.py` 가 이 스크립트를 먼저 호출한다.)
 
-  1.1.7 부터는 상단 AdMob 배너(TOP_CENTER)가 WebView 위에 겹쳐 올라가 방 화면(외부
-  URL)의 상단 버튼 줄을 가리는 문제를 막는다. @capacitor-community/admob 는 배너 컨테이너를
-  BridgeWebView 와 같은 CoordinatorLayout 에 자식으로 addView 해 두므로, 그 컨테이너가
-  추가·제거·표시/숨김·크기 변경될 때마다(OnHierarchyChangeListener + OnGlobalLayoutListener)
-  화면 맨 위 배너의 실제 아래 끝(getBottom)만큼 BridgeWebView 의 LayoutParams.topMargin 을
-  밀어 내리고, 배너가 없거나 숨겨지거나 높이가 0이면 topMargin 을 0으로 되돌린다.
+1) MainActivity (1.1.4·1.1.5·1.1.7·1.1.9)
+   * 뒤로가기: WebView 히스토리를 먼저 되돌리고, 더 없으면(첫 화면 = 방 목록)
+     "종료하시겠습니까?" AlertDialog 로 확인한다.
+   * 배너 여백(1.1.7): 상단 AdMob 배너 컨테이너의 실제 아래 끝만큼 BridgeWebView 의
+     topMargin 을 내려 방 화면 상단 버튼 줄을 가리지 않게 한다.
+   * 내비게이션 가드(1.1.9): `allowNavigation: ['*']` 를 없앴다. WebView 안에서 허용하는
+     출처는 **앱 셸(https://localhost)** 과 **사용자가 저장한 방 출처(https)** 뿐이다.
+     그 외 링크(임의의 외부 사이트·http)는 WebView 에서 열지 않고 시스템 브라우저(Intent)로
+     보낸다 → 외부 사이트에 Capacitor 브리지/앱 권한이 노출되지 않는다.
+     앱 셸은 `window.AIHubNative.setRoomOrigins(json)` 로 저장된 방 출처 목록을 넘기고,
+     네이티브는 "현재 페이지가 앱 셸일 때만" 그 목록을 받아들인다.
 
-  CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들기 때문에(기본
-  MainActivity 는 빈 BridgeActivity 하위 클래스) 손으로 고친 파일이 남지 않는다.
-  그래서 이 스크립트가 빌드 때마다 MainActivity.java 를 다시 쓴다.
-  워크플로 실행 순서상 `npx cap add android` 이후에 도는 `scripts/configure-signing.py`
-  (고정 서명 준비 단계)가 이 스크립트를 먼저 호출한다.
+2) AndroidManifest 백업 차단(1.1.9)
+   * `android:allowBackup="false"`, `android:fullBackupContent="@xml/backup_rules"`,
+     `android:dataExtractionRules="@xml/data_extraction_rules"`,
+     `android:usesCleartextTraffic="false"` 를 넣고 두 xml 을 만든다.
+     로컬 모드 API 키(localStorage)가 클라우드 백업으로 새지 않게 하고, http cleartext 도 막는다.
+
+3) targetSdk/compileSdk 36 (1.1.9)
+   * `android/variables.gradle` 의 compileSdkVersion·targetSdkVersion 을 36 으로 바꾼다.
 
 동작:
-  * `app/capacitor.config.ts` 의 appId 로 패키지 경로를 찾아
-    `app/android/app/src/main/java/<appId 경로>/MainActivity.java` 를 덮어쓴다.
-  * `android/` 가 없으면(실행 순서가 틀리면) 1 로 끝나 빌드를 멈춘다.
+  * `android/` 가 없으면 1 로 끝나 빌드를 멈춘다.
   * 여러 번 실행해도 같은 결과다(이미 같으면 다시 쓰지 않는다).
 """
 
@@ -37,19 +38,29 @@ import sys
 
 MARKER = "// ==== AI Hub back/exit patch (auto-injected: app/scripts/patch_main_activity.py) ===="
 DEFAULT_APP_ID = "com.jdene.aiconnectionhub"
+TARGET_SDK = 36
 
 # Java 소스는 ASCII 로만 둔다(빌드 러너 로캘과 무관하게 javac 인코딩 문제를 없애기 위해).
 # 한국어 문구는 \\uXXXX 유니코드 이스케이프로 넣는다 — javac 가 토큰화 전에 풀어 준다.
 JAVA_TEMPLATE = """package __PACKAGE__;
 
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
@@ -57,14 +68,27 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
+import org.json.JSONArray;
 
 __MARKER__
-// The room (https://<room>.workers.dev) is opened as an external URL inside the WebView
-// (allowNavigation: '*'), where Capacitor JS plugins are not available. Handle the
-// Android back gesture/button here in native code: go back in the WebView history first
-// (for example the room's image viewer uses history.pushState), and when there is
-// nothing left to go back to (the app's first screen = room list) ask the user before
-// closing the app instead of finishing straight away.
+// The room (https://<room>.workers.dev) is opened as an external URL inside the WebView,
+// where Capacitor JS plugins are not available. Handle the Android back gesture/button here
+// in native code: go back in the WebView history first (for example the room's image viewer
+// uses history.pushState), and when there is nothing left to go back to (the app's first
+// screen = room list) ask the user before closing the app instead of finishing straight away.
+//
+// 1.1.9: allowNavigation wildcard removed. Only the app shell (local origin) and the room
+// origins the user saved (https, sent by the shell through window.AIHubNative) load inside
+// the WebView. Every other link opens in the system browser (Intent), so arbitrary web
+// sites never run next to the Capacitor bridge.
 public class MainActivity extends BridgeActivity {
 
     // "Exit the app?", "Exit", "Cancel" in Korean. Unicode-escaped to keep this file ASCII.
@@ -76,6 +100,8 @@ public class MainActivity extends BridgeActivity {
     private static final String NO_EN = "Cancel";
 
     private AlertDialog exitDialog;
+    private final Set<String> allowedRoomOrigins = Collections.synchronizedSet(new HashSet<String>());
+    private String shellOrigin = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -98,7 +124,197 @@ public class MainActivity extends BridgeActivity {
             }
         });
 
+        installNavigationGuard();
         installBannerOffset();
+    }
+
+    // ------------------------------------------------------------------
+    // 1.1.9 navigation guard: shell + saved room origins only in the WebView.
+    // ------------------------------------------------------------------
+    private void installNavigationGuard() {
+        Bridge bridge = getBridge();
+        if (bridge == null) {
+            return;
+        }
+        final WebView webView = bridge.getWebView();
+        if (webView == null) {
+            return;
+        }
+        String appUrl = bridge.getAppUrl();
+        shellOrigin = originOf(Uri.parse(appUrl == null ? "" : appUrl));
+        webView.addJavascriptInterface(new RoomOriginsInterface(webView), "AIHubNative");
+        BridgeWebViewClient existing = bridge.getWebViewClient();
+        if (existing != null) {
+            webView.setWebViewClient(new AllowedNavigationClient(existing, this));
+        }
+    }
+
+    private static String originOf(Uri uri) {
+        if (uri == null) {
+            return "";
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null) {
+            return "";
+        }
+        scheme = scheme.toLowerCase(Locale.ROOT);
+        host = host.toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        return port > 0 ? scheme + "://" + host + ":" + port : scheme + "://" + host;
+    }
+
+    private boolean handleNavigation(Uri uri) {
+        if (uri == null) {
+            return true;
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (scheme.equals("data") || scheme.equals("blob") || scheme.equals("about")) {
+            return false;
+        }
+        if (scheme.equals("javascript")) {
+            return true;
+        }
+        String origin = originOf(uri);
+        if (!shellOrigin.isEmpty() && shellOrigin.equals(origin)) {
+            return false;
+        }
+        if ((scheme.equals("https") || scheme.equals("http")) && isAllowedRoomOrigin(origin)) {
+            return false;
+        }
+        openExternally(uri);
+        return true;
+    }
+
+    private boolean isAllowedRoomOrigin(String origin) {
+        if (origin == null || origin.isEmpty()) {
+            return false;
+        }
+        synchronized (allowedRoomOrigins) {
+            return allowedRoomOrigins.contains(origin);
+        }
+    }
+
+    private void openExternally(Uri uri) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception ignored) {
+            // no browser / no handler: ignore, never load it in the WebView
+        }
+    }
+
+    private static String normalizeRoomOrigin(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        Uri uri = Uri.parse(value);
+        if (uri == null || uri.getScheme() == null || uri.getHost() == null) {
+            return null;
+        }
+        if (!uri.getScheme().toLowerCase(Locale.ROOT).equals("https")) {
+            return null;
+        }
+        return originOf(uri);
+    }
+
+    // Only the app shell (local origin) may change the room allowlist; a room page that
+    // calls window.AIHubNative.setRoomOrigins is ignored because its URL is not the shell.
+    public final class RoomOriginsInterface {
+        private final WebView webView;
+
+        RoomOriginsInterface(WebView webView) {
+            this.webView = webView;
+        }
+
+        @JavascriptInterface
+        public void setRoomOrigins(final String json) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    String current = webView.getUrl();
+                    if (current == null || shellOrigin.isEmpty()) {
+                        return;
+                    }
+                    if (!shellOrigin.equals(originOf(Uri.parse(current)))) {
+                        return;
+                    }
+                    ArrayList<String> next = new ArrayList<String>();
+                    try {
+                        JSONArray arr = new JSONArray(json == null ? "[]" : json);
+                        for (int i = 0; i < arr.length() && i < 50; i++) {
+                            String origin = normalizeRoomOrigin(arr.optString(i, ""));
+                            if (origin != null && !next.contains(origin)) {
+                                next.add(origin);
+                            }
+                        }
+                    } catch (Exception e) {
+                        return;
+                    }
+                    synchronized (allowedRoomOrigins) {
+                        allowedRoomOrigins.clear();
+                        allowedRoomOrigins.addAll(next);
+                    }
+                }
+            });
+        }
+    }
+
+    // Delegates everything except URL loading to Capacitor's BridgeWebViewClient so
+    // plugins, intercepts and page listeners keep working.
+    private static class AllowedNavigationClient extends WebViewClient {
+        private final WebViewClient delegate;
+        private final MainActivity activity;
+
+        AllowedNavigationClient(WebViewClient delegate, MainActivity activity) {
+            this.delegate = delegate;
+            this.activity = activity;
+        }
+
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            return delegate.shouldInterceptRequest(view, request);
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            return activity.handleNavigation(request.getUrl());
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, String url) {
+            return activity.handleNavigation(Uri.parse(url));
+        }
+
+        @Override
+        public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            delegate.onPageStarted(view, url, favicon);
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            delegate.onPageFinished(view, url);
+        }
+
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+            delegate.onReceivedError(view, request, error);
+        }
+
+        @Override
+        public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+            delegate.onReceivedHttpError(view, request, errorResponse);
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            return delegate.onRenderProcessGone(view, detail);
+        }
     }
 
     // 1.1.7: the AdMob TOP_CENTER banner is a native overlay inside the same
@@ -254,10 +470,55 @@ REQUIRED_TOKENS = (
     "OnGlobalLayoutListener",
     "CoordinatorLayout.LayoutParams",
     "topMargin",
+    # 1.1.9
+    "installNavigationGuard",
+    "AIHubNative",
+    "setRoomOrigins",
+    "shouldOverrideUrlLoading",
+    "openExternally",
+    "allowedRoomOrigins",
 )
 
 # 화면에 보이는 한국어가 그대로(비ASCII) 들어가지 않았는지 확인한다.
 FORBIDDEN_KOREAN = "종료하시겠습니까"
+
+BACKUP_RULES_XML = """<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.9: localStorage 의 로컬 모드 API 키·대화 기록을 클라우드 백업에서 제외한다. -->
+<full-backup-content>
+    <exclude domain="root" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="database" path="." />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="external" path="." />
+</full-backup-content>
+"""
+
+DATA_EXTRACTION_RULES_XML = """<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.9: Android 12+ 클라우드 백업·기기 간 전송에서 앱 데이터를 제외한다. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>
+"""
+
+MANIFEST_SECURITY_ATTRS = (
+    'android:allowBackup="false"',
+    'android:fullBackupContent="@xml/backup_rules"',
+    'android:dataExtractionRules="@xml/data_extraction_rules"',
+    'android:usesCleartextTraffic="false"',
+)
 
 
 def log(message: str) -> None:
@@ -271,7 +532,7 @@ def read_app_id(app_root: pathlib.Path) -> str | None:
         if not config.is_file():
             continue
         text = config.read_text(encoding="utf-8")
-        match = re.search(r"""appId\s*:\s*['"]([^'"]+)['"]""", text)
+        match = re.search(r"appId\s*:\s*['\"]([^'\"]+)['\"]", text)
         if match:
             return match.group(1).strip() or None
     return None
@@ -281,8 +542,80 @@ def build_java(app_id: str) -> str:
     return JAVA_TEMPLATE.replace("__PACKAGE__", app_id).replace("__MARKER__", MARKER)
 
 
+def patch_manifest_security(app_root: pathlib.Path) -> bool:
+    """AndroidManifest 에 백업 차단·cleartext 차단 속성과 xml 리소스를 넣는다."""
+    manifest = app_root / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
+    if not manifest.is_file():
+        print(f"[patch-main-activity][실패] AndroidManifest.xml 이 없습니다: {manifest}", file=sys.stderr)
+        return False
+    text = manifest.read_text(encoding="utf-8")
+    match = re.search(r"<application\b[^>]*>", text)
+    if not match:
+        print("[patch-main-activity][실패] <application> 태그를 찾지 못했습니다.", file=sys.stderr)
+        return False
+    tag = match.group(0)
+    cleaned = tag
+    for attr in ("android:allowBackup", "android:fullBackupContent", "android:dataExtractionRules", "android:usesCleartextTraffic"):
+        cleaned = re.sub(r"\s+" + re.escape(attr) + r'="[^"]*"', "", cleaned)
+    new_tag = cleaned[:-1].rstrip() + " " + " ".join(MANIFEST_SECURITY_ATTRS) + ">"
+    if new_tag != tag:
+        text = text[: match.start()] + new_tag + text[match.end():]
+        manifest.write_text(text, encoding="utf-8")
+
+    xml_dir = app_root / "android" / "app" / "src" / "main" / "res" / "xml"
+    xml_dir.mkdir(parents=True, exist_ok=True)
+    backup_rules = xml_dir / "backup_rules.xml"
+    data_rules = xml_dir / "data_extraction_rules.xml"
+    if not backup_rules.is_file() or backup_rules.read_text(encoding="utf-8") != BACKUP_RULES_XML:
+        backup_rules.write_text(BACKUP_RULES_XML, encoding="utf-8")
+    if not data_rules.is_file() or data_rules.read_text(encoding="utf-8") != DATA_EXTRACTION_RULES_XML:
+        data_rules.write_text(DATA_EXTRACTION_RULES_XML, encoding="utf-8")
+
+    written = manifest.read_text(encoding="utf-8")
+    missing = [attr for attr in MANIFEST_SECURITY_ATTRS if attr not in written]
+    if missing:
+        print(f"[patch-main-activity][실패] 매니페스트에 보안 속성이 빠졌습니다: {missing}", file=sys.stderr)
+        return False
+    log("AndroidManifest 백업 차단(allowBackup=false)·cleartext 차단(https만) 적용")
+    return True
+
+
+def patch_android_sdk(app_root: pathlib.Path) -> bool:
+    """compileSdkVersion·targetSdkVersion 을 36 으로 맞춘다 (Android 15/16 요구)."""
+    variables = app_root / "android" / "variables.gradle"
+    if not variables.is_file():
+        print(f"[patch-main-activity][실패] variables.gradle 이 없습니다: {variables}", file=sys.stderr)
+        return False
+    text = variables.read_text(encoding="utf-8")
+    new_text, c1 = re.subn(r"(compileSdkVersion\s*=\s*)\d+", r"\g<1>" + str(TARGET_SDK), text)
+    new_text, c2 = re.subn(r"(targetSdkVersion\s*=\s*)\d+", r"\g<1>" + str(TARGET_SDK), new_text)
+    # Capacitor 템플릿이 rootProject.ext.* 변수 대신 직접 적은 경우(app/build.gradle)도 맞춘다.
+    app_gradle = app_root / "android" / "app" / "build.gradle"
+    if app_gradle.is_file():
+        gtext = app_gradle.read_text(encoding="utf-8")
+        gnew, g1 = re.subn(r"(compileSdk\s+)\d+", r"\g<1>" + str(TARGET_SDK), gtext)
+        gnew, g2 = re.subn(r"(targetSdk\s+)\d+", r"\g<1>" + str(TARGET_SDK), gnew)
+        if gnew != gtext:
+            app_gradle.write_text(gnew, encoding="utf-8")
+            log(f"app/build.gradle SDK 직접 값 보정 (compileSdk {g1}, targetSdk {g2})")
+    if c1 != 1 or c2 != 1:
+        print(
+            f"[patch-main-activity][실패] variables.gradle 에서 SDK 표기를 찾지 못했습니다 "
+            f"(compileSdkVersion {c1}, targetSdkVersion {c2}): {variables}",
+            file=sys.stderr,
+        )
+        return False
+    if new_text != text:
+        variables.write_text(new_text, encoding="utf-8")
+    if f"compileSdkVersion = {TARGET_SDK}" not in new_text or f"targetSdkVersion = {TARGET_SDK}" not in new_text:
+        print("[patch-main-activity][실패] variables.gradle SDK 36 반영 확인 실패", file=sys.stderr)
+        return False
+    log(f"Android SDK compileSdk/targetSdk = {TARGET_SDK} 적용")
+    return True
+
+
 def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
-    """MainActivity.java 를 뒤로가기·종료확인 패치본으로 바꾼다. 성공하면 0."""
+    """MainActivity·매니페스트·SDK 를 패치한다. 성공하면 0."""
     root = pathlib.Path(__file__).resolve().parent.parent  # app/
     app_root = app_root or root
 
@@ -325,20 +658,22 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
     current = target.read_text(encoding="utf-8") if target.is_file() else ""
     if current == desired:
         log(f"이미 적용됨: {target.relative_to(app_root)}")
-        return 0
+    else:
+        target.write_text(desired, encoding="utf-8")
+        written = target.read_text(encoding="utf-8")
+        missing = [token for token in REQUIRED_TOKENS if token not in written]
+        if missing or f"package {app_id};" not in written:
+            print(
+                f"[patch-main-activity][실패] 패치 내용이 올바르게 들어가지 않았습니다 (빠진 항목: {missing})",
+                file=sys.stderr,
+            )
+            return 1
+        log(f"MainActivity 뒤로가기·종료확인·내비게이션 가드 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
 
-    target.write_text(desired, encoding="utf-8")
-
-    written = target.read_text(encoding="utf-8")
-    missing = [token for token in REQUIRED_TOKENS if token not in written]
-    if missing or f"package {app_id};" not in written:
-        print(
-            f"[patch-main-activity][실패] 패치 내용이 올바르게 들어가지 않았습니다 (빠진 항목: {missing})",
-            file=sys.stderr,
-        )
+    if not patch_manifest_security(app_root):
         return 1
-
-    log(f"MainActivity 뒤로가기·종료확인 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
+    if not patch_android_sdk(app_root):
+        return 1
     return 0
 
 

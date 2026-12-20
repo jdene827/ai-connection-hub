@@ -16,10 +16,9 @@ new_sqlite_classes = ["Room"]
 [ai]
 binding = "AI"
 
-# 아래 두 값은 배포 직후 반드시 자기 값으로 바꾸세요.
-# 방 비밀번호: 고정 기본값 없음. 첫 접속 때 설정 화면에서 정하면 해시로 저장됨 (배포 직후 바로 설정)
-# SESSION_SECRET: 로그인 세션 쿠키 값 (길고 무작위한 문자열로 교체)
-# 권장: 대시보드 Settings > Variables and Secrets 에서 Secret 으로 등록
-[vars]
-ROOM_PASSWORD = "change-me-please"
-SESSION_SECRET = "change-me-to-a-long-random-string"
+# 시크릿은 여기에 평문으로 두지 않는다 (2026-12-20, 1.1.9).
+#   세션 서명에 쓰는 SESSION_SECRET 은 반드시 Secret 으로 등록한다:
+#     npx wrangler secret put SESSION_SECRET
+#   또는 Cloudflare 대시보드 Settings > Variables and Secrets 에서 Secret 으로 등록.
+#   32자 이상의 무작위 문자열을 쓰고, 없거나 짧거나 자리표시자면 서버가 500 으로 거절한다.
+#   방 비밀번호는 고정 기본값이 없다 — 첫 접속 때 설정 화면에서 정하면 해시로 저장된다.
