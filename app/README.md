@@ -14,7 +14,7 @@ Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
   - 주소는 기기 localStorage에만 저장. **1.1.9: https:// 주소만 허용**(cleartext http 차단과 일치, 같은 Wi-Fi `http://192.168.x.x` 로컬 서버는 Cloudflare Tunnel 같은 https 터널로 연결). 새 방은 서버가 실제 응답(HEAD, no-cors)한 뒤에만 저장하고, 실패하면 무료 방 자리를 쓰지 않은 채 `연결하지 못했어요` + `주소 수정 / 방 목록으로` 를 보여 준다. 이미 저장된 방 재입장은 예전처럼 확인 없이 바로 연다
   - 화면 이동은 `history.pushState` 로 히스토리를 쌓는다 — 안드로이드 뒤로가기가 이전 화면(방 목록 ← 방 추가 ← 로컬·서버 안내)으로 가고, 방 목록(첫 화면)에서만 "종료하시겠습니까?" 를 묻는다
   - 방은 최상위 이동(top-level navigation)으로 열림 — iframe이면 서드파티 쿠키가 막혀 로그인이 끊기기 때문
-  - **제일 위에 AdMob 배너** — 네이티브 배너(ADAPTIVE_BANNER, TOP_CENTER)가 화면 맨 위에 뜨고, **1.1.7부터는 네이티브(MainActivity)가 배너 컨테이너의 실제 높이만큼 `BridgeWebView` 의 `topMargin` 을 내려** 외부 URL 방 화면의 상단 버튼 줄까지 가리지 않는다(배너가 없거나 숨겨지면 0으로 복원). 네이티브 셸에서는 로컬 자리표시자(`#adBanner`)를 숨기고, 브라우저 미리보기에서만 56px 자리표시자를 보여준다. **1.1.9(AdMob 정책): 방(사용자가 입력한 임의의 외부 서버)으로 들어가기 전에 `AdMob.hideBanner()` 로 배너를 숨기고, 셸로 돌아오면 다시 보여 준다.** `initialize` 에 `maxAdContentRating: "Teen"`, `tagForChildDirectedTreatment: false`, `tagForUnderAgeOfConsent: false` 를 넘긴다
+  - **제일 위에 AdMob 배너** — 네이티브 배너(ADAPTIVE_BANNER, TOP_CENTER)가 화면 맨 위에 뜨고, **1.1.7부터는 네이티브(MainActivity)가 배너 컨테이너의 실제 높이만큼 `BridgeWebView` 의 `topMargin` 을 내려** 외부 URL 방 화면의 상단 버튼 줄까지 가리지 않는다. **1.1.10(edge-to-edge 인셋)**: `topMargin` 은 `Math.max(상태바·컷아웃 인셋, 배너 아래 끝)` 이라 배너가 숨겨진 방 화면에서도 상단 버튼 줄이 상태바 아래에서 시작하고, 상단 배너 자체도 상태바 아래로 내려간다. 하단은 `max(내비게이션 바, IME)` 만큼 띄워 채팅 입력줄·방 목록이 제스처/내비바·키보드에 가리지 않으며, 가로 화면에서는 display cutout 좌우 인셋을 좌우 여백으로 넣는다. 네이티브 셸에서는 로컬 자리표시자(`#adBanner`)를 숨기고, 브라우저 미리보기에서만 56px 자리표시자를 보여준다. **1.1.9(AdMob 정책): 방(사용자가 입력한 임의의 외부 서버)으로 들어가기 전에 `AdMob.hideBanner()` 로 배너를 숨기고, 셸로 돌아오면 다시 보여 준다.** `initialize` 에 `maxAdContentRating: "Teen"`, `tagForChildDirectedTreatment: false`, `tagForUnderAgeOfConsent: false` 를 넘긴다
   - **방 개수 한도 · 보상형 광고 (1.1.8)** — 기본 **방 1개 무료**. 허용 상한(`1 + 해제 횟수`, `localStorage` `hub.roomUnlocks.v1`)에 도달한 상태에서 `＋ 방 추가하기`(또는 새 방 연결)를 하면 보상형 광고 시청 안내 팝업이 뜬다. 광고를 끝까지 봐서 보상(`onRewardedVideoAdReward` / `showRewardVideoAd()` resolve)을 받으면 해제 횟수를 `+1` 저장하고 바로 방 추가 화면(또는 연결)으로 진행한다. 로드 실패·중도 닫기·취소에는 상한이 오르지 않고 토스트로 알린다. 기존 사용자 마이그레이션: 이미 저장된 방이 2개 이상이면 첫 실행 시 허용 상한을 그 방 수 이상으로 올린다. 방 목록 `＋ 방 추가하기` 위에 `방 N / M` 한도 안내(상한이면 `광고를 보면 1개 더 열려요`)를 보여준다(한·영). **1.1.9**: 보상형 광고 로드/표시가 SDK 응답 없이 멈추면 타임아웃(로드 15초·표시 120초) 후 실패로 처리해 버튼을 다시 살리고 취소·재시도를 허용한다. 문구는 **이 기기 기준**임을 밝힌다(`이 기기에서 영구 해제` / `Permanently unlocked on this device` — 앱 삭제·데이터 초기화 시 초기화).
 - `capacitor.config.ts` — appId `com.jdene.aiconnectionhub` (**2026-12-13 확정, 변경 불가**). **1.1.9**: `server.allowNavigation` 의 wildcard `['*']` 제거(`[]`), `server.cleartext: false`. WebView 안에서는 앱 셸과 사용자가 저장한 방 출처(https)만 열고, 그 밖의 링크는 시스템 브라우저로 보낸다(아래 MainActivity 내비게이션 가드)
 - AdMob: `@capacitor-community/admob`. `www/index.html` 에 Google 공식 테스트 ID(`ADMOB_*_TEST_ID`)와 실제 운영 ID(`ADMOB_APP_PROD_ID`·`ADMOB_BANNER_PROD_ID`·`ADMOB_REWARDED_PROD_ID`)를 분리해 두고, `ADMOB_USE_PROD` 플래그로 고른다. `scripts/prepare-build.py` 가 **CI(GitHub Actions) 빌드는 실제 ID(`true`)**, **로컬 디버그 빌드·웹 미리보기는 테스트 ID(`false`)** 로 맞춘다(앱 매니페스트의 앱 ID도 같은 모드).
@@ -33,7 +33,7 @@ python3 scripts/configure-signing.py   # post-sync 빌드 판정 + MainActivity�
 npx cap open android   # Android Studio에서 실기기 실행/디버그
 ```
 
-`scripts/patch_main_activity.py` 가 하는 일 (1.1.5·1.1.7·1.1.9):
+`scripts/patch_main_activity.py` 가 하는 일 (1.1.5·1.1.7·1.1.9·1.1.10):
 
 - **안드로이드 뒤로가기 = WebView 히스토리 먼저**: `npx cap add android` 가 만드는 기본
   `MainActivity`(빈 `BridgeActivity` 하위 클래스)를 덮어써, 뒤로가기를 받으면
@@ -57,8 +57,22 @@ npx cap open android   # Android Studio에서 실기기 실행/디버그
   방 화면(외부 URL)에서는 로컬 `index.html` 의 JS가 실행되지 않으므로, 네이티브에서
   `OnHierarchyChangeListener`·`OnGlobalLayoutListener` 로 배너 컨테이너(맨 위로 정렬된
   자식)의 추가·제거·표시/숨김·크기 변경을 감지해 그 **실제 아래 끝(`getBottom`)만큼
-  `BridgeWebView` 의 `topMargin` 을 설정**하고, 배너가 없거나 숨겨지거나 높이가 0이면
-  `0`으로 되돌린다.
+  `BridgeWebView` 의 `topMargin` 을 설정**한다(1.1.10부터는 아래 인셋과 함께 `Math.max`).
+- **상태바·내비바 인셋 (1.1.10)**: `targetSdk 36` 은 Android 15/16 에서 edge-to-edge 를 강제해
+  `BridgeWebView` 가 상태바·내비게이션 바 밑까지 그려진다. 루트 `CoordinatorLayout` 에
+  `ViewCompat.setOnApplyWindowInsetsListener` 를 걸어 `WindowInsetsCompat.Type.systemBars() |
+  Type.displayCutout()` 과 `Type.ime()` 인셋을 `statusBarTopPx`·`navBarBottomPx`·`sideLeftPx`·
+  `sideRightPx`·`imeBottomPx` 로 기록하고, `BridgeWebView` 의 `topMargin =
+  Math.max(statusBarTopPx, bannerBottomPx)`, `bottomMargin = Math.max(navBarBottomPx, imeBottomPx)`
+  (키보드가 올라오면 키보드 높이만큼), 좌우 `leftMargin`/`rightMargin = display cutout 좌우 인셋` 을
+  적용한다. `ViewCompat.requestApplyInsets(root)` 로 시작 시 한 번 요청하고, 인셋·배너 표시/숨김·크기
+  변경(전역 레이아웃 리스너·계층 변경 리스너)마다 다시 계산한다. 상단 배너 컨테이너는 자신의
+  `topMargin` 을 상태바 인셋으로 두어 배너가 상태바 아래에 그려진다. 루트·decor 배경은 앱·방
+  페이지와 같은 `#0b0e1a`, `WindowCompat.getInsetsController(...).setAppearanceLightStatusBars(false)` /
+  `setAppearanceLightNavigationBars(false)` 로 밝은 아이콘을 강제한다. `styles.xml` 의
+  `AppTheme.NoActionBar` 에 `android:windowBackground`·`statusBarColor`·`navigationBarColor` `#0b0e1a` 를
+  넣는다. WebView 가 상태바/내비바 영역과 겹치지 않게 되므로 WebView(M144+)가 CSS
+  `env(safe-area-inset-*)` 로 내려 주는 값은 0이 되어 셸·방 페이지의 이중 여백이 생기지 않는다.
 - **백업 차단·cleartext 차단 (1.1.9)**: `AndroidManifest.xml` 의 `<application>` 에
   `android:allowBackup="false"`, `android:fullBackupContent="@xml/backup_rules"`,
   `android:dataExtractionRules="@xml/data_extraction_rules"`, `android:usesCleartextTraffic="false"`
@@ -181,6 +195,7 @@ your room; the app itself updates via the store.
 - [ ] 앱 아이콘/스플래시 생성 (방 아이콘 재사용, `@capacitor/assets`)
 - [ ] 스토어 등록 자료·심사 메모 (체크리스트 참고)
 - [x] 1.1.9: targetSdk/compileSdk 36, cleartext 차단(https만), 백업 차단(allowBackup=false)
+- [x] 1.1.10: edge-to-edge 상태바·내비바·커트아웃·IME 인셋 처리(방 화면 상단 버튼 줄이 상태바 아래에서 시작)
 - [ ] 16KB 페이지 정렬: release 워크플로의 `zipalign -P 16` 결과·Play Console 사전 점검·실기기 확인
 - [ ] 개인정보처리방침 고정 공개 URL·연락처 확정 (방마다 다른 `/privacy` 초안은 사용자 자체 서버·AdMob/FCM/로컬 모드를 반영해 갱신), Play Console 데이터 보안 양식에 광고 ID·FCM 토큰·대화 전송 구분 표기
 - [ ] UMP 동의 흐름(EEA/UK 개인화 광고) 또는 비개인화·배포 지역 제한 결정, app-ads.txt 등록

@@ -6,11 +6,21 @@ CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들�
 (워크플로에서 `npx cap add android`·`cap sync` 뒤에 도는
 `scripts/configure-signing.py` 가 이 스크립트를 먼저 호출한다.)
 
-1) MainActivity (1.1.4·1.1.5·1.1.7·1.1.9)
+1) MainActivity (1.1.4·1.1.5·1.1.7·1.1.9·1.1.10)
    * 뒤로가기: WebView 히스토리를 먼저 되돌리고, 더 없으면(첫 화면 = 방 목록)
      "종료하시겠습니까?" AlertDialog 로 확인한다.
    * 배너 여백(1.1.7): 상단 AdMob 배너 컨테이너의 실제 아래 끝만큼 BridgeWebView 의
      topMargin 을 내려 방 화면 상단 버튼 줄을 가리지 않게 한다.
+   * 상태바·내비바 인셋(1.1.10): targetSdk 36 은 Android 15/16 에서 edge-to-edge 를 강제해
+     WebView 가 상태바·내비게이션 바 밑까지 그려진다. ViewCompat.setOnApplyWindowInsetsListener 로
+     systemBars() | displayCutout() / ime() 인셋을 받아 BridgeWebView 의 topMargin 을
+     Math.max(statusBarTopPx, bannerBottomPx) 로, bottomMargin 을 Math.max(navBarBottomPx, imeBottomPx) 로,
+     좌우 여백을 displayCutout 좌우 인셋으로 맞춘다(배너가 숨겨진 방 화면에서도 상단 버튼 줄이
+     상태바 아래에서 시작). 상단 배너 자체도 상태바 아래로 내리고(status bar 만큼 topMargin),
+     루트 배경을 앱 다크 배경(#0b0e1a)으로 칠하고 WindowCompat 로 밝은 상태바/내비바 아이콘을
+     강제한다(DayNight 테마의 밝은 모드에서 어두운 아이콘이 어두운 배경에 묻히지 않게).
+   * styles.xml(1.1.10): AppTheme.NoActionBar 에 android:windowBackground·statusBarColor·
+     navigationBarColor 를 #0b0e1a 로 넣는다.
    * 내비게이션 가드(1.1.9): `allowNavigation: ['*']` 를 없앴다. WebView 안에서 허용하는
      출처는 **앱 셸(https://localhost)** 과 **사용자가 저장한 방 출처(https)** 뿐이다.
      그 외 링크(임의의 외부 사이트·http)는 WebView 에서 열지 않고 시스템 브라우저(Intent)로
@@ -26,6 +36,11 @@ CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들�
 
 3) targetSdk/compileSdk 36 (1.1.9)
    * `android/variables.gradle` 의 compileSdkVersion·targetSdkVersion 을 36 으로 바꾼다.
+
+4) styles.xml 테마 배경 (1.1.10)
+   * `android/app/src/main/res/values/styles.xml` 의 `AppTheme.NoActionBar` 에
+     `android:windowBackground`·`android:statusBarColor`·`android:navigationBarColor` 를
+     `#0b0e1a` 로 넣는다(DayNight 테마의 밝은 모드 흰 창 배경 방지).
 
 동작:
   * `android/` 가 없으면 1 로 끝나 빌드를 멈춘다.
@@ -54,6 +69,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
+import android.view.Window;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
@@ -65,6 +81,10 @@ import android.webkit.WebViewClient;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
@@ -99,9 +119,20 @@ public class MainActivity extends BridgeActivity {
     private static final String YES_EN = "Exit";
     private static final String NO_EN = "Cancel";
 
+    // 1.1.10: same dark navy as the web shell/room pages (index.html --bg #0b0e1a and
+    // capacitor.config.ts backgroundColor). Painted behind the transparent system bars.
+    private static final int APP_BG_COLOR = 0xFF0B0E1A;
+
     private AlertDialog exitDialog;
     private final Set<String> allowedRoomOrigins = Collections.synchronizedSet(new HashSet<String>());
     private String shellOrigin = "";
+
+    // 1.1.10 window insets (px). Updated by the OnApplyWindowInsetsListener on the root.
+    private int statusBarTopPx = 0;
+    private int navBarBottomPx = 0;
+    private int sideLeftPx = 0;
+    private int sideRightPx = 0;
+    private int imeBottomPx = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -124,8 +155,31 @@ public class MainActivity extends BridgeActivity {
             }
         });
 
+        configureEdgeToEdgeBackground();
         installNavigationGuard();
         installBannerOffset();
+    }
+
+    // ------------------------------------------------------------------
+    // 1.1.10 edge-to-edge: paint the window/root with the app's dark navy and force light
+    // status bar / navigation bar icons. The AppCompat DayNight theme resolves to Light in
+    // day mode, which would draw dark icons on the dark transparent bar background.
+    // ------------------------------------------------------------------
+    private void configureEdgeToEdgeBackground() {
+        Window window = getWindow();
+        if (window != null) {
+            View decor = window.getDecorView();
+            if (decor != null) {
+                decor.setBackgroundColor(APP_BG_COLOR);
+                WindowCompat.getInsetsController(window, decor).setAppearanceLightStatusBars(false);
+                WindowCompat.getInsetsController(window, decor).setAppearanceLightNavigationBars(false);
+            }
+        }
+        Bridge bridge = getBridge();
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView != null && webView.getParent() instanceof View) {
+            ((View) webView.getParent()).setBackgroundColor(APP_BG_COLOR);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -358,7 +412,35 @@ public class MainActivity extends BridgeActivity {
             }
         });
 
+        // 1.1.10: Android 15/16 edge-to-edge (targetSdk 36) draws the WebView under the
+        // status bar and navigation bar. Track the window insets on the root and offset
+        // the WebView whenever they change (rotation, cutout, IME, navigation mode).
+        ViewCompat.setOnApplyWindowInsetsListener(root, new ViewCompat.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsetsCompat onApplyWindowInsets(View view, WindowInsetsCompat insets) {
+                applyWindowInsets(root, webView, insets);
+                return insets;
+            }
+        });
+        ViewCompat.requestApplyInsets(root);
+
         scheduleBannerOffsetUpdate(root, webView);
+    }
+
+    // 1.1.10: status bar / display cutout / navigation bar / keyboard insets in px.
+    private void applyWindowInsets(ViewGroup root, WebView webView, WindowInsetsCompat insets) {
+        if (insets == null) {
+            return;
+        }
+        Insets bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+        Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+        statusBarTopPx = bars.top;
+        navBarBottomPx = bars.bottom;
+        sideLeftPx = bars.left;
+        sideRightPx = bars.right;
+        imeBottomPx = ime.bottom;
+        updateBannerOffset(root, webView);
     }
 
     private void scheduleBannerOffsetUpdate(final ViewGroup root, final WebView webView) {
@@ -372,13 +454,16 @@ public class MainActivity extends BridgeActivity {
 
     // Measures the visible top banner (a direct child other than the WebView) and uses its
     // bottom edge as the WebView top margin. Bottom/center overlays and zero-height
-    // containers are ignored, so the margin goes back to 0 when the banner disappears.
+    // containers are ignored. 1.1.10: the top margin is Math.max(statusBarTopPx, bannerBottomPx)
+    // so the room header (banner hidden) and the shell both clear the status bar / cutout,
+    // and bottomMargin clears the navigation bar and the keyboard; left/right margins clear
+    // the display cutout in landscape.
     private void updateBannerOffset(ViewGroup root, WebView webView) {
         int rootHeight = root.getHeight();
         if (rootHeight <= 0) {
             return;
         }
-        int inset = 0;
+        int bannerBottomPx = 0;
         for (int i = 0; i < root.getChildCount(); i++) {
             View child = root.getChildAt(i);
             if (child == webView) {
@@ -402,23 +487,47 @@ public class MainActivity extends BridgeActivity {
             if (top < 0 || bottom <= top || bottom >= rootHeight) {
                 continue;
             }
-            if (bottom > inset) {
-                inset = bottom;
+            // 1.1.10: keep the top banner itself below the status bar / display cutout so the
+            // ad is not drawn under the system bars (applied on the next layout pass; the
+            // resulting bottom edge is then read back here and pushes the WebView down too).
+            keepTopBannerBelowStatusBar(child);
+            if (bottom > bannerBottomPx) {
+                bannerBottomPx = bottom;
             }
         }
-        applyWebViewTopInset(webView, inset);
+        int topPx = Math.max(statusBarTopPx, bannerBottomPx);
+        int bottomPx = Math.max(navBarBottomPx, imeBottomPx);
+        applyWebViewInsets(webView, topPx, bottomPx, sideLeftPx, sideRightPx);
     }
 
-    private void applyWebViewTopInset(WebView webView, int topPx) {
+    // Shifts a TOP banner child down to the status bar / cutout inset via its top margin.
+    private void keepTopBannerBelowStatusBar(View banner) {
+        ViewGroup.LayoutParams params = banner.getLayoutParams();
+        if (!(params instanceof ViewGroup.MarginLayoutParams)) {
+            return;
+        }
+        ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) params;
+        if (margins.topMargin == statusBarTopPx) {
+            return;
+        }
+        margins.topMargin = statusBarTopPx;
+        banner.setLayoutParams(margins);
+    }
+
+    private void applyWebViewInsets(WebView webView, int topPx, int bottomPx, int leftPx, int rightPx) {
         ViewGroup.LayoutParams params = webView.getLayoutParams();
         if (!(params instanceof ViewGroup.MarginLayoutParams)) {
             return;
         }
         ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) params;
-        if (margins.topMargin == topPx) {
+        if (margins.topMargin == topPx && margins.bottomMargin == bottomPx
+                && margins.leftMargin == leftPx && margins.rightMargin == rightPx) {
             return;
         }
         margins.topMargin = topPx;
+        margins.bottomMargin = bottomPx;
+        margins.leftMargin = leftPx;
+        margins.rightMargin = rightPx;
         webView.setLayoutParams(margins);
     }
 
@@ -465,11 +574,33 @@ REQUIRED_TOKENS = (
     "finish();",
     "installBannerOffset",
     "updateBannerOffset",
-    "applyWebViewTopInset",
+    "applyWebViewInsets",
     "setOnHierarchyChangeListener",
     "OnGlobalLayoutListener",
     "CoordinatorLayout.LayoutParams",
     "topMargin",
+    "bottomMargin",
+    # 1.1.10
+    "ViewCompat.setOnApplyWindowInsetsListener",
+    "WindowInsetsCompat",
+    "Type.systemBars()",
+    "Type.displayCutout()",
+    "Type.ime()",
+    "statusBarTopPx",
+    "navBarBottomPx",
+    "sideLeftPx",
+    "sideRightPx",
+    "imeBottomPx",
+    "Math.max(statusBarTopPx, bannerBottomPx)",
+    "Math.max(navBarBottomPx, imeBottomPx)",
+    "keepTopBannerBelowStatusBar",
+    "applyWindowInsets",
+    "requestApplyInsets",
+    "WindowCompat.getInsetsController",
+    "setAppearanceLightStatusBars(false)",
+    "setAppearanceLightNavigationBars(false)",
+    "APP_BG_COLOR",
+    "0xFF0B0E1A",
     # 1.1.9
     "installNavigationGuard",
     "AIHubNative",
@@ -614,6 +745,45 @@ def patch_android_sdk(app_root: pathlib.Path) -> bool:
     return True
 
 
+DARK_THEME_ITEMS = (
+    ("android:windowBackground", "#0b0e1a"),
+    ("android:statusBarColor", "#0b0e1a"),
+    ("android:navigationBarColor", "#0b0e1a"),
+)
+
+
+def patch_styles(app_root: pathlib.Path) -> bool:
+    """styles.xml 의 AppTheme.NoActionBar 를 앱 다크 배경(#0b0e1a)으로 맞춘다 (1.1.10).
+
+    Capacitor 템플릿의 AppTheme.NoActionBar 는 Theme.AppCompat.DayNight.NoActionBar 라
+    밝은 모드에서 창 배경이 흰색이다. edge-to-edge 에서 상태바·내비바 뒤로 창 배경이
+    비치므로 앱·방 페이지와 같은 #0b0e1a 로 맞춘다. styles.xml 이나 해당 style 이 없으면
+    건너뛴다(배경색은 MainActivity 가 decor 배경으로도 칠하므로 실패로 보지 않는다).
+    """
+    styles = app_root / "android" / "app" / "src" / "main" / "res" / "values" / "styles.xml"
+    if not styles.is_file():
+        log("styles.xml 이 없어 테마 배경 패치는 건너뜀")
+        return True
+    text = styles.read_text(encoding="utf-8")
+    block = re.search(r'(<style\s+name="AppTheme\.NoActionBar"[^>]*>)(.*?)(</style>)', text, re.S)
+    if not block:
+        log("styles.xml 에 AppTheme.NoActionBar 가 없어 테마 배경 패치는 건너뜀")
+        return True
+    inner = block.group(2)
+    for name, value in DARK_THEME_ITEMS:
+        item = f'<item name="{name}">{value}</item>'
+        existing = re.compile(r'<item\s+name="' + re.escape(name) + r'">[^<]*</item>')
+        if existing.search(inner):
+            inner = existing.sub(item, inner, count=1)
+        else:
+            inner = inner.rstrip() + "\n        " + item + "\n    "
+    new_text = text[: block.start()] + block.group(1) + inner + block.group(3) + text[block.end():]
+    if new_text != text:
+        styles.write_text(new_text, encoding="utf-8")
+        log("styles.xml AppTheme.NoActionBar 배경·상태바·내비바 색을 #0b0e1a 로 맞춤")
+    return True
+
+
 def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
     """MainActivity·매니페스트·SDK 를 패치한다. 성공하면 0."""
     root = pathlib.Path(__file__).resolve().parent.parent  # app/
@@ -668,11 +838,13 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        log(f"MainActivity 뒤로가기·종료확인·내비게이션 가드 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
+        log(f"MainActivity 뒤로가기·종료확인·내비게이션 가드·인셋 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
 
     if not patch_manifest_security(app_root):
         return 1
     if not patch_android_sdk(app_root):
+        return 1
+    if not patch_styles(app_root):
         return 1
     return 0
 
