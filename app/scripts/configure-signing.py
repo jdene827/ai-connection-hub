@@ -13,8 +13,12 @@
   KEY_ALIAS          키 alias — 없으면 aihub
 
 동작:
-  * 제일 먼저 scripts/patch_main_activity.py 로 MainActivity.java 뒤로가기 패치를 적용한다
-    (서명 시크릿 유무와 관계없이 항상 — CI 에서 `npx cap add android` 뒤에 도는 스크립트가 이것뿐이다).
+  * 제일 먼저 scripts/prepare-build.py --post-sync 를 실행한다(1.1.9). CI 는
+    `npx cap add android && npx cap sync android` 뒤에 이 스크립트를 돌리므로, 그 시점에야
+    생기는 android/app/google-services.json 으로 FCM_ENABLED 를 다시 판정하고 운영 AdMob
+    게시자 일치도 한 번 더 검증한다(워크플로 파일을 고치지 않아도 된다).
+  * 다음으로 scripts/patch_main_activity.py 로 MainActivity·매니페스트(백업/cleartext 차단)·
+    SDK 36 패치를 적용한다(서명 시크릿 유무와 관계없이 항상).
   * KEYSTORE_BASE64 가 비어 있으면 서명은 아무 것도 바꾸지 않고 끝난다(기존 Debug 서명 폴백).
   * 키스토어가 있는데 비밀번호가 없거나, Base64·키스토어가 깨졌으면 1로 끝나
     빌드를 멈춘다(서명이 조용히 틀어진 APK가 나가는 것보다 낫다).
@@ -29,10 +33,21 @@ import shutil
 import subprocess
 import sys
 
-# 같은 scripts/ 폴더의 MainActivity 패치 스크립트. CI 는 `npx cap add android` 뒤에 이
-# 스크립트를 실행하므로, 서명 시크릿 유무와 관계없이 여기서 뒤로가기 패치도 함께 적용한다.
+# 같은 scripts/ 폴더의 스크립트. CI 는 `npx cap add android && npx cap sync android` 뒤에 이
+# 스크립트를 실행하므로, 서명 시크릿 유무와 관계없이 여기서 post-sync 빌드 판정과 네이티브 패치도 함께 한다.
+import importlib.util  # noqa: E402
+
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from patch_main_activity import patch_main_activity  # noqa: E402
+
+
+def run_prepare_build_post_sync() -> int:
+    """scripts/prepare-build.py --post-sync 를 실행한다 (FCM 감지·AdMob 게시자 검증)."""
+    script = pathlib.Path(__file__).resolve().parent / "prepare-build.py"
+    spec = importlib.util.spec_from_file_location("prepare_build", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.main(["--post-sync"])
 
 MARKER = "// ==== AI허브 고정 서명 (자동 주입: app/scripts/configure-signing.py) ===="
 
@@ -110,7 +125,11 @@ def props_escape(value: str) -> str:
 
 
 def main() -> int:
-    # 0) MainActivity 뒤로가기 패치 (android/ 가 새로 만들어진 뒤라야 파일이 있다).
+    # 0-pre) cap sync 뒤 재판정: FCM_ENABLED (google-services.json) + AdMob 게시자 일치.
+    if run_prepare_build_post_sync() != 0:
+        return 1
+
+    # 0) MainActivity·매니페스트·SDK 패치 (android/ 가 새로 만들어진 뒤라야 파일이 있다).
     if patch_main_activity() != 0:
         return 1
 

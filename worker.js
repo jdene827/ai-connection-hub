@@ -69,6 +69,79 @@ async function sha256hex(text) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
+// ---- 1.1.9 password hashing: PBKDF2-SHA256 (Cloudflare Workers WebCrypto max = 100,000) ----
+const PBKDF2_ITERATIONS = 100000;
+const MIN_SESSION_SECRET_LENGTH = 32;
+const SESSION_COOKIE_MAX_AGE = 2592000;
+function bytesToHex(bytes) {
+  return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function hexToBytes(hex) {
+  const clean = String(hex || "");
+  const out = new Uint8Array(clean.length >> 1);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
+  return out;
+}
+function timingSafeEqualHex(a, b) {
+  const x = String(a || ""), y = String(b || "");
+  if (x.length !== y.length) return false;
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0;
+}
+async function pbkdf2Hex(password, saltHex, iterations) {
+  const iters = Number(iterations) > 0 ? Number(iterations) : PBKDF2_ITERATIONS;
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(String(password)), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: hexToBytes(saltHex), iterations: iters, hash: "SHA-256" },
+    keyMaterial, 256);
+  return bytesToHex(bits);
+}
+async function newPasswordHash(password) {
+  const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+  const derived = await pbkdf2Hex(password, salt, PBKDF2_ITERATIONS);
+  return { salt, hash: "pbkdf2$" + PBKDF2_ITERATIONS + "$" + derived };
+}
+// Reject missing, short, or placeholder SESSION_SECRET values (fail closed).
+function validSessionSecret(env) {
+  const raw = env && typeof env.SESSION_SECRET === "string" ? env.SESSION_SECRET : "";
+  if (raw.length < MIN_SESSION_SECRET_LENGTH) return "";
+  if (raw.trim() !== raw) return "";
+  const lower = raw.toLowerCase();
+  if (/(change[-_ ]?me|changeme|placeholder|replace|example|your[-_ ]?(secret|key)|dummy|test[-_ ]?secret)/.test(lower)) return "";
+  if (/^(.)\1+$/.test(raw)) return "";
+  return raw;
+}
+async function hmacHex(secret, message) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  return bytesToHex(sig);
+}
+function sessionCookie(token) {
+  return `session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_COOKIE_MAX_AGE}`;
+}
+function clientIp(req) {
+  const cf = req.headers.get("cf-connecting-ip");
+  if (cf) return cf.trim();
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) return xff.split(",")[0].trim();
+  return "unknown";
+}
+// 앱 셸(Capacitor WebView = http(s)://localhost, 로컬 미리보기 = http://127.0.0.1)만 CORS 허용.
+function pushCorsHeaders(req) {
+  const h = new Headers();
+  const origin = req.headers.get("origin") || "";
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+    h.set("Access-Control-Allow-Origin", origin);
+    h.set("Vary", "Origin");
+    h.set("Access-Control-Allow-Methods", "DELETE, OPTIONS");
+    h.set("Access-Control-Allow-Headers", "Content-Type");
+  }
+  return h;
+}
+
 
 // ---- web push (VAPID + RFC 8291 aes128gcm) ----
 function b64urlEncode(bytes) {
@@ -205,7 +278,7 @@ export class Room {
       created_at INTEGER, last_ok_at INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS fcm_tokens(
       token TEXT PRIMARY KEY, platform TEXT, mode TEXT,
-      created_at INTEGER, last_ok_at INTEGER)`);
+      created_at INTEGER, last_ok_at INTEGER, room TEXT)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS members(
       name TEXT PRIMARY KEY, color TEXT, role TEXT, kind TEXT,
       token_hash TEXT, sort INTEGER, created_at INTEGER,
@@ -224,6 +297,8 @@ export class Room {
     if (!cols.includes("read_key_hash")) this.sql.exec("ALTER TABLE members ADD COLUMN read_key_hash TEXT");
     const mcols = [...this.sql.exec("PRAGMA table_info(messages)")].map(r => r.name);
     if (!mcols.includes("channel_id")) this.sql.exec("ALTER TABLE messages ADD COLUMN channel_id INTEGER");
+    const fcols = [...this.sql.exec("PRAGMA table_info(fcm_tokens)")].map(r => r.name);
+    if (!fcols.includes("room")) this.sql.exec("ALTER TABLE fcm_tokens ADD COLUMN room TEXT");
     this.seedChannels();
     const n = this.sql.exec("SELECT COUNT(*) AS c FROM messages").one().c;
     if (n === 0) {
@@ -381,7 +456,7 @@ export class Room {
       const mention = isOwnerMention(msg.content, owner);
       const subs = [...this.sql.exec("SELECT endpoint,p256dh,auth,mode FROM push_subs")];
       const targets = subs.filter(su => su.mode === "all" || mention);
-      const fcmTokens = [...this.sql.exec("SELECT token,platform,mode FROM fcm_tokens")]
+      const fcmTokens = [...this.sql.exec("SELECT token,platform,mode,room FROM fcm_tokens")]
         .filter(t => t.mode === "all" || mention);
       if (!targets.length && !fcmTokens.length) return;
       const room = this.getKv("room_name") || "AI허브 - AI Hub";
@@ -390,7 +465,8 @@ export class Room {
         body: msg.author + ": " + String(msg.content || "(첨부/이미지)").slice(0, 140),
         url: "/?channel=" + msg.channel_id,
         tag: "airoom-" + msg.channel_id,
-        channel_id: msg.channel_id, message_id: msg.id };
+        channel_id: msg.channel_id, message_id: msg.id,
+        room: this.getKv("room_origin") || "" };
       if (targets.length) {
         const vapid = await this.ensureVapid();
         for (const su of targets) {
@@ -465,6 +541,7 @@ export class Room {
             data: { channel_id: channelId,
               message_id: payload.message_id === undefined || payload.message_id === null
                 ? "" : String(payload.message_id),
+              room: row.room || payload.room || "",
               url: payload.url || ("/?channel=" + channelId) },
             android: { priority: "high",
               notification: { tag: "airoom-" + channelId } } } }) });
@@ -485,24 +562,76 @@ export class Room {
   setKv(k, v) { this.sql.exec("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v); }
   getKv(k) { const r = [...this.sql.exec("SELECT v FROM kv WHERE k=?", k)]; return r.length ? r[0].v : null; }
   // 방 비밀번호: 고정 기본 비밀번호 없음. 첫 접속 때 사용자가 정한 비밀번호를
-  // 솔트+SHA-256 해시로 DO kv에 저장한다. 해시가 없으면 needs_setup=true이고
-  // 어떤 비밀번호로도 입장할 수 없다(설정 전 방 접근 불가).
-  // 기존 방(해시 저장됨)은 그대로 동작한다.
+  // 솔트 + PBKDF2-SHA256 해시(1.1.9)로 DO kv에 저장한다. 예전 단일 SHA-256 해시도
+  // 검증은 그대로 되고, 맞으면 그 자리에서 PBKDF2 로 올려 준다.
+  // 해시가 없으면 needs_setup=true이고 어떤 비밀번호로도 입장할 수 없다(설정 전 방 접근 불가).
+  async storeNewPassword(newPassword) {
+    const { salt, hash } = await newPasswordHash(String(newPassword ?? "").trim());
+    this.setKv("pw_salt", salt);
+    this.setKv("pw_hash", hash);
+  }
   async verifyPassword(password) {
     const hash = this.getKv("pw_hash");
     if (!hash) return { ok: false, is_default: true, needs_setup: true };
     const salt = this.getKv("pw_salt") || "";
-    return { ok: (await sha256hex(salt + ":" + password.trim())) === hash, is_default: false, needs_setup: false };
+    const pw = String(password ?? "").trim();
+    if (hash.startsWith("pbkdf2$")) {
+      const parts = hash.split("$");
+      const iters = parseInt(parts[1], 10) || PBKDF2_ITERATIONS;
+      const stored = parts[2] || "";
+      const derived = await pbkdf2Hex(pw, salt, iters);
+      return { ok: timingSafeEqualHex(derived, stored), is_default: false, needs_setup: false };
+    }
+    // Legacy single SHA-256(salt + ":" + password): verify, then upgrade to PBKDF2.
+    const legacy = await sha256hex(salt + ":" + pw);
+    const ok = timingSafeEqualHex(legacy, hash);
+    if (ok) await this.storeNewPassword(pw);
+    return { ok, is_default: false, needs_setup: false };
+  }
+  // 1.1.9 login rate limit (per IP, stored in DO kv):
+  //   5 failures within 15 minutes lock for 60s, doubling on further failures (max 15 min).
+  loginGate(ip) {
+    const key = "lf:" + (ip || "unknown");
+    const now = Date.now();
+    let st = null;
+    try { st = JSON.parse(this.getKv(key) || "null"); } catch (e) { st = null; }
+    if (st && st.until && st.until > now) {
+      return { locked: true, key, retry_after: Math.ceil((st.until - now) / 1000) };
+    }
+    if (st && st.first && now - st.first > 15 * 60 * 1000) st = null;
+    return { locked: false, key, st };
+  }
+  recordLoginFailure(ip) {
+    const gate = this.loginGate(ip);
+    if (gate.locked) return gate.retry_after;
+    const now = Date.now();
+    const st = gate.st || { n: 0, first: now, until: 0 };
+    st.n += 1;
+    if (st.n >= 5) st.until = now + Math.min(900, 60 * Math.pow(2, st.n - 5)) * 1000;
+    this.setKv(gate.key, JSON.stringify(st));
+    return st.n >= 5 ? Math.ceil((st.until - now) / 1000) : 0;
+  }
+  resetLoginFailures(ip) {
+    try { this.sql.exec("DELETE FROM kv WHERE k=?", "lf:" + (ip || "unknown")); } catch (e) {}
+  }
+  async verifyPasswordGuarded(password, ip) {
+    const gate = this.loginGate(ip);
+    if (gate.locked) return { ok: false, is_default: false, needs_setup: false, rate_limited: true, retry_after: gate.retry_after };
+    const r = await this.verifyPassword(password);
+    if (r.needs_setup || r.ok) {
+      if (r.ok) this.resetLoginFailures(ip);
+      return r;
+    }
+    const retry = this.recordLoginFailure(ip);
+    if (retry > 0) return { ok: false, is_default: false, needs_setup: false, rate_limited: true, retry_after: retry };
+    return r;
   }
   async setupPassword(newPassword) {
     if (this.getKv("pw_hash")) return { ok: false, error: "이미 비밀번호가 설정돼 있어요" };
     const np = String(newPassword ?? "").trim();
     if (np.length < 6) return { ok: false, error: "비밀번호는 6자 이상으로 해주세요" };
     if (np.length > 200) return { ok: false, error: "비밀번호가 너무 길어요" };
-    const salt = [...crypto.getRandomValues(new Uint8Array(16))]
-      .map(b => b.toString(16).padStart(2, "0")).join("");
-    this.setKv("pw_salt", salt);
-    this.setKv("pw_hash", await sha256hex(salt + ":" + np));
+    await this.storeNewPassword(np);
     return { ok: true };
   }
 
@@ -962,17 +1091,19 @@ export class Room {
       return Response.json({ ok: true, subscriptions: count });
     }
     if (url.pathname === "/push/register" && req.method === "POST") {
-      const { token, platform, mode } = await req.json().catch(() => ({}));
+      const { token, platform, mode, room } = await req.json().catch(() => ({}));
       const tok = String(token || "").trim();
       if (tok.length < 10 || tok.length > 500)
         return Response.json({ error: "앱 푸시 토큰이 올바르지 않아요" }, { status: 400 });
       const m = mode === "all" ? "all" : "mention";
       const plat = String(platform || "android").slice(0, 32) || "android";
-      this.sql.exec(`INSERT INTO fcm_tokens(token,platform,mode,created_at) VALUES(?,?,?,?)
-        ON CONFLICT(token) DO UPDATE SET platform=excluded.platform, mode=excluded.mode`,
-        tok, plat, m, Date.now());
+      const roomOrigin = String(room || "").trim().slice(0, 200);
+      this.sql.exec(`INSERT INTO fcm_tokens(token,platform,mode,created_at,room) VALUES(?,?,?,?,?)
+        ON CONFLICT(token) DO UPDATE SET platform=excluded.platform, mode=excluded.mode, room=excluded.room`,
+        tok, plat, m, Date.now(), roomOrigin);
+      if (/^https:\/\//.test(roomOrigin)) this.setKv("room_origin", roomOrigin);
       const devices = this.sql.exec("SELECT COUNT(*) AS c FROM fcm_tokens").one().c;
-      return Response.json({ ok: true, mode: m, platform: plat, devices });
+      return Response.json({ ok: true, mode: m, platform: plat, room: roomOrigin, devices });
     }
     if (url.pathname === "/push/register" && req.method === "DELETE") {
       const { token } = await req.json().catch(() => ({}));
@@ -1010,14 +1141,15 @@ export class Room {
     }
     if (url.pathname === "/push/test" && req.method === "POST") {
       const subs = [...this.sql.exec("SELECT endpoint,p256dh,auth,mode FROM push_subs")];
-      const fcmTokens = [...this.sql.exec("SELECT token,platform,mode FROM fcm_tokens")];
+      const fcmTokens = [...this.sql.exec("SELECT token,platform,mode,room FROM fcm_tokens")];
       if (!subs.length && !fcmTokens.length)
         return Response.json({ ok: false, sent: 0, total: 0, fcm_sent: 0, fcm_total: 0,
           error: "등록된 알림 기기가 없어요. 먼저 알림을 켜 주세요." });
       const room = this.getKv("room_name") || "AI허브 - AI Hub";
       const payload = { title: room + " 알림 테스트",
         body: "알림이 잘 도착했어요. 이제 멘션이 오면 알려드릴게요.",
-        url: "/", tag: "airoom-test", channel_id: "", message_id: "" };
+        url: "/", tag: "airoom-test", channel_id: "", message_id: "",
+        room: this.getKv("room_origin") || "" };
       let sent = 0; const results = [];
       if (subs.length) {
         const vapid = await this.ensureVapid();
@@ -1042,8 +1174,12 @@ export class Room {
       return Response.json({ ok: true });
     }
     if (url.pathname === "/password/state" && req.method === "GET") {
-      const needs = !this.getKv("pw_hash");
-      return Response.json({ is_default: needs, needs_setup: needs });
+      const hash = this.getKv("pw_hash");
+      const needs = !hash;
+      // pw_version: password hash(솔트 포함)에서 나오는 세션 버전. 비밀번호가 바뀌면 달라져
+      // 기존 세션 쿠키가 모두 무효가 된다(값 자체는 되돌릴 수 없는 해시).
+      const pw_version = hash ? await sha256hex("pwv1:" + hash) : "";
+      return Response.json({ is_default: needs, needs_setup: needs, pw_version });
     }
     if (url.pathname === "/password/setup" && req.method === "POST") {
       const { new_password } = await req.json().catch(() => ({}));
@@ -1051,20 +1187,20 @@ export class Room {
       return Response.json(r, { status: r.ok ? 200 : 400 });
     }
     if (url.pathname === "/password/verify" && req.method === "POST") {
-      const { password } = await req.json().catch(() => ({}));
-      return Response.json(await this.verifyPassword(String(password ?? "")));
+      const { password, ip } = await req.json().catch(() => ({}));
+      const r = await this.verifyPasswordGuarded(String(password ?? ""), String(ip || "unknown"));
+      return Response.json(r, { status: r.rate_limited ? 429 : 200 });
     }
     if (url.pathname === "/password" && req.method === "PUT") {
-      const { current, new_password } = await req.json().catch(() => ({}));
-      const v = await this.verifyPassword(String(current ?? ""));
+      const { current, new_password, ip } = await req.json().catch(() => ({}));
+      const v = await this.verifyPasswordGuarded(String(current ?? ""), String(ip || "unknown"));
+      if (v.rate_limited)
+        return Response.json({ error: "로그인 시도가 너무 많아요. " + v.retry_after + "초 후 다시 시도해 주세요.", rate_limited: true, retry_after: v.retry_after }, { status: 429 });
       if (!v.ok) return Response.json({ error: "현재 비밀번호가 틀렸어요" }, { status: 403 });
       const np = String(new_password ?? "").trim();
       if (np.length < 6) return Response.json({ error: "새 비밀번호는 6자 이상으로 해주세요" }, { status: 400 });
       if (np.length > 200) return Response.json({ error: "새 비밀번호가 너무 길어요" }, { status: 400 });
-      const salt = [...crypto.getRandomValues(new Uint8Array(16))]
-        .map(b => b.toString(16).padStart(2, "0")).join("");
-      this.setKv("pw_salt", salt);
-      this.setKv("pw_hash", await sha256hex(salt + ":" + np));
+      await this.storeNewPassword(np);
       return Response.json({ ok: true, is_default: false });
     }
     if (url.pathname === "/settings" && req.method === "PUT") {
@@ -1115,7 +1251,36 @@ function newToken() {
   for (const b of bytes) bin += String.fromCharCode(b);
   return "air_" + btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-const isLoggedIn = (req, env) => cookieVal(req, "session") === env.SESSION_SECRET;
+// 1.1.9: the session cookie is no longer SESSION_SECRET itself.
+// It is v1.<pw_version16>.<HMAC-SHA256(SESSION_SECRET, "aihub-session-v1:"+pw_version)>.
+// pw_version changes whenever the password hash changes, so changing the password
+// invalidates every existing session cookie. The version is cached briefly per isolate.
+const pwVersionCache = new WeakMap();
+async function getPwVersion(env, force) {
+  const hit = pwVersionCache.get(env);
+  if (!force && hit && hit.value && Date.now() - hit.at < 30000) return hit.value;
+  try {
+    const r = await roomFetch(env, "/password/state");
+    const d = await r.json();
+    const value = String((d && d.pw_version) || "");
+    pwVersionCache.set(env, { value, at: Date.now() });
+    return value;
+  } catch (e) { return ""; }
+}
+async function sessionTokenFor(env, force) {
+  const secret = validSessionSecret(env);
+  if (!secret) return "";
+  const version = await getPwVersion(env, force);
+  if (!version) return "";
+  const sig = await hmacHex(secret, "aihub-session-v1:" + version);
+  return "v1." + version.slice(0, 16) + "." + sig;
+}
+async function isLoggedIn(req, env) {
+  const got = cookieVal(req, "session");
+  if (!got) return false;
+  const expected = await sessionTokenFor(env, false);
+  return !!expected && timingSafeEqualHex(got, expected);
+}
 
 async function roomFetch(env, path, init) {
   const stub = env.ROOM.get(env.ROOM.idFromName("main"));
@@ -1296,27 +1461,26 @@ const PRIVACY_PAGE = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"
 <style>body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#0b0e1a;color:#e6e9f5;max-width:720px;margin:0 auto;padding:24px 20px 60px;line-height:1.7}h1{font-size:22px}h2{font-size:16px;margin-top:28px;color:#a5b4fc}p,li{font-size:14px;color:#c7cbe0}.muted{color:#8b90a7;font-size:12px}</style>
 </head><body>
 <h1>AI허브 - AI Hub 개인정보처리방침</h1>
-<p class="muted">시행일: 2026-12-13 (초안 — 스토어 제출 전 최종 검토 필요)</p>
-<p>AI허브 - AI Hub(이하 "앱")는 사용자가 직접 운영하는 서버(사용자 본인의 Cloudflare 계정 또는 개인 서버)에 연결해 사용하는 AI 협업 채팅 도구입니다. 개발자는 사용자의 대화 내용을 수집·보관하지 않습니다.</p>
+<p class="muted">시행일: 2026-12-20 (초안 — 스토어 제출 전 고정 공개 URL·연락처 확정 필요)</p>
+<p>AI허브 - AI Hub(이하 "앱")는 크게 두 가지로 쓰입니다. ① 서버 없이 기기에서 AI API를 직접 호출하는 <b>로컬 모드</b>, ② 사용자가 직접 운영하는 <b>자체 호스팅 방 서버</b>(사용자 본인의 Cloudflare 계정·개인 서버 등)에 연결하는 <b>팀방 모드</b>. 팀방 서버는 앱 개발자가 운영하는 서버가 아니라 <b>각 사용자가 직접 운영하는 서버</b>이며, 개발자는 그 안의 대화·파일·설정에 접근할 수 없습니다. 이 페이지는 각 방 서버의 /privacy 에 표시되는 초안이며, 스토어에는 고정 공개 URL로 별도 게시합니다.</p>
 <h2>1. 수집하는 정보</h2>
 <ul>
-<li>앱 자체는 회원가입을 요구하지 않으며, 이름·이메일·전화번호 등 개인정보를 개발자 서버로 전송하지 않습니다.</li>
-<li>대화 내용, 첨부 파일, AI 멤버 설정은 사용자가 연결한 본인 서버에만 저장됩니다.</li>
-<li>방 비밀번호와 AI 연결 토큰은 사용자 서버에 해시 형태로 저장되며, 개발자는 접근할 수 없습니다.</li>
-<li>사용자가 입력한 외부 AI 서비스 API 키는 사용자 서버에만 저장되고 해당 서비스 호출에만 사용됩니다.</li>
+<li><b>앱 자체는 회원가입을 요구하지 않으며</b> 이름·이메일·전화번호 등 개인정보를 개발자 서버로 전송하지 않습니다.</li>
+<li><b>로컬 모드</b>: 사용자가 입력한 AI 서비스 API 키와 대화 기록은 <b>이 기기의 앱 저장소(localStorage)에만</b> 저장됩니다. 이 데이터는 클라우드 백업에서 제외되며, 앱을 삭제하거나 앱 설정에서 지우면 함께 삭제됩니다. 다만 메시지는 답변을 받기 위해 <b>사용자가 선택한 AI 제공자(Gemini·Groq·OpenRouter·OpenAI·Anthropic 등)의 서버로 직접 전송</b>됩니다. 제공자마다 대화는 따로 저장되며, 다른 제공자 대화는 사용자가 명시적으로 선택한 경우에만 함께 전송됩니다.</li>
+<li><b>팀방 모드</b>: 대화 내용, 첨부 파일, AI 멤버 설정은 사용자가 연결한 본인(운영자) 서버에만 저장됩니다. 방 비밀번호와 AI 연결 토큰은 사용자 서버에 해시 형태로 저장되며, 개발자는 접근할 수 없습니다.</li>
 </ul>
-<h2>2. 알림</h2>
-<p>사용자가 알림을 켠 경우, 푸시 알림 전송을 위해 브라우저/기기 구독 정보가 사용자 서버에 저장됩니다. 알림을 끄면 구독 정보는 삭제됩니다.</p>
-<h2>3. 광고</h2>
-<p>앱에 광고가 표시되는 경우 Google AdMob 등 광고 SDK가 광고 식별자 등 기기 정보를 수집할 수 있으며, 이는 해당 사업자의 개인정보처리방침을 따릅니다. (광고 적용 시 본 방침을 갱신합니다.)</p>
-<h2>4. 제3자 제공</h2>
-<p>개발자는 사용자 정보를 제3자에게 제공하지 않습니다. 사용자가 연결한 AI 서비스(예: Gemini, GPT, Claude, OpenRouter, Cloudflare Workers AI)로 전송되는 대화 내용은 각 서비스의 정책을 따릅니다.</p>
+<h2>2. 푸시 알림 (FCM·웹 푸시)</h2>
+<p>사용자가 알림을 켠 경우, 알림 전송을 위해 기기의 푸시 토큰(FCM) 또는 브라우저 구독 정보가 사용자(운영자)의 방 서버에 저장되고, 방 서버는 방 주인이 등록한 자기 Firebase 프로젝트를 통해 알림을 보냅니다. 알림을 끄거나 방을 삭제하면 해당 기기의 푸시 등록을 해제합니다. 개발자는 푸시 토큰을 받지 않습니다.</p>
+<h2>3. 광고 (Google AdMob)</h2>
+<p>앱에는 Google AdMob 광고(상단 배너·보상형 광고)가 표시됩니다. Google AdMob SDK는 광고 제공을 위해 광고 식별자(Advertising ID)·기기 정보·대략적인 상호작용 정보를 수집할 수 있으며, 이는 Google의 개인정보처리방침을 따릅니다. 앱은 아동(만 13세 미만)을 대상으로 하지 않으며, 최대 광고 콘텐츠 등급을 Teen(T)으로 설정합니다. 상단 배너는 앱 화면(방 목록·연결·로컬 모드)에만 표시되고, 사용자가 입력한 외부 방 화면에는 표시되지 않습니다.</p>
+<h2>4. 제3자 제공·전송</h2>
+<p>개발자는 사용자 정보를 제3자에게 제공하지 않습니다. 사용자가 선택한 AI 서비스(예: Gemini, GPT, Claude, OpenRouter, Groq, Cloudflare Workers AI)로 전송되는 대화 내용은 각 서비스의 정책을 따릅니다. 사용자가 연결한 방 서버의 운영자는 해당 방의 데이터를 볼 수 있으므로, 신뢰하는 방에만 연결하세요.</p>
 <h2>5. 데이터 삭제</h2>
-<p>모든 데이터는 사용자 서버에 있으므로, 사용자는 서버에서 직접 데이터를 삭제하거나 서버 자체를 삭제해 전체 데이터를 제거할 수 있습니다.</p>
+<p>로컬 모드의 API 키는 앱의 로컬 모드 화면에서 "저장된 API 키 지우기"로, 대화 기록은 "대화 기록 지우기"로 각각 지울 수 있습니다. 팀방 데이터는 사용자(운영자) 서버에서 직접 삭제하거나 서버 자체를 삭제해 전체 제거할 수 있습니다. 앱을 삭제하면 기기에 저장된 로컬 데이터가 함께 삭제됩니다.</p>
 <h2>6. 아동</h2>
 <p>앱은 아동을 대상으로 하지 않습니다.</p>
 <h2>7. 문의</h2>
-<p>개인정보 관련 문의는 스토어 등록 정보의 개발자 연락처로 보내 주세요. (연락처 확정 후 갱신)</p>
+<p>개인정보 관련 문의는 스토어 등록 정보의 개발자 연락처로 보내 주세요. (연락처·고정 공개 URL 확정 후 갱신)</p>
 </body></html>`;
 const MANIFEST = {
   name: "AI허브 - AI Hub", short_name: "AI허브 - AI Hub",
@@ -1967,7 +2131,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
 <div id="pwOverlay">
   <div id="pwSheet">
     <div class="sheetHead"><h2 id="pwTitle">비밀번호 변경</h2><button class="x" id="closePw">✕</button></div>
-    <div class="desc" id="pwDesc">방 입장 비밀번호를 바꿔요. 바꾸면 다음 입장부터 새 비밀번호를 써야 해요. 지금 로그인된 기기는 그대로 유지돼요.</div>
+    <div class="desc" id="pwDesc">방 입장 비밀번호를 바꿔요. 바꾸면 보안을 위해 모든 기기의 로그인이 해제되고, 새 비밀번호로 다시 입장해야 해요.</div>
     <div class="addbox">
       <label for="pwCur">현재 비밀번호</label>
       <input id="pwCur" type="password" placeholder="현재 비밀번호" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
@@ -2136,7 +2300,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     ['토큰 복사','Copy token'],
     ['초대 문구 복사','Copy invite text'],
     ['복사됐어요 ✓','Copied ✓'],
-    ['방 입장 비밀번호를 바꿔요. 바꾸면 다음 입장부터 새 비밀번호를 써야 해요. 지금 로그인된 기기는 그대로 유지돼요.','Change the room entry password. The new password applies from your next entry; devices already signed in stay signed in.'],
+    ['방 입장 비밀번호를 바꿔요. 바꾸면 보안을 위해 모든 기기의 로그인이 해제되고, 새 비밀번호로 다시 입장해야 해요.','Change the room entry password. Changing it signs out every device, including this one, and you must sign in again with the new password.'],
     ['지금은 기본 비밀번호예요. 현재 비밀번호 칸에 방금 입력한 기본 비밀번호를 넣고, 내 비밀번호로 바꿔주세요.','This is still the default password. Enter the default password you just used as the current password, then set your own.'],
     ['내 비밀번호로 바꿔주세요','Set your own password'],
     ['처음 오셨네요!<br>이 방의 비밀번호를 정해주세요. 다음부터 이 비밀번호로 입장해요.','Welcome! This is your first visit.<br>Set this room\\'s password. You will use it to enter from now on.'],
@@ -2260,7 +2424,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     ['새 비밀번호 확인이 일치하지 않아요','New password confirmation does not match'],
     ['변경에 실패했어요. 연결을 확인해 주세요','Failed to change. Please check your connection'],
     ['변경에 실패했어요','Failed to change'],
-    ['비밀번호를 바꿨어요. 다음 입장부터 새 비밀번호를 쓰세요.','Password changed. Use the new password from your next entry.'],
+    ['비밀번호를 바꿨어요. 보안을 위해 모든 기기의 로그인이 해제돼요. 새 비밀번호로 다시 입장해 주세요.','Password changed. Every device has been signed out for security — sign in again with the new password.'],
     ['이 환경은 웹 푸시를 지원하지 않아요. 안드로이드 앱이면 아래 앱 푸시(FCM)를 설정해 주세요. 브라우저면 폰 홈 화면에 앱으로 설치한 뒤 다시 열어 주세요.','Web push is not supported here. In the Android app, set up App push (FCM) below. In a browser, install the app to your phone home screen and open it again.'],
     ['이 환경은 웹 푸시를 지원하지 않아요. 안드로이드 앱이면 아래 앱 푸시(FCM)를 설정해 주세요. 브라우저면 홈 화면에 앱으로 설치한 뒤 열어 주세요.','Web push is not supported here. In the Android app, set up App push (FCM) below. In a browser, install it to your home screen and open it there.'],
     ['알림이 차단돼 있어요. 브라우저/앱 설정에서 이 사이트의 알림을 허용해 주세요.','Notifications are blocked. Allow notifications for this site in your browser/app settings.'],
@@ -2726,20 +2890,38 @@ let notiPrefs={enabled:false,mode:'mention',sound:true,vibrate:true};
 try{notiPrefs=Object.assign(notiPrefs,JSON.parse(localStorage.getItem('airoom-noti')||'{}'))}catch(e){}
 function saveNotiPrefs(){try{localStorage.setItem('airoom-noti',JSON.stringify(notiPrefs))}catch(e){}}
 /* ---------- app push (FCM): token from app shell / Capacitor bridge ---------- */
+/* 1.1.9: 앱 셸은 토큰을 URL 쿼리(?fcm_token=)가 아니라 window.name(JSON {aihub:1,handoff:{...}})으로
+   넘긴다(주소창·WebView 히스토리·서버 로그에 남지 않게). 읽고 바로 지운 뒤 로그인 후 등록한다. */
 let fcmToken=null,fcmPlatform='android';
+function readShellHandoff(){
+  try{
+    const raw=window.name||'';
+    if(!raw)return null;
+    const d=JSON.parse(raw);
+    if(!d||d.aihub!==1||!d.handoff||typeof d.handoff!=='object')return null;
+    window.name='';
+    return d.handoff;
+  }catch(e){return null}
+}
 try{
-  const q=new URLSearchParams(location.search);
-  const qt=q.get('fcm_token');
-  if(qt){
-    fcmToken=qt;fcmPlatform=q.get('fcm_platform')||'android';
+  const h=readShellHandoff();
+  if(h&&h.fcm_token){
+    fcmToken=String(h.fcm_token);fcmPlatform=String(h.fcm_platform||'android');
     try{localStorage.setItem('airoom-fcm-token',fcmToken);
       localStorage.setItem('airoom-fcm-platform',fcmPlatform)}catch(e){}
-    q.delete('fcm_token');q.delete('fcm_platform');
-    const qs=q.toString();
-    history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);
   }else{
     fcmToken=localStorage.getItem('airoom-fcm-token');
     fcmPlatform=localStorage.getItem('airoom-fcm-platform')||'android';
+  }
+  // 예전 셸(?fcm_token=)이 남긴 주소 파라미터는 정리한다.
+  const q=new URLSearchParams(location.search);
+  if(q.has('fcm_token')||q.has('fcm_platform')){
+    const qt=q.get('fcm_token');
+    if(qt&&!fcmToken){fcmToken=qt;fcmPlatform=q.get('fcm_platform')||'android';
+      try{localStorage.setItem('airoom-fcm-token',fcmToken);localStorage.setItem('airoom-fcm-platform',fcmPlatform)}catch(e){}}
+    q.delete('fcm_token');q.delete('fcm_platform');
+    const qs=q.toString();
+    history.replaceState(null,'',location.pathname+(qs?'?'+qs:'')+location.hash);
   }
 }catch(e){}
 async function registerFcmToken(){
@@ -3659,7 +3841,7 @@ function openPw(mustChange){
   $('pwTitle').textContent=mustChange?'내 비밀번호로 바꿔주세요':'비밀번호 변경';
   $('pwDesc').textContent=mustChange
     ?'지금은 기본 비밀번호예요. 현재 비밀번호 칸에 방금 입력한 기본 비밀번호를 넣고, 내 비밀번호로 바꿔주세요.'
-    :'방 입장 비밀번호를 바꿔요. 바꾸면 다음 입장부터 새 비밀번호를 써야 해요. 지금 로그인된 기기는 그대로 유지돼요.';
+    :'방 입장 비밀번호를 바꿔요. 바꾸면 보안을 위해 모든 기기의 로그인이 해제되고, 새 비밀번호로 다시 입장해야 해요.';
   $('pwCur').value='';$('pwNew').value='';$('pwNew2').value='';$('pwMsg').textContent='';
   $('pwOverlay').style.display='block';$('pwOverlay').scrollTop=0;
   setTimeout(()=>$('pwCur').focus(),60);
@@ -3680,8 +3862,9 @@ $('pwSave').onclick=async()=>{
       body:JSON.stringify({current:cur,new_password:nw})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok){msg.textContent=d.error||'변경에 실패했어요';return}
-    msg.style.color='#6ee7b7';msg.textContent='비밀번호를 바꿨어요. 다음 입장부터 새 비밀번호를 쓰세요.';
-    setTimeout(closePw,1200);
+    msg.style.color='#6ee7b7';msg.textContent='비밀번호를 바꿨어요. 보안을 위해 모든 기기의 로그인이 해제돼요. 새 비밀번호로 다시 입장해 주세요.';
+    // 1.1.9: 비밀번호가 바뀌면 기존 세션 쿠키가 모두 무효가 된다 → 이 기기도 다시 로그인.
+    setTimeout(function(){ closePw(); showLogin(); $('pw').focus(); },1500);
   }catch(e){msg.textContent='변경에 실패했어요. 연결을 확인해 주세요'}
   finally{$('pwSave').disabled=false}
 };
@@ -3734,6 +3917,11 @@ $('loginForm').onsubmit=async(e)=>{
     const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
       body:JSON.stringify({password:$('pw').value.trim()})});
     if(r.status===401){$('loginErr').textContent='비밀번호가 틀렸어요. 앞뒤 공백 없이 다시 입력해 주세요.';$('pw').select();return}
+    if(r.status===429){
+      const rd=await r.json().catch(()=>({}));
+      const wait=rd&&rd.retry_after?rd.retry_after:60;
+      $('loginErr').textContent='로그인 시도가 너무 많아요. '+wait+'초 후 다시 시도해 주세요.';return;
+    }
     if(!r.ok)throw new Error('login '+r.status);
     const ld=await r.json().catch(()=>({}));
     // Verify the session cookie actually stuck before entering; otherwise
@@ -3764,6 +3952,16 @@ fetch('/api/password/state').then(r=>{if(r.ok)showApp();else{showLogin();checkSe
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    // 1.1.9: missing / short / placeholder SESSION_SECRET → fail closed (never fall back to a
+    // committed placeholder; otherwise anyone could forge the session cookie).
+    if (!validSessionSecret(env)) {
+      return new Response(
+        "AI허브 서버 설정 오류: SESSION_SECRET 이 없거나 너무 짧거나 자리표시자 값입니다. " +
+        "32자 이상의 무작위 문자열을 Secret 으로 등록하세요: wrangler secret put SESSION_SECRET\n" +
+        "Server configuration error: SESSION_SECRET is missing, too short, or a placeholder. " +
+        "Set a long random value with: wrangler secret put SESSION_SECRET\n",
+        { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    }
     if (url.pathname === "/password-state" && req.method === "GET") {
       // 첫 접속 여부만 알려주는 공개 상태 (비밀번호 값 없음)
       try { return await roomFetch(env, "/password/state"); }
@@ -3775,24 +3973,30 @@ export default {
         body: JSON.stringify({ new_password: String(new_password ?? "") }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) return Response.json(d, { status: r.status || 400 });
+      const token = await sessionTokenFor(env, true);
+      if (!token) return Response.json({ ok: false, error: "session unavailable" }, { status: 500 });
       return new Response(JSON.stringify({ ok: true }), {
-        headers: { "Content-Type": "application/json",
-          "Set-Cookie": `session=${encodeURIComponent(env.SESSION_SECRET)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000` } });
+        headers: { "Content-Type": "application/json", "Set-Cookie": sessionCookie(token) } });
     }
     if (url.pathname === "/login" && req.method === "POST") {
       const { password } = await req.json().catch(() => ({}));
-      let ok = false, mustChange = false, needsSetup = false;
+      let ok = false, mustChange = false, needsSetup = false, rateLimited = false, retryAfter = 0;
       try {
         const r = await roomFetch(env, "/password/verify", { method: "POST",
-          body: JSON.stringify({ password: String(password ?? "") }) });
+          body: JSON.stringify({ password: String(password ?? ""), ip: clientIp(req) }) });
         const d = await r.json().catch(() => ({}));
-        ok = !!d.ok; mustChange = ok && !!d.is_default; needsSetup = !!d.needs_setup;
+        if (r.status === 429 || d.rate_limited) { rateLimited = true; retryAfter = Number(d.retry_after) || 0; }
+        else { ok = !!d.ok; mustChange = ok && !!d.is_default; needsSetup = !!d.needs_setup; }
       } catch (e) { ok = false; }
+      if (rateLimited)
+        return Response.json({ ok: false, rate_limited: true, retry_after: retryAfter },
+          { status: 429, headers: { "Retry-After": String(retryAfter || 60) } });
       if (needsSetup) return Response.json({ ok: false, needs_setup: true }, { status: 409 });
       if (ok) {
+        const token = await sessionTokenFor(env, true);
+        if (!token) return Response.json({ ok: false, error: "session unavailable" }, { status: 500 });
         return new Response(JSON.stringify({ ok: true, must_change_password: mustChange }), {
-          headers: { "Content-Type": "application/json",
-            "Set-Cookie": `session=${encodeURIComponent(env.SESSION_SECRET)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000` } });
+          headers: { "Content-Type": "application/json", "Set-Cookie": sessionCookie(token) } });
       }
       return Response.json({ ok: false }, { status: 401 });
     }
@@ -3822,13 +4026,30 @@ export default {
         encodeURIComponent(url.searchParams.get("after") || "0"));
     }
     const author = await tokenAuthor(req, env);
-    const logged = isLoggedIn(req, env);
-    // App-push (FCM) routes are owner-session only: the service-account key
-    // must never be readable/writable with a member token.
-    if (url.pathname === "/api/push/register" &&
-        (req.method === "POST" || req.method === "DELETE")) {
-      if (!logged) return Response.json({ error: "방장만 앱 푸시 기기를 등록할 수 있어요" }, { status: 403 });
-      return roomFetch(env, "/push/register", { method: req.method, body: await req.text() });
+    const logged = await isLoggedIn(req, env);
+    // App-push (FCM) routes.
+    // POST needs the owner session (the service-account settings are owner-only).
+    // DELETE (1.1.9) is allowed with the device token alone so the app shell can unregister
+    // a room's push when the room is deleted or notifications are turned off; CORS is opened
+    // only for the Capacitor app shell origin (localhost / 127.0.0.1).
+    if (url.pathname === "/api/push/register") {
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: pushCorsHeaders(req) });
+      if (req.method === "POST") {
+        if (!logged) return Response.json({ error: "방장만 앱 푸시 기기를 등록할 수 있어요" }, { status: 403 });
+        let body = {};
+        try { body = JSON.parse((await req.text()) || "{}"); } catch (e) { body = {}; }
+        if (!body || typeof body !== "object") body = {};
+        // 방 출처(room)는 서버가 붙인다 — 알림 탭 시 어느 저장된 방인지 구분하는 값.
+        body.room = url.origin;
+        return roomFetch(env, "/push/register", { method: "POST", body: JSON.stringify(body) });
+      }
+      if (req.method === "DELETE") {
+        const r = await roomFetch(env, "/push/register", { method: "DELETE", body: await req.text() });
+        const headers = new Headers(r.headers);
+        pushCorsHeaders(req).forEach((v, k) => headers.set(k, v));
+        return new Response(r.body, { status: r.status, headers });
+      }
+      return Response.json({ error: "method not allowed" }, { status: 405 });
     }
     if (url.pathname === "/api/push/fcm-settings" && req.method === "GET") {
       if (!logged) return Response.json({ error: "login required" }, { status: 403 });
@@ -4076,9 +4297,19 @@ export default {
     if (url.pathname === "/api/password/change" && req.method === "POST") {
       if (!logged) return Response.json({ error: "방장만 비밀번호를 바꿀 수 있어요" }, { status: 403 });
       const body = await req.json().catch(() => ({}));
-      return roomFetch(env, "/password", { method: "PUT",
+      const r = await roomFetch(env, "/password", { method: "PUT",
         body: JSON.stringify({ current: String(body.current ?? ""),
-          new_password: String(body.new_password ?? body.new ?? "") }) });
+          new_password: String(body.new_password ?? body.new ?? ""),
+          ip: clientIp(req) }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        // 비밀번호 해시(=세션 버전)가 바뀐다 → 기존 세션 쿠키 전부 무효. 지금 기기도 로그아웃.
+        pwVersionCache.delete(env);
+        return new Response(JSON.stringify(d), { status: 200, headers: {
+          "Content-Type": "application/json",
+          "Set-Cookie": "session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0" } });
+      }
+      return Response.json(d, { status: r.status || 400 });
     }
     if (url.pathname === "/api/push/key" && req.method === "GET") {
       if (!logged) return Response.json({ error: "login required" }, { status: 403 });

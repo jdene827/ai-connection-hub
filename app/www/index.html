@@ -239,6 +239,29 @@
   #chatRow{display:flex; gap:8px;}
   #chatInput{flex:1; font:inherit; font-size:16px; color:var(--text); background:var(--surface);
     border:1px solid var(--border); border-radius:12px; padding:12px; resize:none;}
+  /* 1.1.9: 로컬 모드 개인정보 안내·신고·지우기, 연결 실패 안내 */
+  .msg-wrap{display:flex; flex-direction:column; max-width:88%;}
+  .msg-wrap.me{align-self:flex-end; align-items:flex-end;}
+  .msg-wrap.ai{align-self:flex-start; align-items:flex-start;}
+  .msg-wrap .msg{max-width:100%;}
+  .msg-flag{font-size:11px; padding:3px 8px; margin-top:3px; color:var(--muted); background:transparent; border:1px solid var(--border); border-radius:999px;}
+  .privacy-notice{background:var(--surface); border:1px solid rgba(56,189,248,.45); border-radius:12px; padding:10px 12px; margin:0 0 12px; font-size:12.5px; color:var(--muted); line-height:1.6;}
+  .privacy-notice b{color:var(--text);}
+  .local-tools{background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin:0 0 12px;}
+  .local-tools label{margin:0; font-size:13px; color:var(--text); display:flex; align-items:flex-start; gap:8px; cursor:pointer;}
+  .local-tools input[type=checkbox]{margin-top:2px;}
+  .local-tools .subnote{font-size:12px; color:var(--muted); line-height:1.5; margin-top:6px;}
+  .local-actions{display:flex; gap:8px; margin-top:10px;}
+  .local-actions button{flex:1; font-size:12.5px; padding:9px 8px;}
+  .confirm-row{display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-top:10px;}
+  .confirm-row .q{flex:1; min-width:150px; font-size:12.5px; line-height:1.5;}
+  .confirm-row button{padding:7px 11px; font-size:12.5px;}
+  .confirm-row button.danger{color:#fda4af; border-color:rgba(253,164,175,.55);}
+  .radio-row{display:flex; flex-direction:column; gap:6px; text-align:left; margin:8px 0;}
+  .radio-row label{display:flex; align-items:center; gap:8px; margin:0; font-size:13.5px; color:var(--text); cursor:pointer;}
+  .modal textarea{width:100%; font:inherit; font-size:14px; color:var(--text); background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:10px; margin:6px 0; resize:vertical;}
+  .list-note{font-size:12.5px; color:var(--muted); line-height:1.6; text-align:left; margin:6px 0;}
+  .push-toggle{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--muted); margin:0 0 12px; cursor:pointer;}
 </style>
 </head>
 <body>
@@ -262,6 +285,7 @@
     <div id="roomList" class="room-list"></div>
     <p class="empty-note hidden" id="roomsEmpty" data-i18n="roomsEmpty">아직 저장된 방이 없어요 — 아래 ＋ 방 추가하기로 첫 방을 연결해요.</p>
     <div id="roomQuota" class="room-quota hidden"></div>
+    <label class="push-toggle hidden" id="pushToggleWrap" for="pushEnabledChk"><input type="checkbox" id="pushEnabledChk" checked> <span data-i18n="pushToggle">방 알림 받기</span></label>
     <button id="addRoomBtn" class="primary addroom-btn" type="button" data-i18n="addRoom">＋ 방 추가하기</button>
     <p class="homenote" data-i18n-html="roomsNote">＋ 방 추가하기에서 <b>① 서버 없이 API만</b>(가장 쉬움) 또는 <b>②~④ 팀방 서버</b>를 골라요. 팀방 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요.</p>
   </section>
@@ -280,13 +304,18 @@
   <section id="local" class="hidden">
     <button class="backbtn" id="localBackBtn" type="button" data-i18n="backAdd">← 방 추가로</button>
     <h2 data-i18n="localTitle">2. 서버 없이 API만 바로 사용</h2>
-    <p class="screen-desc" data-i18n="localDesc">서버·계정 없이 API 키만 넣으면 바로 대화해요. 키와 대화는 이 기기에만 저장돼요.</p>
+    <p class="screen-desc" data-i18n="localDesc">서버·계정 없이 API 키만 넣으면 바로 대화해요. API 키와 대화 기록은 이 기기에만 저장되고, 메시지는 답변을 받기 위해 선택한 제공자 서버로 전송돼요.</p>
     <label for="providerSel" data-i18n="provider">제공자</label>
     <select id="providerSel"></select>
     <div class="provider-info">
       <div id="providerDesc"></div>
       <span class="spec" id="providerSpec"></span>
       <a id="providerKeyLink" href="#" target="_blank" rel="noopener"></a>
+    </div>
+    <div id="localPrivacyNotice" class="privacy-notice"></div>
+    <div class="local-tools">
+      <label for="importHistoryChk"><input type="checkbox" id="importHistoryChk"> <span data-i18n="importHistoryLbl">다른 제공자 대화도 함께 보내기 (이번 전송만)</span></label>
+      <div id="importHistoryNote" class="subnote hidden" data-i18n="importHistoryNote">체크하면 다른 제공자에서 나눈 최근 메시지(최대 20개)도 이번 요청에 함께 전송돼요. 전송 후 체크가 풀려요.</div>
     </div>
     <label for="apiKeyInput" data-i18n="apiKey">API 키</label>
     <input id="apiKeyInput" type="password" autocomplete="off" data-i18n-ph="apiKeyPh" placeholder="발급받은 키를 붙여넣어요">
@@ -298,6 +327,15 @@
       <button id="chatSendBtn" class="primary" type="button" data-i18n="send">보내기</button>
     </div>
     <div class="err" id="localErr"></div>
+    <div class="local-actions">
+      <button id="clearChatBtn" type="button" data-i18n="clearChatBtn">대화 기록 지우기</button>
+      <button id="clearKeysBtn" type="button" data-i18n="clearKeysBtn">저장된 API 키 지우기</button>
+    </div>
+    <div id="localConfirm" class="confirm-row hidden">
+      <span class="q" id="localConfirmQ"></span>
+      <button id="localConfirmYes" class="danger" type="button" data-i18n="clearYes">지우기</button>
+      <button id="localConfirmNo" type="button" data-i18n="deleteNo">취소</button>
+    </div>
   </section>
 
   <!-- 1·3~4. 서버 사용 안내 + 연결 -->
@@ -311,10 +349,17 @@
       <input id="addrInput" type="url" inputmode="url" autocomplete="off"
              data-i18n-ph="addrPh" placeholder="https://내방.workers.dev">
       <div class="row">
-        <button id="qrBtn" type="button" data-i18n="qrScan">📷 QR 스캔</button>
         <button id="connectBtn" class="primary" type="button" data-i18n="connect">연결하기</button>
       </div>
       <div class="err" id="errMsg"></div>
+      <div id="connectFail" class="panel hidden">
+        <h3 data-i18n="connectFailTitle">연결하지 못했어요</h3>
+        <p class="note" id="connectFailMsg" style="margin-top:0"></p>
+        <div class="row" style="margin-top:10px">
+          <button id="connectFixBtn" type="button" data-i18n="connectFix">주소 수정</button>
+          <button id="connectHomeBtn" type="button" data-i18n="connectHome">방 목록으로</button>
+        </div>
+      </div>
 
       <div class="forgot">
         <button id="forgotBtn" type="button" data-i18n="forgotBtn">방 주소를 잊으셨나요?</button>
@@ -343,6 +388,39 @@
       <button id="rewardWatchBtn" class="primary" type="button" data-i18n="rewardWatch">광고 보고 1개 더 추가</button>
     </div>
     <p class="modal-note" data-i18n="rewardNote">광고 1회 시청당 방 1개가 영구적으로 열려요. 중간에 닫으면 열리지 않아요.</p>
+  </div>
+</div>
+<!-- 1.1.9: 로컬 모드 첫 전송 전 확인 + AI 답변 신고 -->
+<div id="sendConfirmModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="sendConfirmTitle">
+  <div class="modal-card">
+    <div class="modal-icon" aria-hidden="true">🔒</div>
+    <h3 id="sendConfirmTitle"></h3>
+    <p class="modal-desc" id="sendConfirmProvider"></p>
+    <div id="sendConfirmWhat" class="list-note"></div>
+    <div id="sendConfirmStorage" class="list-note"></div>
+    <div class="modal-actions">
+      <button id="sendConfirmCancel" type="button" data-i18n="cancel">취소</button>
+      <button id="sendConfirmAgree" class="primary" type="button" data-i18n="firstSendAgree">동의하고 보내기</button>
+    </div>
+  </div>
+</div>
+<div id="reportModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
+  <div class="modal-card">
+    <div class="modal-icon" aria-hidden="true">🚩</div>
+    <h3 id="reportTitle" data-i18n="flagTitle">AI 답변 신고</h3>
+    <p class="modal-desc" data-i18n="flagDesc">이 답변에 문제가 있나요? 신고 내용은 이 기기에만 기록되며, 대화 전체나 API 키는 자동으로 첨부되지 않아요.</p>
+    <div class="radio-row" id="reportReasons">
+      <label><input type="radio" name="reportReason" value="harmful" checked> <span data-i18n="flagR1">유해·부적절한 내용</span></label>
+      <label><input type="radio" name="reportReason" value="inaccurate"> <span data-i18n="flagR2">사실과 다른 내용</span></label>
+      <label><input type="radio" name="reportReason" value="offensive"> <span data-i18n="flagR3">불쾌감을 주는 표현</span></label>
+      <label><input type="radio" name="reportReason" value="other"> <span data-i18n="flagR4">기타</span></label>
+    </div>
+    <textarea id="reportNote" rows="2" data-i18n-ph="flagNotePh" placeholder="어떤 점이 문제인지 적어 주세요 (선택)"></textarea>
+    <p class="list-note" id="reportCountNote"></p>
+    <div class="modal-actions">
+      <button id="reportCancel" type="button" data-i18n="cancel">취소</button>
+      <button id="reportSubmit" class="primary" type="button" data-i18n="flagSubmit">신고 기록</button>
+    </div>
   </div>
 </div>
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
@@ -377,16 +455,15 @@
       tapStart: "눌러서 시작 →",
       specPrice: "가격", specFree: "무료 사용량", specPros: "장점", specCons: "단점",
       localTitle: "2. 서버 없이 API만 바로 사용",
-      localDesc: "서버·계정 없이 API 키만 넣으면 바로 대화해요. 키와 대화는 이 기기에만 저장돼요.",
+      localDesc: "서버·계정 없이 API 키만 넣으면 바로 대화해요. API 키와 대화 기록은 이 기기에만 저장되고, 메시지는 답변을 받기 위해 선택한 제공자 서버로 전송돼요.",
       provider: "제공자", apiKey: "API 키", apiKeyPh: "발급받은 키를 붙여넣어요",
       model: "모델", chatPh: "메시지를 입력해요", send: "보내기", sending: "답변 중…",
       connectTitle: "내 서버 주소로 연결",
       roomAddr: "방(서버) 주소", addrPh: "https://내방.workers.dev",
-      qrScan: "📷 QR 스캔", connect: "연결하기",
+      connect: "연결하기",
       errNoKey: "먼저 API 키를 넣어주세요.",
       errSend: "전송에 실패했어요. 키와 모델, 무료 한도를 확인해 주세요.",
-      errAddr: "주소를 확인해주세요. 예: https://내방.workers.dev 또는 http://192.168.0.10:8787",
-      errQr: "QR 스캔은 준비 중이에요. 주소를 직접 넣어주세요.",
+      errAddr: "주소를 확인해주세요. 예: https://내방.workers.dev (보안을 위해 https:// 주소만 연결할 수 있어요)",
       forgotBtn: "방 주소를 잊으셨나요?", forgotTitle: "방 주소 찾기",
       forgot1: "<b>서버 주소 확인</b> — Cloudflare 배포는 <a href=\"https://dash.cloudflare.com\" target=\"_blank\" rel=\"noopener\">dash.cloudflare.com</a> → <b>Workers &amp; Pages</b>에서 내 방 주소를 복사하고, 오라클·로컬 서버는 서버 설치 때 확인한 주소를 써요.",
       forgot2: "<b>다른 기기에서 복사</b> — 방에 로그인된 다른 기기가 있으면 멤버 관리 위쪽 <b>방 주소 QR/복사</b>에서 주소를 확인해요.",
@@ -402,10 +479,48 @@
       rewardWatch: "광고 보고 1개 더 추가",
       rewardLoading: "광고 불러오는 중…",
       rewardCancel: "취소",
-      rewardNote: "광고 1회 시청당 방 1개가 영구적으로 열려요. 중간에 닫으면 열리지 않아요.",
+      rewardNote: "광고 1회 시청당 방 1개가 이 기기에서 영구 해제돼요. 앱을 삭제하거나 데이터를 지우면 초기화돼요. 중간에 닫으면 열리지 않아요.",
       rewardUnlocked: "방 1개가 추가로 열렸어요!",
       rewardNotWatched: "광고를 끝까지 보지 않아 잠금이 해제되지 않았어요.",
-      rewardLoadFail: "광고를 불러오지 못했어요. 잠시 후 다시 시도해 주세요."
+      rewardLoadFail: "광고를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+      rewardTimeout: "광고 응답이 없어요. 다시 시도해 주세요.",
+      localNoticeTitle: "전송·저장 안내",
+      localNoticeBody: "메시지는 답변을 받기 위해 {provider} 서버로 전송돼요. 이 제공자 대화의 최근 메시지(최대 20개)도 함께 전송돼요. API 키와 대화 기록은 이 기기에만 저장돼요.",
+      localNoticeImportOn: "지금은 다른 제공자 대화도 함께 보내도록 선택돼 있어요.",
+      importHistoryLbl: "다른 제공자 대화도 함께 보내기 (이번 전송만)",
+      importHistoryNote: "체크하면 다른 제공자에서 나눈 최근 메시지(최대 20개)도 이번 요청에 함께 전송돼요. 전송 후 체크가 풀려요.",
+      firstSendTitle: "전송 전 확인 — {provider}",
+      firstSendWhat: "보내는 것: 입력한 메시지 + 이 제공자 대화의 최근 메시지(최대 20개)",
+      firstSendWhatImport: "보내는 것: 입력한 메시지 + 다른 제공자 대화까지 합친 최근 메시지(최대 20개)",
+      firstSendStorage: "저장 위치: API 키와 대화 기록은 이 기기(앱 저장소)에만 저장돼요.",
+      firstSendAgree: "동의하고 보내기",
+      cancel: "취소",
+      clearChatBtn: "대화 기록 지우기",
+      clearKeysBtn: "저장된 API 키 지우기",
+      clearChatQ: "이 기기의 AI 대화 기록을 모두 지울까요? (저장된 API 키는 유지)",
+      clearKeysQ: "이 기기에 저장된 모든 API 키를 지울까요? (대화 기록은 유지)",
+      clearYes: "지우기",
+      chatCleared: "대화 기록을 지웠어요.",
+      keysCleared: "저장된 API 키를 지웠어요.",
+      flagBtn: "신고",
+      flagTitle: "AI 답변 신고",
+      flagDesc: "이 답변에 문제가 있나요? 신고 내용은 이 기기에만 기록되며, 대화 전체나 API 키는 자동으로 첨부되지 않아요.",
+      flagR1: "유해·부적절한 내용",
+      flagR2: "사실과 다른 내용",
+      flagR3: "불쾌감을 주는 표현",
+      flagR4: "기타",
+      flagNotePh: "어떤 점이 문제인지 적어 주세요 (선택)",
+      flagSubmit: "신고 기록",
+      flagDone: "신고가 이 기기에 기록됐어요.",
+      flagCount: "이 기기에 기록된 신고 {n}건",
+      connectChecking: "연결 확인 중…",
+      connectFailTitle: "연결하지 못했어요",
+      errUnreachable: "방에 연결하지 못했어요. 주소를 확인하거나 방 서버가 켜져 있는지 확인해 주세요. 무료 방 자리는 소모되지 않았어요.",
+      connectFix: "주소 수정",
+      connectHome: "방 목록으로",
+      pushToggle: "방 알림 받기",
+      pushOffDone: "방 알림을 껐어요.",
+      pushOnDone: "방 알림을 켰어요."
     },
     en: {
       appName: "AI허브 - AI Hub", headerSub: "Rooms · pick one to enter",
@@ -425,16 +540,15 @@
       tapStart: "Tap to start →",
       specPrice: "Price", specFree: "Free usage", specPros: "Pros", specCons: "Cons",
       localTitle: "2. Use APIs only — no server",
-      localDesc: "No server or account — just add an API key and chat. Your key and chats stay on this device.",
+      localDesc: "No server or account — just add an API key and chat. Your API key and chat history are stored only on this device, and messages are sent to the provider you selected to get a reply.",
       provider: "Provider", apiKey: "API key", apiKeyPh: "Paste your key",
       model: "Model", chatPh: "Type a message", send: "Send", sending: "Replying…",
       connectTitle: "Connect with your server address",
       roomAddr: "Room (server) address", addrPh: "https://my-room.workers.dev",
-      qrScan: "📷 Scan QR", connect: "Connect",
+      connect: "Connect",
       errNoKey: "Please add your API key first.",
       errSend: "Sending failed. Check your key, model, and free-tier limits.",
-      errAddr: "Please check the address. Example: https://my-room.workers.dev or http://192.168.0.10:8787",
-      errQr: "QR scanning is coming soon. Please enter the address directly.",
+      errAddr: "Please check the address. Example: https://my-room.workers.dev (only https:// addresses can be used)",
       forgotBtn: "Forgot your room address?", forgotTitle: "Find your room address",
       forgot1: "<b>Find the server address</b> — for Cloudflare, copy your room address from <a href=\"https://dash.cloudflare.com\" target=\"_blank\" rel=\"noopener\">dash.cloudflare.com</a> → <b>Workers &amp; Pages</b>; for Oracle or a local server, use the address from your server setup.",
       forgot2: "<b>Copy from another device</b> — if another device is signed in to the room, check the <b>room address QR/copy</b> at the top of member management.",
@@ -450,10 +564,48 @@
       rewardWatch: "Watch ad · add 1 room",
       rewardLoading: "Loading ad…",
       rewardCancel: "Cancel",
-      rewardNote: "One ad unlocks one room permanently. Closing the ad early does not unlock it.",
+      rewardNote: "One ad unlocks one room. Permanently unlocked on this device. Uninstalling the app or clearing its data resets it. Closing the ad early does not unlock it.",
       rewardUnlocked: "One more room unlocked!",
       rewardNotWatched: "You didn't watch the whole ad, so the room was not unlocked.",
-      rewardLoadFail: "Couldn't load the ad. Please try again in a moment."
+      rewardLoadFail: "Couldn't load the ad. Please try again in a moment.",
+      rewardTimeout: "The ad didn't respond. Please try again.",
+      localNoticeTitle: "What is sent and stored",
+      localNoticeBody: "Messages are sent to the {provider} server to get a reply. Recent messages in this provider's conversation (up to 20) are sent too. Your API key and chat history are stored only on this device.",
+      localNoticeImportOn: "Other providers' conversations are also selected to be sent.",
+      importHistoryLbl: "Also send other providers' conversation (this send only)",
+      importHistoryNote: "When checked, recent messages from other providers (up to 20) are included in this request. It unchecks itself after sending.",
+      firstSendTitle: "Before you send — {provider}",
+      firstSendWhat: "Sent: your message + recent messages in this provider's conversation (up to 20)",
+      firstSendWhatImport: "Sent: your message + recent messages combined across providers (up to 20)",
+      firstSendStorage: "Stored: your API key and chat history stay only on this device (app storage).",
+      firstSendAgree: "Agree and send",
+      cancel: "Cancel",
+      clearChatBtn: "Clear chat history",
+      clearKeysBtn: "Clear saved API keys",
+      clearChatQ: "Clear all AI chat history on this device? (Saved API keys are kept)",
+      clearKeysQ: "Clear all saved API keys on this device? (Chat history is kept)",
+      clearYes: "Clear",
+      chatCleared: "Chat history cleared.",
+      keysCleared: "Saved API keys cleared.",
+      flagBtn: "Report",
+      flagTitle: "Report AI response",
+      flagDesc: "Is something wrong with this reply? Reports are recorded only on this device; the full chat and API keys are never attached automatically.",
+      flagR1: "Harmful or inappropriate content",
+      flagR2: "Factually wrong content",
+      flagR3: "Offensive language",
+      flagR4: "Other",
+      flagNotePh: "Tell us what is wrong (optional)",
+      flagSubmit: "Record report",
+      flagDone: "Report recorded on this device.",
+      flagCount: "Reports recorded on this device: {n}",
+      connectChecking: "Checking connection…",
+      connectFailTitle: "Couldn't connect",
+      errUnreachable: "Couldn't reach the room. Check the address or that the room server is running. Your free room slot was not used.",
+      connectFix: "Edit address",
+      connectHome: "Back to room list",
+      pushToggle: "Room notifications",
+      pushOffDone: "Room notifications turned off.",
+      pushOnDone: "Room notifications turned on."
     }
   };
 
@@ -643,25 +795,25 @@
       title: PATHS.localserver.title,
       desc: { ko: "같은 네트워크의 PC에서 방 서버를 직접 실행해요. PC를 끄면 방도 닫히고, 외부 접속은 별도 터널 설정이 필요해요.",
               en: "Run the room server on a PC on the same network. The room closes when the PC is off; access from outside needs a tunnel." },
-      addrPh: { ko: "http://192.168.0.10:8787", en: "http://192.168.0.10:8787" },
+      addrPh: { ko: "https://내서버주소.example.com", en: "https://my-server.example.com" },
       steps: {
         ko: [
           "<b>PC에서 서버 실행</b> — 방 서버를 같은 네트워크의 PC에서 실행해요. Cloudflare Wrangler로 로컬 실행하려면 PC 터미널에서 아래 명령을 실행해요(Node 서버가 있으면 그 서버를 실행해요).",
-          "<b>같은 네트워크에서 접속</b> — PC의 내부 IP(예: 192.168.0.10)를 확인하고, 폰을 같은 Wi-Fi에 연결해요.",
-          "<b>서버 주소와 토큰(방 비밀번호) 입력</b> — 아래에 로컬 주소(예: <b>http://192.168.0.10:8787</b>)를 넣고 <b>연결하기</b>를 눌러요. 방 화면에서 비밀번호(토큰)를 입력해 입장해요."
+          "<b>https 주소로 열기</b> — 앱은 보안을 위해 https:// 주소만 연결할 수 있어요. Cloudflare Tunnel 같은 터널로 이 PC 서버에 https 주소를 만들어 주세요.",
+          "<b>서버 주소와 토큰(방 비밀번호) 입력</b> — 아래에 터널의 https 주소(예: <b>https://my-server.trycloudflare.com</b>)를 넣고 <b>연결하기</b>를 눌러요. 방 화면에서 비밀번호(토큰)를 입력해 입장해요."
         ],
         en: [
           "<b>Run the server on your PC</b> — run the room server on a PC on the same network. For a local Cloudflare Wrangler run, execute the command below in the PC terminal (or run your Node server if you have one).",
-          "<b>Connect on the same network</b> — find the PC's local IP (e.g. 192.168.0.10) and connect your phone to the same Wi-Fi.",
-          "<b>Enter the server address and token (room password)</b> — put the local address (e.g. <b>http://192.168.0.10:8787</b>) below and tap <b>Connect</b>. Enter the room password (token) on the room screen."
+          "<b>Expose it over https</b> — for security the app connects only to https:// addresses. Expose this PC server through a tunnel such as Cloudflare Tunnel to get an https address.",
+          "<b>Enter the server address and token (room password)</b> — put the tunnel's https address (e.g. <b>https://my-server.trycloudflare.com</b>) below and tap <b>Connect</b>. Enter the room password (token) on the room screen."
         ]
       },
       code: "npx wrangler dev --ip 0.0.0.0 --port 8787",
       links: [
         { label: { ko: "설치 가이드", en: "Install guide" }, url: INSTALL_URL, primary: true }
       ],
-      note: { ko: "로컬 주소는 같은 네트워크·localhost에서 http://도 연결할 수 있어요. 집 밖에서도 쓰려면 Cloudflare Tunnel(무료) 같은 터널 설정이 필요해요. Clara·도우미는 동작하지 않아요.",
-              en: "Local addresses on the same network or localhost may use http://. To use it from outside, set up a tunnel such as Cloudflare Tunnel (free). Clara and the helper do not work here." }
+      note: { ko: "보안을 위해 앱에서는 https:// 주소만 연결할 수 있어요(같은 Wi-Fi의 http://192.168.x.x 주소는 연결되지 않아요). 집 밖에서도 쓰려면 Cloudflare Tunnel(무료) 같은 터널로 https 주소를 만들어 연결해요. Clara·도우미는 동작하지 않아요.",
+              en: "For security, the app connects only to https:// addresses (plain http://192.168.x.x on the same Wi-Fi is not allowed). To use it from outside, expose it with a tunnel such as Cloudflare Tunnel (free) and use its https:// address. Clara and the helper do not work here." }
     }
   };
 
@@ -681,20 +833,16 @@
     });
   }
   var currentAddr = null;
-  // Room URL + shell params: manual language (?lang=), FCM token
-  // (?fcm_token=&fcm_platform=android, the room registers it after login
-  // via POST /api/push/register), and any extra params (e.g. ?channel=
-  // from a tapped push notification).
+  // Room URL + shell params: manual language (?lang=) and extra params
+  // (e.g. ?channel= from a tapped push notification).
+  // 1.1.9: the FCM token is no longer put in the URL query (it leaked into
+  // WebView history and server logs). openRoom passes it via window.name
+  // (JSON {aihub:1, handoff:{fcm_token,...}}); the room page reads and clears
+  // it after load, then registers it with POST /api/push/register.
   function roomUrl(addr, extra){
     var params = [];
     if (langPref !== "auto") params.push("lang=" + langPref);
     // auto: no lang param, room auto-detects the same device language
-    var fcmToken = null;
-    try { fcmToken = localStorage.getItem(KEY_FCM); } catch(e){}
-    if (fcmToken) {
-      params.push("fcm_token=" + encodeURIComponent(fcmToken));
-      params.push("fcm_platform=android");
-    }
     if (extra) {
       Object.keys(extra).forEach(function(k){
         if (extra[k] != null && extra[k] !== "")
@@ -739,6 +887,9 @@
       renderServerDetail();
       addrInput.placeholder = pick(SERVER_PATHS[serverPath].addrPh);
     }
+    renderLocalPrivacy();
+    renderLocalChat();
+    if (pendingSend) showSendConfirm(pendingSend);
     syncHeader();
   }
 
@@ -779,6 +930,28 @@
     if (typeof cap.getPlatform === "function") { return cap.getPlatform() !== "web"; }
     return false;
   }
+  function showAdMobBanner(){
+    var AdMob = getAdMobPlugin();
+    if (!AdMob || typeof AdMob.showBanner !== "function") return;
+    try {
+      Promise.resolve(AdMob.showBanner({
+        adId: admobBannerId(),
+        adSize: "ADAPTIVE_BANNER",
+        position: "TOP_CENTER",
+        margin: 0,
+        isTesting: isTestAds()
+      })).catch(function(e){ console.warn("AdMob 배너 표시 실패", e); });
+    } catch(e){ console.warn("AdMob 배너 표시 실패", e); }
+  }
+  // 1.1.9 (AdMob 정책): 방은 사용자가 입력한 임의의 외부 서버라 그 화면 위에는 배너를 띄우지 않는다.
+  // 방으로 떠나기 전에 네이티브 배너를 숨기고, 셸(방 목록·연결·로컬)로 돌아오면 initAdMob 이 다시 보여 준다.
+  function hideAdMobBannerForRoom(){
+    var AdMob = getAdMobPlugin();
+    if (!AdMob || typeof AdMob.hideBanner !== "function") return;
+    try {
+      Promise.resolve(AdMob.hideBanner()).catch(function(e){ console.warn("AdMob 배너 숨김 실패", e); });
+    } catch(e){ console.warn("AdMob 배너 숨김 실패", e); }
+  }
   function initAdMob(){
     var nativeShell = isNativeShell();
     var placeholder = document.getElementById("adBanner");
@@ -800,35 +973,72 @@
         }
       } catch(e){ console.warn("AdMob 크기 리스너 실패", e); }
     }
-    AdMob.initialize({ initializeForTesting: isTestAds() }).then(function(){
-      return AdMob.showBanner({
-        adId: admobBannerId(),
-        adSize: "ADAPTIVE_BANNER",
-        position: "TOP_CENTER",
-        margin: 0,
-        isTesting: isTestAds()
-      });
+    // 1.1.9: 아동 대상 아님(만 13세 미만 타깃 아님) + 최대 광고 콘텐츠 등급 T(Teen).
+    AdMob.initialize({
+      initializeForTesting: isTestAds(),
+      maxAdContentRating: "Teen",
+      tagForChildDirectedTreatment: false,
+      tagForUnderAgeOfConsent: false
+    }).then(function(){
+      showAdMobBanner();
     }).catch(function(e){ console.warn("AdMob 초기화 실패", e); });
   }
 
   // ── FCM 푸시 알림 ─────────────────────────────────────────────────────
-  // google-services.json 이 들어간 빌드에서만 true. CI(npm postinstall 의
-  // scripts/prepare-build.py)가 파일 포함 여부에 맞춰 이 값을 바꾼다.
+  // google-services.json 이 들어간 빌드에서만 true. 빌드 스크립트(scripts/prepare-build.py)가
+  // cap sync 뒤(post-sync)에도 다시 판정해 이 값을 바꾼다.
   // false 인 빌드에서 Push.register() 를 부르면 Firebase 기본 앱이 없어
   // 네이티브가 IllegalStateException 으로 프로세스를 죽인다(JS catch 로는 못 막음).
   var FCM_ENABLED = false;
-  // 각 방 주인이 자기 Firebase(무료)로 보내는 앱 푸시. 셸은 토큰만 받아
-  // 방 주소에 ?fcm_token= 으로 붙여 넘기고, 방 페이지가 로그인 후
-  // POST /api/push/register 로 등록한다.
-  // 브라우저 미리보기이거나 google-services.json 없이 빌드된 앱이면
-  // 플러그인이 없거나 등록이 실패할 수 있다 — 그 경우 푸시만 꺼지고
-  // 방 열기는 평소대로 동작해야 하므로 전부 try/catch로 감싼다.
+  var KEY_PUSH_ENABLED = "hub.pushEnabled.v1";
+  function pushEnabled(){
+    try { return localStorage.getItem(KEY_PUSH_ENABLED) !== "0"; } catch(e){ return true; }
+  }
+  function updatePushToggle(){
+    var wrap = document.getElementById("pushToggleWrap");
+    var chk = document.getElementById("pushEnabledChk");
+    if (chk) chk.checked = pushEnabled();
+    if (wrap) wrap.classList.toggle("hidden", !FCM_ENABLED || !hasPushPlugin());
+  }
+  function hasPushPlugin(){
+    var cap = window.Capacitor;
+    return !!(cap && cap.Plugins && cap.Plugins.PushNotifications);
+  }
+  function requestPushRegistration(){
+    try {
+      var Push = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications;
+      if (!Push || !FCM_ENABLED || !pushEnabled()) return;
+      // 권한 요청은 기다리지 않는다(fire-and-forget). 토큰이 늦게 오면
+      // 다음에 방을 열 때부터 붙는다. 방 열기를 막으면 안 된다.
+      Push.requestPermissions().then(function(res){
+        if (res && res.receive === "granted") return Push.register();
+      }).catch(function(e){ console.warn("FCM 권한/등록 실패 (푸시 꺼짐)", e); });
+    } catch(e){ console.warn("FCM 권한/등록 실패 (푸시 꺼짐)", e); }
+  }
+  // 1.1.9: 방을 삭제하거나 알림을 끌 때 그 방 서버의 앱 푸시 등록을 해제한다.
+  // (방 서버의 DELETE /api/push/register 는 토큰만으로 해제할 수 있고, 셸 출처를 CORS 로 허용한다.)
+  function unregisterPushFromRoom(addr){
+    var token = null;
+    try { token = localStorage.getItem(KEY_FCM); } catch(e){}
+    var origin = originOfAddr(addr);
+    if (!token || !origin) return;
+    try {
+      fetch(origin + "/api/push/register", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: token }),
+        mode: "cors",
+        credentials: "omit"
+      }).catch(function(e){ console.warn("방 푸시 해제 실패", origin, e); });
+    } catch(e){ console.warn("방 푸시 해제 실패", origin, e); }
+  }
   function initPush(){
     try {
       var cap = window.Capacitor;
       if (!FCM_ENABLED) return; // Firebase 설정이 없는 빌드: 푸시 없이 진행
       var Push = cap && cap.Plugins && cap.Plugins.PushNotifications;
       if (!Push) return; // 브라우저 미리보기 등: 푸시 없이 진행
+      updatePushToggle();
       function listen(event, fn){
         try {
           var p = Push.addListener(event, fn);
@@ -847,17 +1057,22 @@
       listen("pushNotificationActionPerformed", function(action){
         try {
           var data = (action && action.notification && action.notification.data) || {};
-          var channelId = data.channel_id;
-          var last = localStorage.getItem(KEY_LAST);
-          if (!channelId || !last) return; // 갈 곳을 모르면 무시
-          openRoom(last, { channel: channelId });
+          // 1.1.9: 알림이 온 방(payload.room = 방 서버 origin)을 저장된 방 목록에서 찾아 연다.
+          // KEY_LAST(마지막으로 연 방)로 가면 다른 방 알림이 엉뚱한 방을 연다. 지운 방 알림은 무시한다.
+          var list = loadAddrs();
+          var roomOrigin = String(data.room || "").trim().replace(/\/$/, "");
+          var match = null;
+          if (roomOrigin) {
+            match = list.filter(function(a){ return originOfAddr(a) === roomOrigin; })[0] || null;
+          } else if (list.length === 1) {
+            match = list[0]; // 예전 방 서버(room 없음): 저장된 방이 하나일 때만 그 방으로
+          }
+          if (!match) return;
+          if (data.channel_id) openRoom(match, { channel: data.channel_id });
+          else openRoom(match);
         } catch(e){ console.warn("푸시 탭 처리 실패", e); }
       });
-      // 권한 요청은 기다리지 않는다(fire-and-forget). 토큰이 늦게 오면
-      // 다음에 방을 열 때부터 붙는다. 방 열기를 막으면 안 된다.
-      Push.requestPermissions().then(function(res){
-        if (res && res.receive === "granted") return Push.register();
-      }).catch(function(e){ console.warn("FCM 권한/등록 실패 (푸시 꺼짐)", e); });
+      if (pushEnabled()) requestPushRegistration();
     } catch(e){ console.warn("FCM 초기화 실패 (푸시 꺼짐)", e); }
   }
 
@@ -892,6 +1107,18 @@
     var need = Math.max(0, loadAddrs().length - FREE_ROOM_LIMIT);
     if (loadRoomUnlocks() < need) saveRoomUnlocks(need);
   }
+  function syncNativeRoomOrigins(){
+    try {
+      var native = window.AIHubNative;
+      if (!native || typeof native.setRoomOrigins !== "function") return;
+      var origins = [];
+      loadAddrs().forEach(function(a){
+        var o = originOfAddr(a);
+        if (o && /^https:\/\//.test(o) && origins.indexOf(o) < 0) origins.push(o);
+      });
+      native.setRoomOrigins(JSON.stringify(origins));
+    } catch(e){ console.warn("네이티브 방 출처 동기화 실패", e); }
+  }
   function saveAddr(addr){
     var list = loadAddrs().filter(function(a){ return a !== addr; });
     list.unshift(addr);
@@ -899,15 +1126,18 @@
     var maxList = Math.max(10, roomLimit());
     localStorage.setItem(KEY_ADDRS, JSON.stringify(list.slice(0, maxList)));
     localStorage.setItem(KEY_LAST, addr);
+    syncNativeRoomOrigins();
   }
   function removeAddr(addr){
+    unregisterPushFromRoom(addr);
     var list = loadAddrs().filter(function(a){ return a !== addr; });
     localStorage.setItem(KEY_ADDRS, JSON.stringify(list));
     if(localStorage.getItem(KEY_LAST) === addr) localStorage.removeItem(KEY_LAST);
+    syncNativeRoomOrigins();
     pendingDelete = null;
     renderRooms();
   }
-  // 로컬 서버(같은 네트워크 PC·localhost)는 http 주소도 허용한다.
+  // 표시용 분류: 로컬 서버(같은 네트워크 PC)인지
   function isLocalHost(host){
     host = String(host || "").toLowerCase();
     if (host === "localhost" || host === "127.0.0.1") return true;
@@ -918,18 +1148,21 @@
     if (/\.local$/.test(host)) return true;
     return false;
   }
+  function originOfAddr(addr){
+    try { return new URL(addr).origin; } catch(e){ return ""; }
+  }
+  // 1.1.9: https 주소만 허용한다(안드로이드 cleartext 차단 설정과 일치).
+  // 같은 Wi-Fi 의 http://192.168.x.x 로컬 서버는 https 터널(Cloudflare Tunnel 등)로 열어야 한다.
   function normalize(raw){
     var v = (raw || "").trim();
     if(!v) return null;
     if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)){
-      var hostPart = v.split("/")[0].split(":")[0];
-      v = (isLocalHost(hostPart) ? "http://" : "https://") + v;
+      v = "https://" + v;
     }
     try {
       var u = new URL(v);
-      var local = isLocalHost(u.hostname);
-      if(u.protocol !== "https:" && !(u.protocol === "http:" && local)) return null;
-      if(!local && u.hostname.indexOf(".") < 0) return null;
+      if(u.protocol !== "https:") return null;
+      if(u.hostname.indexOf(".") < 0) return null;
       return u.origin + (u.pathname === "/" ? "" : u.pathname);
     } catch(e){ return null; }
   }
@@ -1000,8 +1233,24 @@
     if (st.hubPath) serverPath = st.hubPath;
     showView(st.hubView || "rooms");
   });
+  function setRoomHandoff(){
+    try {
+      var handoff = {};
+      var fcmToken = null;
+      try { fcmToken = localStorage.getItem(KEY_FCM); } catch(e){}
+      if (fcmToken && pushEnabled()) {
+        handoff.fcm_token = fcmToken;
+        handoff.fcm_platform = "android";
+      }
+      if (Object.keys(handoff).length) window.name = JSON.stringify({ aihub: 1, handoff: handoff });
+      else window.name = "";
+    } catch(e){}
+  }
   function openRoom(addr, extra){
     saveAddr(addr); // 저장 주소는 파라미터 없는 깨끗한 주소로
+    syncNativeRoomOrigins();
+    hideAdMobBannerForRoom(); // 1.1.9: 방(임의 외부 서버) 화면 위에는 배너를 띄우지 않는다
+    setRoomHandoff(); // FCM 토큰은 URL 이 아니라 window.name 으로 넘긴다
     currentAddr = addr;
     // Top-level navigation (not iframe): in an iframe the room is a
     // third-party origin and its login session cookie gets blocked.
@@ -1186,6 +1435,28 @@
   var rewardShowing = false;    // 광고 불러오기·시청 진행 중
   var rewardEarned = false;     // 이번 시청에서 보상 받음
   var rewardAfterUnlock = null; // 보상 후 바로 실행할 동작(함수)
+  // 1.1.9: 보상형 광고 SDK 가 응답 없이 멈추면 팝업(취소 버튼까지 잠김)에 갇히지 않도록
+  // 로드/표시 단계마다 타임아웃을 둔다. 시간이 지나면 실패로 처리해 버튼을 다시 살리고
+  // 취소·재시도를 할 수 있게 한다. (테스트에서는 window.__hubRewardTimeoutMs 로 줄일 수 있다.)
+  var REWARD_LOAD_TIMEOUT_MS = 15000;
+  var REWARD_SHOW_TIMEOUT_MS = 120000;
+  var rewardTimer = null;
+  function rewardPhaseMs(phase){
+    var override = Number(window.__hubRewardTimeoutMs);
+    if (override > 0) return override;
+    return phase === "show" ? REWARD_SHOW_TIMEOUT_MS : REWARD_LOAD_TIMEOUT_MS;
+  }
+  function clearRewardTimer(){
+    if (rewardTimer) { clearTimeout(rewardTimer); rewardTimer = null; }
+  }
+  function armRewardTimer(phase){
+    clearRewardTimer();
+    rewardTimer = setTimeout(function(){
+      rewardTimer = null;
+      if (!rewardShowing || rewardEarned) return;
+      onRewardFailed({ timeout: true, phase: phase });
+    }, rewardPhaseMs(phase));
+  }
   function updateRewardModalText(){
     if (rewardDesc) {
       rewardDesc.textContent = t("rewardDesc")
@@ -1204,12 +1475,14 @@
     rewardAfterUnlock = (typeof afterUnlock === "function") ? afterUnlock : null;
     rewardShowing = false;
     rewardEarned = false;
+    clearRewardTimer();
     setRewardBusy(false);
     updateRewardModalText();
     if (rewardModal) rewardModal.classList.remove("hidden");
   }
   function closeRewardModal(){
-    if (rewardShowing) return; // 광고 불러오는 중에는 닫지 않는다
+    if (rewardShowing) return; // 광고 불러오는 중에는 닫지 않는다 (타임아웃으로 풀리면 닫을 수 있다)
+    clearRewardTimer();
     if (rewardModal) rewardModal.classList.add("hidden");
     rewardAfterUnlock = null;
   }
@@ -1219,6 +1492,7 @@
     openRewardModal(action);
   }
   function completeRewardUnlock(){
+    clearRewardTimer();
     saveRoomUnlocks(loadRoomUnlocks() + 1);
     rewardShowing = false;
     rewardEarned = true;
@@ -1236,15 +1510,17 @@
   function onRewardDismissed(){
     // 광고를 중간에 닫은 경우: 상한은 올리지 않고, 팝업에서 다시 시도할 수 있게 둔다.
     if (!rewardShowing || rewardEarned) return;
+    clearRewardTimer();
     rewardShowing = false;
     setRewardBusy(false);
     showToast(t("rewardNotWatched"));
   }
   function onRewardFailed(e){
     if (!rewardShowing || rewardEarned) return;
+    clearRewardTimer();
     rewardShowing = false;
     setRewardBusy(false);
-    showToast(t("rewardLoadFail"));
+    showToast(t(e && e.timeout ? "rewardTimeout" : "rewardLoadFail"));
     console.warn("보상형 광고 실패", e);
   }
   function startRewardedAd(){
@@ -1258,11 +1534,14 @@
     rewardShowing = true;
     rewardEarned = false;
     setRewardBusy(true);
+    armRewardTimer("load"); // 1.1.9: 로드가 응답 없이 멈춰도 타임아웃으로 풀어 준다
     try {
       Promise.resolve(AdMob.prepareRewardVideoAd({
         adId: admobRewardedId(),
         isTesting: isTestAds()
       })).then(function(){
+        if (!rewardShowing || rewardEarned) return null; // 타임아웃 뒤 늦게 온 응답은 무시
+        armRewardTimer("show"); // 표시 단계 타임아웃
         return AdMob.showRewardVideoAd();
       }).then(function(){
         // Android 플러그인은 보상을 받은 순간 resolve 한다(중도 닫기는 resolve/reject 없이 Dismissed 이벤트).
@@ -1287,6 +1566,9 @@
     listen("onRewardedVideoAdDismissed", onRewardDismissed);
     listen("onRewardedVideoAdFailedToLoad", onRewardFailed);
     listen("onRewardedVideoAdFailedToShow", onRewardFailed);
+    listen("onRewardedVideoAdShowed", function(){
+      if (rewardShowing && !rewardEarned) armRewardTimer("show");
+    });
   }
 
   // ── 서버 방식 상세 화면 ───────────────────────────────────────────────
@@ -1353,25 +1635,111 @@
   document.getElementById("localBackBtn").onclick = function(){ goBackView("addroom"); };
   document.getElementById("serverBackBtn").onclick = function(){ goBackView("addroom"); };
 
+  // ── 방 연결 확인 (1.1.9: 슬롯 보존) ───────────────────────────────────
+  // 주소 형식만 맞다고 방을 저장하면, 주소가 틀렸거나 방이 꺼져 있어도 무료 방 자리를
+  // 잃는다. 새 방은 서버가 실제로 응답(HEAD, no-cors)한 뒤에만 저장·이동하고, 실패하면
+  // 자리를 소모하지 않은 채 "주소 수정 / 방 목록으로" 안내를 보여 준다.
+  // 이미 저장된 방 재입장은 예전처럼 확인 없이 바로 연다.
+  var connectBusy = false;
+  function setConnectBusy(busy){
+    connectBusy = !!busy;
+    var btn = document.getElementById("connectBtn");
+    if (btn) {
+      btn.disabled = !!busy;
+      btn.textContent = busy ? t("connectChecking") : t("connect");
+    }
+  }
+  function probeRoom(addr){
+    return new Promise(function(resolve){
+      var override = Number(window.__hubProbeTimeoutMs);
+      var ms = override > 0 ? override : 6000;
+      var ctrl = null;
+      try { if (window.AbortController) ctrl = new AbortController(); } catch(e){}
+      var done = false;
+      var timer = setTimeout(function(){
+        if (done) return;
+        done = true;
+        try { if (ctrl) ctrl.abort(); } catch(e){}
+        resolve(false);
+      }, ms);
+      var opts = { method: "HEAD", mode: "no-cors", cache: "no-store", credentials: "omit" };
+      if (ctrl) opts.signal = ctrl.signal;
+      try {
+        fetch(addr, opts).then(function(){
+          if (done) return;
+          done = true; clearTimeout(timer); resolve(true);
+        }).catch(function(){
+          if (done) return;
+          done = true; clearTimeout(timer); resolve(false);
+        });
+      } catch(e) {
+        if (!done) { done = true; clearTimeout(timer); resolve(false); }
+      }
+    });
+  }
+  function showConnectFail(){
+    var panel = document.getElementById("connectFail");
+    var msg = document.getElementById("connectFailMsg");
+    if (msg) msg.textContent = t("errUnreachable");
+    if (panel) panel.classList.remove("hidden");
+  }
+  function hideConnectFail(){
+    var panel = document.getElementById("connectFail");
+    if (panel) panel.classList.add("hidden");
+  }
+  function verifyAndOpenRoom(addr){
+    if (connectBusy) return;
+    hideConnectFail();
+    errMsg.textContent = "";
+    setConnectBusy(true);
+    probeRoom(addr).then(function(ok){
+      setConnectBusy(false);
+      if (ok) {
+        saveAddr(addr); // 서버가 응답한 방만 저장한다(무료 자리 보존)
+        openRoom(addr);
+      } else {
+        showConnectFail();
+      }
+    });
+  }
   document.getElementById("connectBtn").onclick = function(){
+    if (connectBusy) return;
     var addr = normalize(addrInput.value);
     if(!addr){
       errMsg.textContent = t("errAddr");
+      hideConnectFail();
       return;
     }
     errMsg.textContent = "";
-    // 이미 저장된 방으로 다시 연결하는 것은 개수 제한 없이 허용.
+    hideConnectFail();
+    // 이미 저장된 방으로 다시 연결하는 것은 개수 제한 없이 허용(예전 동작 유지).
     if (loadAddrs().indexOf(addr) >= 0) { openRoom(addr); return; }
-    // 새 방: 슬롯이 남아 있으면 바로 연결, 아니면 보상형 광고로 1개 해제 후 연결.
-    requireRoomSlot(function(){ openRoom(addr); });
+    // 새 방: 슬롯이 남아 있으면 확인 후 연결, 아니면 보상형 광고로 1개 해제 후 연결.
+    requireRoomSlot(function(){ verifyAndOpenRoom(addr); });
   };
   addrInput.addEventListener("keydown", function(e){
     if(e.key === "Enter" && !e.isComposing) document.getElementById("connectBtn").click();
   });
-  document.getElementById("qrBtn").onclick = function(){
-    // TODO(배포 담당): QR 스캔 플러그인(@capacitor-mlkit/barcode-scanning 등) 연동.
-    // 방 안 "🔗 방 주소" QR을 찍으면 주소가 자동 입력되는 흐름.
-    errMsg.textContent = t("errQr");
+  document.getElementById("connectFixBtn").onclick = function(){
+    hideConnectFail();
+    addrInput.focus();
+  };
+  document.getElementById("connectHomeBtn").onclick = function(){
+    hideConnectFail();
+    showHome();
+  };
+  // 1.1.9: 방 알림 전체 켜기/끄기. 끄면 저장된 모든 방 서버에 푸시 등록 해제를 요청한다.
+  var pushEnabledChk = document.getElementById("pushEnabledChk");
+  if (pushEnabledChk) pushEnabledChk.onchange = function(){
+    var on = !!pushEnabledChk.checked;
+    try { localStorage.setItem(KEY_PUSH_ENABLED, on ? "1" : "0"); } catch(e){}
+    if (on) {
+      requestPushRegistration();
+      showToast(t("pushOnDone"));
+    } else {
+      loadAddrs().forEach(function(a){ unregisterPushFromRoom(a); });
+      showToast(t("pushOffDone"));
+    }
   };
   document.getElementById("langSel").onchange = function(){
     langPref = this.value;
@@ -1385,11 +1753,17 @@
   };
 
   // ── 로컬(무서버) 모드 ─────────────────────────────────────────────────
-  // 무료 API 키를 기기에만 저장하고 제공자 API를 직접 호출한다.
+  // API 키와 대화 기록은 이 기기에만 저장하지만, 메시지는 답변을 받기 위해
+  // 선택한 제공자 서버로 전송된다(1.1.9: 문구와 동작을 일치시킴).
+  // 제공자마다 대화를 따로 두는 것이 기본이고, 다른 제공자 대화를 함께 보내려면
+  // 사용자가 전송할 때마다 명시적으로 선택해야 한다.
   var KEY_LOCAL_PROVIDER = "hub.local.provider.v1";
   var KEY_LOCAL_KEYS = "hub.local.keys.v1";
   var KEY_LOCAL_MODELS = "hub.local.models.v1";
-  var KEY_LOCAL_CHAT = "hub.local.chat.v1";
+  var KEY_LOCAL_CHATS = "hub.local.chats.v2";
+  var KEY_LOCAL_CHAT_LEGACY = "hub.local.chat.v1";
+  var KEY_LOCAL_ACKS = "hub.local.acks.v1";
+  var KEY_LOCAL_REPORTS = "hub.local.reports.v1";
   var LOCAL_DEFAULT_MODELS = {
     gemini: "gemini-2.5-flash",
     groq: "openai/gpt-oss-120b",
@@ -1401,11 +1775,49 @@
     try { var v = JSON.parse(localStorage.getItem(key) || "null"); return v == null ? fallback : v; }
     catch(e){ return fallback; }
   }
-  var localProvider = localStorage.getItem(KEY_LOCAL_PROVIDER) || "gemini";
+  var localProvider = "gemini";
+  try { localProvider = localStorage.getItem(KEY_LOCAL_PROVIDER) || "gemini"; } catch(e){}
   if (!LOCAL_DEFAULT_MODELS[localProvider]) localProvider = "gemini";
   var localKeys = loadJson(KEY_LOCAL_KEYS, {});
+  if (!localKeys || typeof localKeys !== "object" || Array.isArray(localKeys)) localKeys = {};
   var localModels = loadJson(KEY_LOCAL_MODELS, {});
-  var localChat = loadJson(KEY_LOCAL_CHAT, []); // [{role:"user"|"ai", text}]
+  if (!localModels || typeof localModels !== "object" || Array.isArray(localModels)) localModels = {};
+  var localChats = loadJson(KEY_LOCAL_CHATS, {}); // { providerId: [{role:"user"|"ai", text, t}] }
+  if (!localChats || typeof localChats !== "object" || Array.isArray(localChats)) localChats = {};
+  var localAcks = loadJson(KEY_LOCAL_ACKS, {}); // { providerId: true } first-send notice acknowledged
+  if (!localAcks || typeof localAcks !== "object" || Array.isArray(localAcks)) localAcks = {};
+  var localReports = loadJson(KEY_LOCAL_REPORTS, []);
+  if (!Array.isArray(localReports)) localReports = [];
+
+  function currentChat(){
+    if (!Array.isArray(localChats[localProvider])) localChats[localProvider] = [];
+    return localChats[localProvider];
+  }
+  function saveLocalChats(){
+    Object.keys(localChats).forEach(function(pid){
+      if (Array.isArray(localChats[pid])) localChats[pid] = localChats[pid].slice(-50);
+    });
+    try { localStorage.setItem(KEY_LOCAL_CHATS, JSON.stringify(localChats)); } catch(e){}
+  }
+  function saveLocalAcks(){ try { localStorage.setItem(KEY_LOCAL_ACKS, JSON.stringify(localAcks)); } catch(e){} }
+  function saveLocalReports(){
+    localReports = localReports.slice(-100);
+    try { localStorage.setItem(KEY_LOCAL_REPORTS, JSON.stringify(localReports)); } catch(e){}
+  }
+  // 1.1.9 migration: 예전의 공용 대화 1개(hub.local.chat.v1)는 마지막 제공자 대화로 옮긴다.
+  (function migrateLegacyLocalChat(){
+    try {
+      if (Object.keys(localChats).length) return;
+      var legacy = loadJson(KEY_LOCAL_CHAT_LEGACY, null);
+      if (Array.isArray(legacy) && legacy.length) {
+        localChats[localProvider] = legacy.slice(-50).map(function(m){
+          return { role: m.role === "user" ? "user" : "ai", text: String(m.text || ""), t: Number(m.t) || 0 };
+        });
+        saveLocalChats();
+      }
+      localStorage.removeItem(KEY_LOCAL_CHAT_LEGACY);
+    } catch(e){}
+  })();
 
   function providerLabel(pid){
     return PROVIDERS[pid] ? pick(PROVIDERS[pid].label) : pid;
@@ -1435,46 +1847,86 @@
     }
     if (linkEl) { linkEl.href = p.url; linkEl.textContent = pick(p.keyLink); }
   }
+  function renderLocalPrivacy(){
+    var el = document.getElementById("localPrivacyNotice");
+    var chk = document.getElementById("importHistoryChk");
+    if (el) {
+      var html = "<b>" + esc(t("localNoticeTitle")) + "</b><br>" +
+        esc(t("localNoticeBody").replace("{provider}", providerLabel(localProvider)));
+      if (chk && chk.checked) html += "<br>" + esc(t("localNoticeImportOn"));
+      el.innerHTML = html;
+    }
+    var note = document.getElementById("importHistoryNote");
+    if (note) note.classList.toggle("hidden", !(chk && chk.checked));
+  }
   function renderLocalChat(){
+    if (!chatLog) return;
     chatLog.innerHTML = "";
-    localChat.forEach(function(m){
+    var chat = currentChat();
+    chat.forEach(function(m, index){
+      var wrap = document.createElement("div");
+      wrap.className = "msg-wrap " + (m.role === "user" ? "me" : "ai");
       var div = document.createElement("div");
       div.className = "msg " + (m.role === "user" ? "me" : "ai");
       div.textContent = m.text;
-      chatLog.appendChild(div);
+      wrap.appendChild(div);
+      if (m.role !== "user") {
+        var flag = document.createElement("button");
+        flag.type = "button";
+        flag.className = "msg-flag";
+        flag.setAttribute("data-msg-index", String(index));
+        flag.textContent = "🚩 " + t("flagBtn");
+        flag.onclick = function(){ openReportModal(index); };
+        wrap.appendChild(flag);
+      }
+      chatLog.appendChild(wrap);
     });
-  }
-  function saveLocalChat(){
-    localChat = localChat.slice(-50);
-    try { localStorage.setItem(KEY_LOCAL_CHAT, JSON.stringify(localChat)); } catch(e){}
   }
   function syncLocalInputs(){
     if (!providerSel) return;
     providerSel.value = localProvider;
     apiKeyInput.value = localKeys[localProvider] || "";
     modelInput.value = localModels[localProvider] || LOCAL_DEFAULT_MODELS[localProvider];
+    var chk = document.getElementById("importHistoryChk");
+    if (chk) chk.checked = false; // 다른 제공자 대화는 기본으로 보내지 않는다
+    renderLocalPrivacy();
+    renderLocalChat();
   }
   providerSel.onchange = function(){
     localProvider = providerSel.value;
     try { localStorage.setItem(KEY_LOCAL_PROVIDER, localProvider); } catch(e){}
+    localErr.textContent = "";
     syncLocalInputs();
     renderProviderInfo();
   };
+  var importHistoryChk = document.getElementById("importHistoryChk");
+  if (importHistoryChk) importHistoryChk.onchange = function(){ renderLocalPrivacy(); };
   apiKeyInput.addEventListener("change", function(){
     localKeys[localProvider] = apiKeyInput.value.trim();
     try { localStorage.setItem(KEY_LOCAL_KEYS, JSON.stringify(localKeys)); } catch(e){}
-    renderRooms();
   });
   modelInput.addEventListener("change", function(){
     localModels[localProvider] = modelInput.value.trim() || LOCAL_DEFAULT_MODELS[localProvider];
     try { localStorage.setItem(KEY_LOCAL_MODELS, JSON.stringify(localModels)); } catch(e){}
   });
-  function localHistory(limit){
-    return localChat.slice(-limit);
+  function localHistory(limit, provider, includeOther){
+    var list;
+    if (includeOther) {
+      list = [];
+      Object.keys(localChats).forEach(function(key){
+        (localChats[key] || []).forEach(function(m){
+          list.push({ role: m.role, text: m.text, t: Number(m.t) || 0, order: list.length });
+        });
+      });
+      list.sort(function(a, b){ return (a.t - b.t) || (a.order - b.order); });
+      return list.slice(-limit).map(function(m){ return { role: m.role, text: m.text }; });
+    }
+    list = (localChats[provider] || []).map(function(m){ return { role: m.role, text: m.text }; });
+    return list.slice(-limit);
   }
-  async function callLocalProvider(key, model){
-    var history = localHistory(20);
-    if (localProvider === "gemini") {
+  async function callLocalProvider(provider, key, model, includeOther){
+    var history = localHistory(20, provider, includeOther);
+    if (provider === "gemini") {
       var res = await fetch(
         "https://generativelanguage.googleapis.com/v1beta/models/" +
           encodeURIComponent(model) + ":generateContent",
@@ -1492,7 +1944,7 @@
       if (!text) throw new Error("empty reply");
       return text;
     }
-    if (localProvider === "claude") {
+    if (provider === "claude") {
       var resC = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {
@@ -1518,15 +1970,15 @@
       return textC;
     }
     // openai / groq / openrouter — OpenAI 호환 chat/completions
-    var endpoint = localProvider === "groq"
+    var endpoint = provider === "groq"
       ? "https://api.groq.com/openai/v1/chat/completions"
-      : localProvider === "openai"
+      : provider === "openai"
       ? "https://api.openai.com/v1/chat/completions"
       : "https://openrouter.ai/api/v1/chat/completions";
     var res2 = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json",
-                 "Authorization": "Bearer " + key },
+             "Authorization": "Bearer " + key },
       body: JSON.stringify({ model: model, messages: history.map(function(m){
         return { role: m.role === "user" ? "user" : "assistant", content: m.text };
       }) })
@@ -1539,33 +1991,151 @@
     return text2;
   }
   var localSending = false;
-  async function sendLocal(){
+  var pendingSend = null;
+  function renderSendConfirm(pending){
+    var label = providerLabel(pending.provider);
+    var titleEl = document.getElementById("sendConfirmTitle");
+    var pEl = document.getElementById("sendConfirmProvider");
+    var wEl = document.getElementById("sendConfirmWhat");
+    var sEl = document.getElementById("sendConfirmStorage");
+    if (titleEl) titleEl.textContent = t("firstSendTitle").replace("{provider}", label);
+    if (pEl) pEl.textContent = t("localNoticeBody").replace("{provider}", label);
+    if (wEl) wEl.textContent = pending.includeOther ? t("firstSendWhatImport") : t("firstSendWhat");
+    if (sEl) sEl.textContent = t("firstSendStorage");
+  }
+  function showSendConfirm(pending){
+    pendingSend = pending;
+    renderSendConfirm(pending);
+    var modal = document.getElementById("sendConfirmModal");
+    if (modal) modal.classList.remove("hidden");
+  }
+  function closeSendConfirm(){
+    var modal = document.getElementById("sendConfirmModal");
+    if (modal) modal.classList.add("hidden");
+    pendingSend = null;
+  }
+  function agreeSendConfirm(){
+    var pending = pendingSend;
+    closeSendConfirm();
+    if (!pending) return;
+    // 이 제공자에 대한 첫 전송 안내를 확인한 것으로 기록한다(제공자별).
+    localAcks[pending.provider] = true;
+    saveLocalAcks();
+    doSendLocal(pending);
+  }
+  function sendLocal(){
     if (localSending) return;
     var text = chatInput.value.trim();
     if (!text) return;
     var key = apiKeyInput.value.trim();
     if (!key) { localErr.textContent = t("errNoKey"); apiKeyInput.focus(); return; }
-    localKeys[localProvider] = key;
-    try { localStorage.setItem(KEY_LOCAL_KEYS, JSON.stringify(localKeys)); } catch(e){}
     var model = modelInput.value.trim() || LOCAL_DEFAULT_MODELS[localProvider];
+    var chk = document.getElementById("importHistoryChk");
+    var pending = {
+      provider: localProvider,
+      text: text,
+      key: key,
+      model: model,
+      includeOther: !!(chk && chk.checked)
+    };
+    // 첫 전송 전에는 제공자·전송 내용·기기 저장을 확인하는 안내를 띄운다.
+    if (!localAcks[localProvider]) { showSendConfirm(pending); return; }
+    doSendLocal(pending);
+  }
+  async function doSendLocal(pending){
+    if (localSending || !pending) return;
+    var provider = pending.provider;
+    if (provider !== localProvider) return; // 안내 팝업 중 제공자가 바뀐 경우
+    var text = pending.text, key = pending.key, model = pending.model;
+    var includeOther = !!pending.includeOther;
+    localKeys[provider] = key;
+    try { localStorage.setItem(KEY_LOCAL_KEYS, JSON.stringify(localKeys)); } catch(e){}
     localErr.textContent = "";
-    localChat.push({ role: "user", text: text });
-    saveLocalChat(); renderLocalChat(); renderRooms();
+    currentChat().push({ role: "user", text: text, t: Date.now() });
+    saveLocalChats(); renderLocalChat();
     chatInput.value = "";
+    var chk = document.getElementById("importHistoryChk");
+    if (chk && chk.checked) { chk.checked = false; renderLocalPrivacy(); } // 이번 전송만 허용
     localSending = true;
     chatSendBtn.disabled = true;
     chatSendBtn.textContent = t("sending");
     try {
-      var reply = await callLocalProvider(key, model);
-      localChat.push({ role: "ai", text: reply });
+      var reply = await callLocalProvider(provider, key, model, includeOther);
+      currentChat().push({ role: "ai", text: reply, t: Date.now() });
     } catch(e) {
       localErr.textContent = t("errSend") + " (" + (e && e.message ? e.message : e) + ")";
     } finally {
       localSending = false;
       chatSendBtn.disabled = false;
       chatSendBtn.textContent = t("send");
-      saveLocalChat(); renderLocalChat();
+      saveLocalChats(); renderLocalChat();
     }
+  }
+  var pendingLocalClear = null;
+  function openLocalClear(kind){
+    pendingLocalClear = kind;
+    var q = document.getElementById("localConfirmQ");
+    if (q) q.textContent = t(kind === "chat" ? "clearChatQ" : "clearKeysQ");
+    var row = document.getElementById("localConfirm");
+    if (row) row.classList.remove("hidden");
+  }
+  function closeLocalClear(){
+    pendingLocalClear = null;
+    var row = document.getElementById("localConfirm");
+    if (row) row.classList.add("hidden");
+  }
+  function confirmLocalClear(){
+    var kind = pendingLocalClear;
+    closeLocalClear();
+    if (kind === "chat") {
+      localChats = {};
+      saveLocalChats();
+      renderLocalChat();
+      showToast(t("chatCleared"));
+    } else if (kind === "keys") {
+      localKeys = {};
+      try { localStorage.setItem(KEY_LOCAL_KEYS, JSON.stringify(localKeys)); } catch(e){}
+      syncLocalInputs();
+      showToast(t("keysCleared"));
+    }
+  }
+  // ── AI 답변 인앱 신고 (Play AI 챗봇 정책) ──────────────────────────────
+  // 신고는 이 기기에만 기록한다. 대화 전체나 API 키는 자동으로 첨부하지 않는다.
+  var reportTarget = null;
+  function openReportModal(index){
+    var chat = currentChat();
+    var m = chat[index];
+    if (!m) return;
+    reportTarget = { provider: localProvider, index: index, text: String(m.text || "") };
+    var note = document.getElementById("reportNote");
+    if (note) note.value = "";
+    var radios = document.querySelectorAll('input[name="reportReason"]');
+    if (radios && radios.length) radios[0].checked = true;
+    var countEl = document.getElementById("reportCountNote");
+    if (countEl) countEl.textContent = localReports.length ? t("flagCount").replace("{n}", String(localReports.length)) : "";
+    var modal = document.getElementById("reportModal");
+    if (modal) modal.classList.remove("hidden");
+  }
+  function closeReportModal(){
+    reportTarget = null;
+    var modal = document.getElementById("reportModal");
+    if (modal) modal.classList.add("hidden");
+  }
+  function submitReport(){
+    if (!reportTarget) { closeReportModal(); return; }
+    var reasonEl = document.querySelector('input[name="reportReason"]:checked');
+    var noteEl = document.getElementById("reportNote");
+    localReports.push({
+      at: Date.now(),
+      provider: reportTarget.provider,
+      model: localModels[reportTarget.provider] || LOCAL_DEFAULT_MODELS[reportTarget.provider] || "",
+      reason: reasonEl ? reasonEl.value : "other",
+      note: noteEl ? String(noteEl.value || "").trim().slice(0, 300) : "",
+      excerpt: String(reportTarget.text || "").slice(0, 100)
+    });
+    saveLocalReports();
+    closeReportModal();
+    showToast(t("flagDone"));
   }
   chatSendBtn.onclick = sendLocal;
   chatInput.addEventListener("keydown", function(e){
@@ -1573,12 +2143,33 @@
       e.preventDefault(); sendLocal();
     }
   });
+  var sendConfirmCancel = document.getElementById("sendConfirmCancel");
+  var sendConfirmAgree = document.getElementById("sendConfirmAgree");
+  var sendConfirmModal = document.getElementById("sendConfirmModal");
+  if (sendConfirmCancel) sendConfirmCancel.onclick = closeSendConfirm;
+  if (sendConfirmAgree) sendConfirmAgree.onclick = agreeSendConfirm;
+  if (sendConfirmModal) sendConfirmModal.addEventListener("click", function(e){ if (e.target === sendConfirmModal) closeSendConfirm(); });
+  var clearChatBtn = document.getElementById("clearChatBtn");
+  var clearKeysBtn = document.getElementById("clearKeysBtn");
+  if (clearChatBtn) clearChatBtn.onclick = function(){ openLocalClear("chat"); };
+  if (clearKeysBtn) clearKeysBtn.onclick = function(){ openLocalClear("keys"); };
+  var localConfirmYes = document.getElementById("localConfirmYes");
+  var localConfirmNo = document.getElementById("localConfirmNo");
+  if (localConfirmYes) localConfirmYes.onclick = confirmLocalClear;
+  if (localConfirmNo) localConfirmNo.onclick = closeLocalClear;
+  var reportCancel = document.getElementById("reportCancel");
+  var reportSubmit = document.getElementById("reportSubmit");
+  var reportModal = document.getElementById("reportModal");
+  if (reportCancel) reportCancel.onclick = closeReportModal;
+  if (reportSubmit) reportSubmit.onclick = submitReport;
+  if (reportModal) reportModal.addEventListener("click", function(e){ if (e.target === reportModal) closeReportModal(); });
 
   // ── 시작 ──────────────────────────────────────────────────────────────
   // 첫 화면은 방 목록(저장된 개인 서버 + 로컬 방). 목록 아래 "＋ 방 추가하기"로
   // 기존 4가지 시작 방식 화면에 들어간다.
   migrateRoomUnlocks(); // 1.1.8: 기존에 저장된 방이 2개 이상이면 허용 상한을 그만큼 올린다
   initHistory();
+  syncNativeRoomOrigins(); // 1.1.9: 네이티브 WebView 에 허용할 방 출처(저장된 방만) 전달
   applyLang();
   initPush(); // 권한 응답을 기다리지는 않음
   initAdMob();
@@ -1586,6 +2177,13 @@
   syncLocalInputs();
   renderLocalChat();
   showView("rooms");
+  // 방에서 뒤로 돌아와 셸 페이지가 bfcache 에서 복원되면 배너를 다시 보여 준다.
+  window.addEventListener("pageshow", function(e){
+    if (e && e.persisted) {
+      syncNativeRoomOrigins();
+      showAdMobBanner();
+    }
+  });
 })();
 </script>
 </body>

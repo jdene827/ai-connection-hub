@@ -9,16 +9,16 @@ Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
 - `www/index.html` — 셸 화면 (단일 파일, 방 테마와 같은 다크 네이비)
   - 첫 화면: **방 목록**(카카오톡 채팅방 목록처럼) + 목록 아래 `＋ 방 추가하기`. 저장된 개인 서버(이름·방식·주소)만 행으로 보이고(눌러 입장·✕로 삭제, 한 번 더 확인), 저장된 방이 없으면 안내 문구를 보여준다. 기본 `로컬 방` 행은 없다(2026-12-18 1.1.6에서 제거) — 로컬 대화는 `＋ 방 추가하기` → ②번
   - `＋ 방 추가하기`: 4가지 시작 방식 선택 카드(① 클라우드플레어 서버 ② 서버 없이 API만 ③ 오라클 서버 ④ 로컬 서버 — 2026-12-18 1.1.6에서 ①·② 순서 맞바꿈). 각 카드에 가격·무료 사용량·장점·단점을 표시. `← 방 목록`·🏠 버튼으로 돌아온다
-  - ①번: Cloudflare 서버 안내 / ②번: 로컬 API 모드 — 제공자 Gemini(무료)/Groq(무료)/OpenRouter/OpenAI(ChatGPT API - 유료)/Claude(Anthropic API - 유료), 제공자별 무료 사용량·가격·장단점 카드, API 키/모델 입력 + 대화. 키·대화 기록은 기기 localStorage에만 저장
-  - ③~④번(+①): 서버 방식 상세 안내(단계별 절차 + 링크 + 방 주소 입력해 연결). Cloudflare는 Deploy to Cloudflare 원클릭 배포, 오라클·로컬은 설치 가이드 절차 요약. QR 스캔 버튼은 자리만 — 플러그인 연동 TODO
-  - 주소는 기기 localStorage에만 저장. 로컬 서버는 `http://192.168.x.x:8787` 같은 사설 주소도 허용
+  - ①번: Cloudflare 서버 안내 / ②번: 로컬 API 모드 — 제공자 Gemini(무료)/Groq(무료)/OpenRouter/OpenAI(ChatGPT API - 유료)/Claude(Anthropic API - 유료), 제공자별 무료 사용량·가격·장단점 카드, API 키/모델 입력 + 대화. **1.1.9**: API 키·대화 기록은 기기 localStorage에만 저장되지만 **메시지는 선택한 제공자 서버로 전송**된다고 한·영 문구에 분리 표기. **제공자마다 대화를 따로 저장**(`hub.local.chats.v2`)하고 다른 제공자 대화는 "다른 제공자 대화도 함께 보내기(이번 전송만)"를 체크했을 때만 포함. 제공자 첫 전송 전 확인 팝업(제공자명·보내는 것·기기 저장 안내), AI 답변마다 인앱 🚩 신고 버튼(사유·메모를 기기에만 기록, 전체 대화·키 자동 첨부 없음), "대화 기록 지우기"와 "저장된 API 키 지우기" 분리
+  - ③~④번(+①): 서버 방식 상세 안내(단계별 절차 + 링크 + 방 주소 입력해 연결). Cloudflare는 Deploy to Cloudflare 원클릭 배포, 오라클·로컬은 설치 가이드 절차 요약. 1.1.9에서 죽은 "준비 중" QR 스캔 버튼을 제거
+  - 주소는 기기 localStorage에만 저장. **1.1.9: https:// 주소만 허용**(cleartext http 차단과 일치, 같은 Wi-Fi `http://192.168.x.x` 로컬 서버는 Cloudflare Tunnel 같은 https 터널로 연결). 새 방은 서버가 실제 응답(HEAD, no-cors)한 뒤에만 저장하고, 실패하면 무료 방 자리를 쓰지 않은 채 `연결하지 못했어요` + `주소 수정 / 방 목록으로` 를 보여 준다. 이미 저장된 방 재입장은 예전처럼 확인 없이 바로 연다
   - 화면 이동은 `history.pushState` 로 히스토리를 쌓는다 — 안드로이드 뒤로가기가 이전 화면(방 목록 ← 방 추가 ← 로컬·서버 안내)으로 가고, 방 목록(첫 화면)에서만 "종료하시겠습니까?" 를 묻는다
   - 방은 최상위 이동(top-level navigation)으로 열림 — iframe이면 서드파티 쿠키가 막혀 로그인이 끊기기 때문
-  - **제일 위에 AdMob 배너** — 네이티브 배너(ADAPTIVE_BANNER, TOP_CENTER)가 화면 맨 위에 뜨고, **1.1.7부터는 네이티브(MainActivity)가 배너 컨테이너의 실제 높이만큼 `BridgeWebView` 의 `topMargin` 을 내려** 로컬 화면은 물론 외부 URL 방 화면의 상단 버튼 줄까지 가리지 않는다(배너가 없거나 숨겨지면 0으로 복원). 네이티브 셸에서는 로컬 자리표시자(`#adBanner`)를 숨기고, 브라우저 미리보기에서만 56px 자리표시자를 보여준다
-  - **방 개수 한도 · 보상형 광고 (1.1.8)** — 기본 **방 1개 무료**. 허용 상한(`1 + 해제 횟수`, `localStorage` `hub.roomUnlocks.v1`)에 도달한 상태에서 `＋ 방 추가하기`(또는 새 방 연결)를 하면 보상형 광고 시청 안내 팝업이 뜬다. 광고를 끝까지 봐서 보상(`onRewardedVideoAdReward` / `showRewardVideoAd()` resolve)을 받으면 해제 횟수를 `+1` 영구 저장하고 바로 방 추가 화면(또는 연결)으로 진행한다. 로드 실패·중도 닫기·취소에는 상한이 오르지 않고 토스트로 알린다. 기존 사용자 마이그레이션: 이미 저장된 방이 2개 이상이면 첫 실행 시 허용 상한을 그 방 수 이상으로 올린다. 방 목록 `＋ 방 추가하기` 위에 `방 N / M` 한도 안내(상한이면 `광고를 보면 1개 더 열려요`)를 보여준다(한·영).
-- `capacitor.config.ts` — appId `com.jdene.aiconnectionhub` (**2026-12-13 확정, 변경 불가**)
+  - **제일 위에 AdMob 배너** — 네이티브 배너(ADAPTIVE_BANNER, TOP_CENTER)가 화면 맨 위에 뜨고, **1.1.7부터는 네이티브(MainActivity)가 배너 컨테이너의 실제 높이만큼 `BridgeWebView` 의 `topMargin` 을 내려** 외부 URL 방 화면의 상단 버튼 줄까지 가리지 않는다(배너가 없거나 숨겨지면 0으로 복원). 네이티브 셸에서는 로컬 자리표시자(`#adBanner`)를 숨기고, 브라우저 미리보기에서만 56px 자리표시자를 보여준다. **1.1.9(AdMob 정책): 방(사용자가 입력한 임의의 외부 서버)으로 들어가기 전에 `AdMob.hideBanner()` 로 배너를 숨기고, 셸로 돌아오면 다시 보여 준다.** `initialize` 에 `maxAdContentRating: "Teen"`, `tagForChildDirectedTreatment: false`, `tagForUnderAgeOfConsent: false` 를 넘긴다
+  - **방 개수 한도 · 보상형 광고 (1.1.8)** — 기본 **방 1개 무료**. 허용 상한(`1 + 해제 횟수`, `localStorage` `hub.roomUnlocks.v1`)에 도달한 상태에서 `＋ 방 추가하기`(또는 새 방 연결)를 하면 보상형 광고 시청 안내 팝업이 뜬다. 광고를 끝까지 봐서 보상(`onRewardedVideoAdReward` / `showRewardVideoAd()` resolve)을 받으면 해제 횟수를 `+1` 저장하고 바로 방 추가 화면(또는 연결)으로 진행한다. 로드 실패·중도 닫기·취소에는 상한이 오르지 않고 토스트로 알린다. 기존 사용자 마이그레이션: 이미 저장된 방이 2개 이상이면 첫 실행 시 허용 상한을 그 방 수 이상으로 올린다. 방 목록 `＋ 방 추가하기` 위에 `방 N / M` 한도 안내(상한이면 `광고를 보면 1개 더 열려요`)를 보여준다(한·영). **1.1.9**: 보상형 광고 로드/표시가 SDK 응답 없이 멈추면 타임아웃(로드 15초·표시 120초) 후 실패로 처리해 버튼을 다시 살리고 취소·재시도를 허용한다. 문구는 **이 기기 기준**임을 밝힌다(`이 기기에서 영구 해제` / `Permanently unlocked on this device` — 앱 삭제·데이터 초기화 시 초기화).
+- `capacitor.config.ts` — appId `com.jdene.aiconnectionhub` (**2026-12-13 확정, 변경 불가**). **1.1.9**: `server.allowNavigation` 의 wildcard `['*']` 제거(`[]`), `server.cleartext: false`. WebView 안에서는 앱 셸과 사용자가 저장한 방 출처(https)만 열고, 그 밖의 링크는 시스템 브라우저로 보낸다(아래 MainActivity 내비게이션 가드)
 - AdMob: `@capacitor-community/admob`. `www/index.html` 에 Google 공식 테스트 ID(`ADMOB_*_TEST_ID`)와 실제 운영 ID(`ADMOB_APP_PROD_ID`·`ADMOB_BANNER_PROD_ID`·`ADMOB_REWARDED_PROD_ID`)를 분리해 두고, `ADMOB_USE_PROD` 플래그로 고른다. `scripts/prepare-build.py` 가 **CI(GitHub Actions) 빌드는 실제 ID(`true`)**, **로컬 디버그 빌드·웹 미리보기는 테스트 ID(`false`)** 로 맞춘다(앱 매니페스트의 앱 ID도 같은 모드).
-- FCM 푸시: `@capacitor/push-notifications` — 셸이 토큰을 받아 방 주소에 `?fcm_token=`으로 붙여 넘기고, 방이 로그인 후 등록한다. 알림 탭 시 `?channel=`로 해당 채널을 연다
+- FCM 푸시: `@capacitor/push-notifications` — 셸이 토큰을 받아 **1.1.9부터는 URL 쿼리(`?fcm_token=`)가 아니라 `window.name`(JSON `{aihub:1, handoff:{fcm_token, fcm_platform}}`)으로 넘기고**, 방 페이지가 읽은 뒤 바로 지워 로그인 후 `POST /api/push/register` 로 등록한다(주소창·WebView 히스토리·서버 로그에 토큰이 남지 않음; 예전 `?fcm_token=` 은 정리만 한다). 방 서버는 등록 시 방 출처(`room`)를 함께 저장하고 FCM 데이터에 `room` 을 실어 보내, 셸이 알림 탭 시 **그 방(저장된 방 목록에서 `room` 출처가 일치하는 방)** 을 연다(마지막으로 연 방 `KEY_LAST` 로 가지 않음; 지운 방 알림은 무시). 방 목록의 "방 알림 받기" 를 끄거나 방을 삭제하면 그 방 서버에 `DELETE /api/push/register`(토큰만으로 해제, 앱 셸 출처 CORS 허용)를 보내 푸시 등록을 해제한다
 
 ## 빌드 (앱 빌드 담당)
 
@@ -29,20 +29,24 @@ cd app
 npm install          # postinstall 로 scripts/prepare-build.py 가 자동 실행된다
 npx cap add android
 npx cap sync
-python3 scripts/configure-signing.py   # MainActivity 뒤로가기 패치 적용 (+ Secrets 있으면 고정 서명)
+python3 scripts/configure-signing.py   # post-sync 빌드 판정 + MainActivity·매니페스트·SDK 패치 (+ Secrets 있으면 고정 서명)
 npx cap open android   # Android Studio에서 실기기 실행/디버그
 ```
 
-`scripts/patch_main_activity.py` 가 하는 일 (1.1.5·1.1.7):
+`scripts/patch_main_activity.py` 가 하는 일 (1.1.5·1.1.7·1.1.9):
 
 - **안드로이드 뒤로가기 = WebView 히스토리 먼저**: `npx cap add android` 가 만드는 기본
   `MainActivity`(빈 `BridgeActivity` 하위 클래스)를 덮어써, 뒤로가기를 받으면
   `getBridge().getWebView().canGoBack()` 일 때 `goBack()` 으로 WebView 히스토리를 먼저
   되돌린다(`OnBackPressedCallback` + `OnBackPressedDispatcher` 라서 Android 13/14 API 33+
-  뒤로가기에도 대응). 방은 `allowNavigation: ['*']` 로 외부 URL 을 WebView 에서 열어
-  Capacitor JS 플러그인이 없으므로(그림 크게 보기는 방 페이지의 `history.pushState`),
-  네이티브에서 처리해야 한다. 셸 화면(방 목록 → 방 추가 → 안내)도 `history.pushState` 로
-  히스토리를 쌓아 같은 뒤로가기로 이전 화면에 돌아온다.
+  뒤로가기에도 대응). 그림 크게 보기는 방 페이지의 `history.pushState`, 셸 화면(방 목록 →
+  방 추가 → 안내)도 `history.pushState` 로 히스토리를 쌓아 같은 뒤로가기로 돌아온다.
+- **내비게이션 가드 (1.1.9)**: `BridgeWebViewClient` 를 감싸는 `AllowedNavigationClient` 로
+  URL 로딩만 판단한다. 앱 셸 출처(`bridge.getAppUrl()`)와 **앱 셸이 `window.AIHubNative.setRoomOrigins(json)`
+  로 넘긴 저장된 방 출처(https, 최대 50개)** 만 WebView 안에서 열고, 그 외 http/https·기타
+  스킴 링크는 시스템 브라우저(`Intent.ACTION_VIEW`)로 보낸다. `AIHubNative` 는 현재 페이지가
+  앱 셸일 때만 목록 변경을 받아들인다(방 페이지가 호출해도 무시). Capacitor 6 의 브리지 JS 는
+  앱 출처에만 주입되므로, 임의의 외부 사이트는 WebView·브리지에 노출되지 않는다.
 - **나갈 때 종료 확인 (1.1.5)**: WebView 히스토리가 더 없을 때(첫 화면 = 방 목록) 바로
   `finish()` 하지 않고 네이티브 `AlertDialog` 로 **"종료하시겠습니까?"** (`취소` / `종료`)를
   띄워 `종료` 를 누를 때만 닫는다. 문구는 기기 언어가 한국어면 한국어, 그 밖이면 영어
@@ -55,6 +59,13 @@ npx cap open android   # Android Studio에서 실기기 실행/디버그
   자식)의 추가·제거·표시/숨김·크기 변경을 감지해 그 **실제 아래 끝(`getBottom`)만큼
   `BridgeWebView` 의 `topMargin` 을 설정**하고, 배너가 없거나 숨겨지거나 높이가 0이면
   `0`으로 되돌린다.
+- **백업 차단·cleartext 차단 (1.1.9)**: `AndroidManifest.xml` 의 `<application>` 에
+  `android:allowBackup="false"`, `android:fullBackupContent="@xml/backup_rules"`,
+  `android:dataExtractionRules="@xml/data_extraction_rules"`, `android:usesCleartextTraffic="false"`
+  를 넣고 `res/xml/backup_rules.xml`·`res/xml/data_extraction_rules.xml` 을 만든다(localStorage
+  의 로컬 모드 API 키가 클라우드 백업·기기 이전으로 새지 않게).
+- **targetSdk/compileSdk 36 (1.1.9)**: `android/variables.gradle` 의 `compileSdkVersion`·
+  `targetSdkVersion` 을 36 으로 바꾼다(Capacitor 6 템플릿을 그대로 쓰고 SDK 숫자만 상향).
 - CI 는 매번 `android/` 를 새로 만들기 때문에 `.github/workflows/android-build.yml` 의
   `npx cap add android` 뒤에 도는 `scripts/configure-signing.py` 가 이 패치를 먼저 호출한다.
 
@@ -70,11 +81,26 @@ npx cap open android   # Android Studio에서 실기기 실행/디버그
   (앱 매니페스트에 같은 이름이 있으면 앱 값이 이기므로, Android Studio에서 직접 넣어도 된다.)
 - **FCM 플래그**: `google-services.json` 이 없으면 `www/index.html` 의 `FCM_ENABLED=false`
   로 두어 `Push.register()` 를 부르지 않게 한다(없는데 부르면 Firebase 기본 앱이 없어
-  `IllegalStateException` 으로 프로세스가 죽는다). 로컬에서 `android/app/google-services.json`
-  을 넣었거나 `FCM_ENABLED=true` 로 실행하면 켜진다.
+  `IllegalStateException` 으로 프로세스가 죽는다). **1.1.9**: `google-services.json` 은
+  `npx cap add android` 뒤에야 `android/app/` 에 생기므로, CI 가 `cap sync` 뒤에 도는
+  `scripts/configure-signing.py` 가 `scripts/prepare-build.py --post-sync` 를 먼저 실행해
+  그 시점에 다시 판정한다
+  (`android/app/google-services.json` 또는 `app/google-services.json` 확인, `FCM_ENABLED=true|false`
+  로 직접 지정 가능). `FCM_ENABLED=true` 인데 파일이 없으면 빌드를 실패시킨다.
+- **AdMob 게시자 일치 검증 (1.1.9)**: 운영(릴리스) 모드에서 앱 ID·배너 ID·보상형 ID 의
+  `ca-app-pub-<게시자번호>` 가 모두 같아야 하고, AdMob 플러그인이 없으면 빌드를 실패시킨다(fail closed).
 
-릴리스 AAB: Android Studio > Build > Generate Signed App Bundle
-(업로드 키 생성·보관은 담당자, 키 파일·비밀번호는 방/채팅에 올리지 않기)
+릴리스 AAB (1.1.9):
+- 로컬: `cd app && npx cap add android && npx cap sync android && KEYSTORE_BASE64=... KEYSTORE_PASSWORD=... KEY_ALIAS=aihub bash scripts/build-release.sh`
+- CI: Actions 탭에서 **Android Release AAB (수동)** 워크플로를 실행. (현재 GitHub App 에 workflows 권한이
+  없어 템플릿을 `app/scripts/android-release.workflow.yml` 에 두었으니, GitHub 웹 편집기에서
+  `.github/workflows/android-release.yml` 로 복사해 등록해야 한다.)
+  `KEYSTORE_BASE64` 시크릿이 없으면 실패한다. `bundleRelease`(AAB)와 `assembleRelease`(APK)를 만들고
+  `jarsigner` 로 서명을, `zipalign -c -P 16 -v 4` 로 16KB 페이지 정렬을 확인한다.
+- 디버그 APK 는 기존 `Android Debug APK` 워크플로(`android-build.yml`)가 그대로 만든다.
+- unsigned 빌드는 배포 후보로 쓰지 않는다(configure-signing 이 debug·release 모두 고정 업로드 키로 서명).
+- (업로드 키 생성·보관은 담당자, 키 파일·비밀번호는 방/채팅에 올리지 않기. 16KB 정렬은 Play Console
+  사전 점검·실기기에서도 함께 확인)
 
 ## AdMob ID (테스트/실제 분리, 1.1.8)
 
@@ -154,8 +180,11 @@ your room; the app itself updates via the store.
 - FCM 푸시 연동됨 — 빌드 시 `google-services.json` 필요 (위 절 참고), 실기기 확인 필요
 - [ ] 앱 아이콘/스플래시 생성 (방 아이콘 재사용, `@capacitor/assets`)
 - [ ] 스토어 등록 자료·심사 메모 (체크리스트 참고)
-- [ ] Play 출시 전: targetSdk 35 상향(현재 34), 16KB 페이지 정렬, cleartext 차단(https만) 확인
-- [ ] 개인정보처리방침 고정 공개 URL 준비 (방마다 다른 `/privacy`와 별개), 데이터 보안 양식에 광고 ID·FCM 토큰·대화 전송 표기
+- [x] 1.1.9: targetSdk/compileSdk 36, cleartext 차단(https만), 백업 차단(allowBackup=false)
+- [ ] 16KB 페이지 정렬: release 워크플로의 `zipalign -P 16` 결과·Play Console 사전 점검·실기기 확인
+- [ ] 개인정보처리방침 고정 공개 URL·연락처 확정 (방마다 다른 `/privacy` 초안은 사용자 자체 서버·AdMob/FCM/로컬 모드를 반영해 갱신), Play Console 데이터 보안 양식에 광고 ID·FCM 토큰·대화 전송 구분 표기
+- [ ] UMP 동의 흐름(EEA/UK 개인화 광고) 또는 비개인화·배포 지역 제한 결정, app-ads.txt 등록
+- [ ] 심사 메모용 전용 데모 방(실대화·API 키 없는 새 방)과 앱 설명 첫 줄에 로컬 모드 강조
 - [x] AdMob 실제 ID 연결·테스트/실제 분리 (1.1.8 — CI 빌드는 실제 ID, 로컬 디버그는 테스트 ID)
 
 ## 참고

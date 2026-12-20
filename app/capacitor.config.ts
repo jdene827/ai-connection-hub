@@ -7,10 +7,15 @@ const config: CapacitorConfig = {
   webDir: 'www',
   backgroundColor: '#0b0e1a',
   server: {
-    // 방 주소는 사용자마다 다른 도메인이라 전부 허용한다. 주소 입력은
-    // 앱 셸에서 https로 검증하고, 사용자가 직접 넣은 주소로만 이동한다.
-    // 이게 없으면 방으로 이동할 때 외부 브라우저(크롬)로 나가버린다.
-    allowNavigation: ['*'],
+    // 1.1.9: wildcard allowNavigation 제거.
+    // 외부 사이트가 WebView 안에서 열리며 Capacitor 브리지에 노출되는 것을 막는다.
+    // 방은 각자 도메인이 달라 빌드 때 목록을 정할 수 없으므로, 네이티브 MainActivity
+    // (scripts/patch_main_activity.py)가 "앱 셸 + 사용자가 저장한 방 출처(https)"만
+    // WebView 안에서 허용하고, 그 밖의 링크는 시스템 브라우저(Intent)로 보낸다.
+    // (앱 셸은 index.html 의 window.AIHubNative.setRoomOrigins 로 그 목록을 넘긴다.)
+    allowNavigation: [],
+    // https만 허용 (http cleartext 차단). 같은 네트워크의 로컬 서버도 https 터널로 연결.
+    cleartext: false,
   },
   android: {
     // 방은 사용자 각자의 https 주소이므로 mixed content는 허용하지 않음
