@@ -82,6 +82,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AlertDialog;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
+import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -415,7 +416,7 @@ public class MainActivity extends BridgeActivity {
         // 1.1.10: Android 15/16 edge-to-edge (targetSdk 36) draws the WebView under the
         // status bar and navigation bar. Track the window insets on the root and offset
         // the WebView whenever they change (rotation, cutout, IME, navigation mode).
-        ViewCompat.setOnApplyWindowInsetsListener(root, new ViewCompat.OnApplyWindowInsetsListener() {
+        ViewCompat.setOnApplyWindowInsetsListener(root, new OnApplyWindowInsetsListener() {
             @Override
             public WindowInsetsCompat onApplyWindowInsets(View view, WindowInsetsCompat insets) {
                 applyWindowInsets(root, webView, insets);
@@ -582,6 +583,8 @@ REQUIRED_TOKENS = (
     "bottomMargin",
     # 1.1.10
     "ViewCompat.setOnApplyWindowInsetsListener",
+    "new OnApplyWindowInsetsListener()",
+    "import androidx.core.view.OnApplyWindowInsetsListener;",
     "WindowInsetsCompat",
     "Type.systemBars()",
     "Type.displayCutout()",
