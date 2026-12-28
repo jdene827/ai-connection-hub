@@ -56,6 +56,28 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+      - name: google-services.json 주입 (GOOGLE_SERVICES_JSON_BASE64 시크릿이 있으면)
+        working-directory: app
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "GOOGLE_SERVICES_JSON_BASE64 시크릿이 없어 FCM 푸시 없이 빌드합니다(FCM_ENABLED=false)."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import base64, json, os, pathlib, sys
+          raw = base64.b64decode(os.environ["GOOGLE_SERVICES_JSON_BASE64"].strip(), validate=False)
+          data = json.loads(raw.decode("utf-8"))
+          pkg = data.get("client", [{}])[0].get("client_info", {}).get("android_client_info", {}).get("package_name", "")
+          if pkg != "com.jdene.aiconnectionhub":
+              sys.exit(f"google-services.json 패키지명이 다릅니다: {pkg!r}")
+          proj = data.get("project_info", {}).get("project_id", "")
+          out = pathlib.Path("android/app/google-services.json")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_bytes(raw)
+          print(f"google-services.json 주입 완료: project={proj} package={pkg} ({len(raw)} bytes)")
+          PY
       - name: 빌드 후처리 (cap sync 뒤 FCM 감지 · AdMob 검증)
         working-directory: app
         run: python3 scripts/prepare-build.py --post-sync
