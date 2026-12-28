@@ -1,5 +1,10 @@
 # 로컬 개발용. 실제 값은 .dev.vars 에 넣고 커밋하지 마세요.
-# 32자 이상의 무작위 문자열로 만드세요: openssl rand -hex 32
-# (짧거나 자리표시자 값이면 worker.js 가 500 으로 거절합니다.)
-SESSION_SECRET=<paste-a-random-string-of-at-least-32-chars>
+# SESSION_SECRET 은 선택입니다 — 비워 두거나 지우면 서버가 방 저장소에
+# 32바이트 무작위 hex(64자)를 한 번 만들어 계속 재사용합니다.
+# 직접 지정하려면 32자 이상의 무작위 문자열로: openssl rand -hex 32
+# (직접 넣은 값이 짧거나 자리표시자 값이면 worker.js 가 500 으로 거절합니다.)
+#SESSION_SECRET=<optional-random-string-of-at-least-32-chars>
 # 방 비밀번호는 첫 접속 때 설정 화면에서 정합니다 (고정 기본값 없음)
+# 방 비밀번호를 잊었을 때(복구): RESET_PASSWORD 에 새 비밀번호(6자 이상)를 넣으면 다음 요청 때
+# 한 번만 그 값으로 초기화됩니다(메시지·멤버·파일 유지). 'reset' 이면 비밀번호를 비웁니다.
+#RESET_PASSWORD=<optional-new-room-password-6plus-chars>

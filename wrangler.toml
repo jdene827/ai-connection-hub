@@ -17,8 +17,14 @@ new_sqlite_classes = ["Room"]
 binding = "AI"
 
 # 시크릿은 여기에 평문으로 두지 않는다 (2026-12-20, 1.1.9).
-#   세션 서명에 쓰는 SESSION_SECRET 은 반드시 Secret 으로 등록한다:
-#     npx wrangler secret put SESSION_SECRET
-#   또는 Cloudflare 대시보드 Settings > Variables and Secrets 에서 Secret 으로 등록.
-#   32자 이상의 무작위 문자열을 쓰고, 없거나 짧거나 자리표시자면 서버가 500 으로 거절한다.
+#   세션 서명에 쓰는 SESSION_SECRET 은 선택이다 (자동 생성):
+#     비워 두면 첫 요청 때 서버가 32바이트 무작위 hex(64자)를 한 번만 만들어
+#     방 Durable Object 저장소(kv "session_secret")에 보관하고 계속 재사용한다.
+#   직접 지정하려면 Secret 으로 등록한다:
+#     npx wrangler secret put SESSION_SECRET   (32자 이상의 무작위 문자열)
+#   또는 Cloudflare 대시보드 Settings > Variables and Secrets.
+#   (직접 넣은 값이 32자 미만이거나 앞뒤 공백·자리표시자면 서버가 500 으로 거절한다.)
 #   방 비밀번호는 고정 기본값이 없다 — 첫 접속 때 설정 화면에서 정하면 해시로 저장된다.
+#   방 비밀번호를 잊었을 때(복구): RESET_PASSWORD 에 새 비밀번호(6자 이상)를 넣으면 다음 요청 때
+#   한 번만 그 값으로 초기화된다(메시지·멤버·파일 유지). 로그인 후에는 RESET_PASSWORD 를 지운다.
+#   RESET_PASSWORD=reset 이면 비밀번호를 비워 다음 접속자가 첫 설정 화면에서 새로 정한다.

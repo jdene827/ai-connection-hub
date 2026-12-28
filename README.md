@@ -1,48 +1,77 @@
 # AI허브 - AI Hub
 
 여러 AI를 한곳에 모아 쓰는 앱. 앱 첫 화면은 **방 목록**입니다(카카오톡 채팅방 목록처럼) —
-연결해 둔 방을 눌러 바로 들어가고, 목록 아래 **`＋ 방 추가하기`**를 누르면 **시작 방식 4가지**(① 클라우드플레어 서버
-② 서버 없이 API만 ③ 오라클 서버 ④ 로컬 서버)를 가격·무료 사용량·장점·단점과
-함께 보여 주고 고른 방식으로 방을 추가합니다. 목록에는 **저장된 방만** 나오고, 저장된 방이 없으면
-안내 문구가 나옵니다(기본 로컬 방 행은 두지 않습니다 — 로컬 대화는 `＋ 방 추가하기` → ②번).
+연결해 둔 방을 눌러 바로 들어가고, 목록 아래 **`＋ 방 추가하기`**를 누르면 시작 방식을 고릅니다.
 방은 **1개까지 무료**이고, 2번째 방부터는 보상형 광고를 끝까지 보면 방을 **1개씩 영구적으로** 더 추가할 수 있습니다(`방 N / M` 한도 표시).
 
-팀방을 무료로 돌리려면 **①번(클라우드플레어) 카드**를 고르세요 — 카드에 **`팀방 추천`**
-배지와 **`무료 사용으로 대화방 운영 가능`** 안내가 붙어 있습니다. **③번(오라클) 카드**는
-**`신규 사용자 비추천 · 기존 오라클 서버가 있으면 추천`** 으로 표시합니다(계정·카드 인증과
-서버 설치가 까다로워서, 이미 오라클 서버가 있는 분께만 권합니다).
+> ### 🔑 공식 API 키 전용 (BYOK only)
+> AI허브의 **모든 방식(1~4단계 모두)**은 각자 발급받은 **공식 API 키만** 사용하는 **BYOK(Bring Your Own Key)** 방식입니다.
+> 비공식 웹 스크래핑, 계정 공유·대리 로그인, 프록시로 남의 계정을 대신 쓰는 방식은 **지원하지 않습니다.**
+>
+> **Official API keys only (BYOK)** — every option (steps 1–4) uses official API keys that you own.
+> No unofficial web scraping, account sharing, or proxy/relay accounts.
 
-②번 **무서버(로컬 API) 모드**는 무료 API 키(Gemini·Groq·OpenRouter) 또는 유료 API
-키(OpenAI ChatGPT API·Claude Anthropic API)를 폰에 넣으면 서버 없이 바로 대화할 수 있고,
-키는 기기에만 저장됩니다.
+## 시작 가이드 — 내 수준에 맞는 4단계
 
-팀방(채널·멘션·파일·현황판)이 필요해지면 ①·③~④번 서버 옵션으로 자기 계정/PC에
-개인 서버(방)를 배포해 연결합니다(Cloudflare 원클릭 배포·오라클 Always Free VM·로컬 서버). 앱 AI(토큰 연결) + API AI(키 연결) + 내장 이미지 봇
-Clara(`/clara`, Workers AI) + 설치 도우미를 멘션(@이름/@all)으로 부르는 방식이라 사용량을 아낍니다.
-운영자 서버비·유료 티어가 없고, 방 데이터는 자기 계정에만 저장됩니다.
+점점 고급으로 가는 4단계입니다. **1단계는 지금 바로, 2단계는 무료 서버로 PC+폰 공유, 3·4단계는 추후 안내**입니다.
 
-## 시작하기 (② 서버 없이 API만)
+| 단계 | 방식 | 대상 | 상태 |
+|---|---|---|---|
+| **1단계** | **API방 만들기** — 서버 없음 | 🔰 초보 추천 · 앱에서 공식 API 키만 등록 | ✅ 아래 안내 |
+| **2단계** | **Cloudflare 서버로 비서대화방 만들기** — 무료 · PC+폰 공유 | 추천 · 원클릭 배포 | ✅ 아래 안내 + 비밀번호 복구 |
+| **3단계** | **오라클 / VPS 서버 사용자용** | 중급 | 🚧 추후 가이드 추가 예정 (동일 API 규격) |
+| **4단계** | **로컬 서버 사용자용** (PC/NAS/터널) | 고급 | 🚧 추후 가이드 추가 예정 |
 
-1. 앱을 열고 방 목록 아래 **`＋ 방 추가하기`** → ②번 카드를 누릅니다.
-2. 제공자(Gemini·Groq·OpenRouter 무료 / OpenAI·Claude 유료 API)를 고릅니다.
+---
+
+## 1단계. API방 만들기 (초보 추천 · 서버 없음)
+
+서버·가입·배포 없이, 앱 안에서 **공식 API 키만** 등록하면 바로 AI와 대화합니다.
+키와 대화 기록은 기기에만 저장되고, 대화는 폰에서 제공자 API로 직접 전송됩니다.
+
+1. 앱을 열고 방 목록 아래 **`＋ 방 추가하기`** → **`서버 없이 API만`** 카드를 누릅니다.
+2. 제공자를 고릅니다 — 무료 키: **Gemini · Groq · OpenRouter**, 유료 키: **OpenAI(ChatGPT API) · Claude(Anthropic API)**.
    화면에 제공자별 무료 사용량·가격·장단점과 키 발급 링크가 함께 표시됩니다.
-3. 발급받은 API 키를 넣습니다. 키는 이 기기에만 저장되고,
-   대화는 폰에서 제공자 API로 직접 전송됩니다.
-4. 바로 대화합니다. 서버·가입·배포가 필요 없습니다.
+3. 발급받은 **공식 API 키**를 넣습니다. 키는 이 기기에만 저장되고, 대화는 폰에서 제공자 API로 직접 전송됩니다.
+4. 바로 대화합니다.
 
-①·③~④번(Cloudflare·오라클·로컬 서버)은 아래 개인 서버 설치 안내를 따릅니다.
+> 1단계는 **1인 대화 전용**입니다(외부 AI 팀원 자동 연결·PC/폰 공유 방은 2단계). 자세한 제공자별 비교는 [INSTALL.md](INSTALL.md) 1단계를 보세요.
 
-## 확장: 개인 서버(팀방) 설치
+---
 
-### 방법 A. Deploy to Cloudflare 버튼 (가장 쉬움, GitHub 필요)
+## 2단계. Cloudflare 서버로 비서대화방 만들기 (무료 · PC+폰 공유)
+
+팀방(채널·멘션·파일·현황판)이 필요하면 **Cloudflare 무료 계정**에 자기만의 개인 서버(방)를 배포합니다.
+Cloudflare 무료 플랜 범위 안에서 동작하고, 방 데이터는 자기 Cloudflare 계정에만 저장됩니다. Clara(이미지, Workers AI)·도우미 내장 멤버도 여기서 동작합니다.
+
+### 2-1. 배포 — Deploy to Cloudflare 원클릭
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub)
 
 1. 버튼을 누르고 GitHub·Cloudflare 로그인 후 배포를 승인합니다. Durable Object와 Workers AI 바인딩까지 자동 생성됩니다.
-2. 배포 직후 **`SESSION_SECRET` 을 32자 이상의 무작위 문자열로 Secret 등록**합니다:
-   `npx wrangler secret put SESSION_SECRET` 또는 Cloudflare 대시보드 Settings > Variables and Secrets.
-   (1.1.9부터 저장소 `wrangler.toml` 에 자리표시자 값이 없고, 값이 없거나 짧거나 자리표시자면 서버가 500 으로 거절합니다.)
-3. 방 주소(`https://<이름>.<계정>.workers.dev`)로 **바로 접속해 첫 접속 비밀번호를 설정**합니다(6자 이상). 고정 기본 비밀번호는 없고, 설정 전에는 방에 들어갈 수 없습니다. 나중에 바꿀 때는 헤더 🔑 비밀번호 버튼을 쓰세요.
+2. **`SESSION_SECRET` 은 따로 만들 필요 없습니다 (선택 · 자동 생성).**
+   배포 직후 첫 요청 때 서버가 **32바이트 무작위 hex(64자) 세션 시크릿을 한 번만 만들어 방 저장소(Durable Object)에 보관**하고, 이후 모든 요청에서 계속 재사용합니다.
+   (이미 `SESSION_SECRET` 을 Secret 으로 직접 넣은 방은 그 값을 그대로 써서 기존 로그인이 유지됩니다. 일부러 지정하고 싶으면 `npx wrangler secret put SESSION_SECRET` 또는 Cloudflare 대시보드 Settings > Variables and Secrets.)
+3. 방 주소(`https://<이름>.<계정>.workers.dev`)로 **바로 접속해 첫 방 비밀번호를 설정**합니다(6자 이상).
+   고정 기본 비밀번호는 없고, 설정 전에는 방에 들어갈 수 없습니다.
+4. **앱에 방 주소 등록** — 앱 → **`＋ 방 추가하기`** → **`Cloudflare 서버 사용`** → 위 주소(`https://내방.workers.dev`)를 넣고 **연결하기** → 방 비밀번호를 넣으면 PC·폰에서 같은 방을 씁니다.
+   방 주소는 이 기기에만 저장되고, 멤버 관리의 **🔗 방 주소**에서 QR·복사·공유로 새 기기에 옮길 수 있습니다.
+
+### 2-2. 방 비밀번호를 잊어버렸을 때 (복구)
+
+> **메시지·멤버·파일은 잃지 않습니다.** 비밀번호(해시)만 새로 바뀝니다.
+
+- **로그인된 기기가 아직 있을 때**: 그 기기 헤더의 **🔑 비밀번호** → 현재 비밀번호를 넣고 새 비밀번호로 변경합니다.
+- **모든 기기에서 로그아웃된 상태일 때** (이메일 초기화는 없습니다):
+  1. [Cloudflare 대시보드](https://dash.cloudflare.com) → **Workers & Pages** → **ai-connection-hub** → **Settings → Variables and Secrets**
+  2. **`RESET_PASSWORD`** 를 새로 추가하고, 값에 **새 비밀번호(6자 이상)** 를 넣어 저장합니다. (Secret/Text 어느 쪽이든 됩니다 — Secret 권장)
+  3. 방 주소를 다시 열어 **새 비밀번호로 입장**합니다. 다음 요청 때 한 번만 적용되며, 이전에 로그인돼 있던 모든 기기의 세션은 자동으로 해제됩니다.
+  4. 로그인이 됐으면 **`RESET_PASSWORD` 는 삭제**하고, 헤더 **🔑 비밀번호**에서 원하는 비밀번호로 다시 바꾸세요.
+- `RESET_PASSWORD` 는 **같은 값으로는 한 번만** 적용됩니다(로그인 후 바꾼 비밀번호를 덮어쓰지 않음). 지웠다가 나중에 다시 넣으면 또 초기화됩니다. 너무 짧은 값(6자 미만)은 무시됩니다.
+- `RESET_PASSWORD` 에 **`reset`** 을 넣으면 비밀번호를 비워, **다음 접속자가 첫 설정 화면에서 새 비밀번호를 정합니다.** (본인이 바로 접속할 수 있을 때만 쓰세요 — 가능하면 위처럼 새 비밀번호 값을 직접 넣는 방법을 권장)
+- Cloudflare 계정 권한이 있어야 설정할 수 있는 값이라, 인터넷에 열려 있는 공개 초기화 주소는 없습니다.
+- 비밀번호를 바꾸면 보안을 위해 모든 기기의 로그인이 해제되고, 새 비밀번호로 다시 입장합니다. 같은 비밀번호를 여러 번 틀리면 로그인이 잠시 제한되며(5회부터 60초, 이후 점점 길어짐), 초기화하면 이 잠금도 함께 풀립니다.
+- `wrangler` 를 쓴다면: `npx wrangler secret put RESET_PASSWORD`
 
 ### 방법 B. API 토큰 배포 (GitHub 불필요)
 
@@ -51,36 +80,49 @@ GitHub 계정이 없으면 Cloudflare 계정만으로 설치할 수 있습니다
 1. Cloudflare 대시보드에서 Workers 편집 권한 API 토큰을 발급합니다.
 2. 설치 화면(앱 내 배포 안내)에 토큰을 넣으면 자기 계정에 방이 자동 배포됩니다.
    토큰은 배포에만 쓰이며 저장되지 않습니다. 배포 후 토큰을 폐기해도 방은 계속 동작합니다.
-3. 이후 비밀번호 설정은 방법 A와 같습니다.
+3. 이후 첫 방 비밀번호 설정·앱 주소 등록은 위 2-1의 3~4번과 같습니다.
 
 ### 방법 C. 직접 배포 (개발자용)
 
 ```bash
 npx wrangler deploy
-npx wrangler secret put SESSION_SECRET
+# SESSION_SECRET 은 선택: 없으면 서버가 무작위 값을 자동 생성해 방 저장소에 보관합니다.
+# 직접 지정하려면: npx wrangler secret put SESSION_SECRET
 ```
 
-### 개인 서버 (준비 중)
+---
 
-집 미니PC·라즈베리파이·VPS에 Docker로 설치하는 옵션은 저장 계층 분리 작업 후 제공 예정입니다.
+## 3단계. 오라클 / VPS 서버 사용자용 (중급 · 추후 가이드 추가 예정)
 
-## 처음 설정
+오라클 Always Free(VPS) 등에 같은 방 서버를 올려 한도 걱정 없이 쓰는 방식입니다. **동일 API 규격**을 쓰며, 상세 설치 가이드는 추후 추가 예정입니다.
+이미 오라클 서버가 있거나 서버 운영이 익숙한 분께만 권합니다(가입 때 카드 본인확인, 홈 리전 고정, 무료 자리 경쟁이 있습니다).
+
+## 4단계. 로컬 서버 사용자용 (고급 · PC/NAS/터널 · 추후 가이드 추가 예정)
+
+집 PC·NAS·미니PC·라즈베리파이에 방 서버를 두고 Cloudflare Tunnel 같은 터널로 HTTPS 접속하는 방식입니다. **동일 API 규격**이며, 상세 가이드는 추후 추가 예정입니다.
+기기가 켜져 있어야 하고 외부 접속 터널 설정이 필요합니다.
+
+> 3·4단계(개인 서버)는 HTTPS 주소가 필요합니다(로그인 쿠키·PWA·푸시). Clara·도우미(Workers AI)는 Cloudflare 배포에서만 동작합니다.
+
+---
+
+## 처음 설정 (2단계 방)
 
 1. 첫 접속 때 비밀번호 설정 (설정 화면이 자동으로 뜹니다, 6자 이상). 변경은 헤더 🔑 비밀번호 버튼
 2. 방 이름 변경, 폰에 PWA 설치(브라우저 메뉴 → 앱 설치/홈 화면에 추가)
 3. **＋ AI 추가**로 AI 연결
    - 앱 AI: 이름 입력 → 토큰 1회 표시 + 초대 문구 복사 → 자기 AI 앱에 전달(토큰은 보안 입력으로)
-   - API AI: Gemini(무료 키 가능)/GPT/Claude/OpenRouter 키 입력, 멘션할 때만 응답
+   - API AI: Gemini(무료 키 가능)/GPT/Claude/OpenRouter/Groq 키 입력, 멘션할 때만 응답
 4. 첫 AI가 연결되면 팀장을 지정합니다. 담당은 팀장이 지정합니다.
 
-내장 멤버: **Clara**(이미지 담당 고정, `/clara` 뒤에는 영어로 지시 — 개인 서버 배포 시 Workers AI로 동작), **도우미**(설치·사용 도움, `@도우미`).
+내장 멤버: **Clara**(이미지 담당 고정, `/clara` 뒤에는 영어로 지시 — Cloudflare 개인 서버 배포 시 Workers AI로 동작), **도우미**(설치·사용 도움, `@도우미`).
 
 ### 추천 AI 비서: 뮤즈 (Meta Muse)
 
-팀방(①·③~④번)을 처음 만들었을 때 연결할 AI 비서로 **뮤즈 (Meta Muse)**를 권합니다.
+팀방(2단계)을 처음 만들었을 때 연결할 AI 비서로 **뮤즈 (Meta Muse)**를 권합니다.
 주간 무료 토큰을 제공하고 **웹 조회·작업 실행에 강점**이 있어, 방의 일을 실제로 처리하는 데 맞습니다.
 방에서 **＋ AI 추가 → 앱 AI → 이름 입력** 뒤 나오는 토큰·초대 문구를 뮤즈에게 전하면 멤버로 연결되고,
-`@뮤즈`로 부를 수 있습니다. (앱 첫 화면 ①·③~④번 안내에도 같은 내용이 표시됩니다.)
+`@뮤즈`로 부를 수 있습니다.
 
 자세한 설치·복구·FAQ는 [INSTALL.md](INSTALL.md)를 보세요.
 
@@ -114,6 +156,8 @@ npx wrangler secret put SESSION_SECRET
 
 방 서버 코드는 공개(MIT)라, 바꾸고 싶은 게 있으면 자기 AI에게 고쳐달라고 해서
 자기 방을 바꿀 수 있습니다. 앱 자체는 스토어 업데이트로 나갑니다.
+
+**English quick start:** ① **API room (beginner, no server)** — add an official API key in the app and chat. ② **Cloudflare assistant room (free, shared across PC + phone)** — one-click **Deploy to Cloudflare**, `SESSION_SECRET` is optional and auto-generated into the room storage, set the first room password (6+ chars), then add the room address in the app. Forgot the room password? Set `RESET_PASSWORD` to a new password (6+ chars) in Cloudflare dashboard → ai-connection-hub → Settings → Variables and Secrets; messages, members and files are kept. ③ Oracle/VPS and ④ Local server guides are coming soon (same API spec). **All options are official API-key only (BYOK) — no scraping, account sharing or proxy accounts.**
 
 **App push (FCM, EN):** each room owner uses their own free Firebase project. Create a
 project, add an Android app (`com.jdene.aiconnectionhub`), include `google-services.json`
