@@ -36,6 +36,14 @@ FCM 판정 시점 (1.1.9):
                   사용자에게 배포하는 고정 서명 APK 다. 로컬 `npm install` 은 테스트 모드.
   FCM_ENABLED     `true`/`false` 로 푸시 등록을 직접 지정. 없으면 google-services.json
                   포함 여부로 판단한다.
+
+런처 아이콘 (1.1.19):
+  `npx cap add android` 가 매번 새로 만드는 res 에 Capacitor 기본 아이콘(안드로이드 로봇)이
+  들어간다. 저장소에 커밋해 둔 `app/android-res/`(육각 네트워크 코어 아이콘 — 원본은
+  `app/assets/aihub-icon-hex-1024.png`, 생성기는 `scripts/generate-launcher-icons.py`)를
+  `android/app/src/main/res/` 로 복사해 덮어쓰고, 적응형 배경색·전경·레거시 PNG 를 맞추고
+  기본 벡터(drawable*/ic_launcher_*.xml)를 지운다. cap sync 뒤(--post-sync)에 실행해야 하며,
+  복사 결과가 원본과 바이트 단위로 같은지 확인한다(닫힌 실패).
 """
 
 import os
@@ -56,6 +64,19 @@ admob_manifest = (
     root / "node_modules" / "@capacitor-community" / "admob" / "android" / "src" / "main" / "AndroidManifest.xml"
 )
 index_html = root / "www" / "index.html"
+
+# 1.1.19 런처 아이콘(육각 네트워크 코어)
+LAUNCHER_ICON_RES = root / "android-res"
+ANDROID_RES = root / "android" / "app" / "src" / "main" / "res"
+LAUNCHER_DENSITIES = ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
+LAUNCHER_ICON_FILES = ("ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png")
+LAUNCHER_ICON_XMLS = (
+    "mipmap-anydpi-v26/ic_launcher.xml",
+    "mipmap-anydpi-v26/ic_launcher_round.xml",
+    "values/ic_launcher_background.xml",
+)
+LAUNCHER_BACKGROUND = "#FF121929"  # 원본 가장자리 실측 딥네이비(18,25,41)
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 notes = []
 failed = []
@@ -226,6 +247,89 @@ def patch_fcm_flag(index_text: str) -> str:
     return new_text
 
 
+def sync_launcher_icons(post_sync: bool) -> None:
+    """1.1.19: 커밋해 둔 `app/android-res/` 아이콘을 cap 이 만든 res 에 덮어쓴다."""
+    if not ANDROID_RES.is_dir():
+        if post_sync:
+            failed.append(f"cap sync 뒤인데 Android 리소스 폴더가 없습니다: {ANDROID_RES}")
+        else:
+            notes.append(f"Android 리소스 폴더가 아직 없어 런처 아이콘 반영을 건너뜀(cap sync 뒤 재실행): {ANDROID_RES}")
+        return
+    if not LAUNCHER_ICON_RES.is_dir():
+        failed.append(f"준비된 런처 아이콘 리소스가 없습니다: {LAUNCHER_ICON_RES}")
+        return
+
+    copied = 0
+    for density in LAUNCHER_DENSITIES:
+        src_dir = LAUNCHER_ICON_RES / f"mipmap-{density}"
+        dst_dir = ANDROID_RES / f"mipmap-{density}"
+        for name in LAUNCHER_ICON_FILES:
+            src = src_dir / name
+            if not src.is_file():
+                failed.append(f"런처 아이콘 원본이 없습니다: {src}")
+                continue
+            data = src.read_bytes()
+            if data[:8] != PNG_MAGIC:
+                failed.append(f"런처 아이콘이 PNG 가 아닙니다: {src}")
+                continue
+            try:
+                dst_dir.mkdir(parents=True, exist_ok=True)
+                dst = dst_dir / name
+                dst.write_bytes(data)
+                if dst.read_bytes() != data:
+                    failed.append(f"런처 아이콘 복사 검증 실패: {dst}")
+                    continue
+            except OSError as exc:
+                failed.append(f"런처 아이콘 복사 실패: {dst_dir / name} ({exc})")
+                continue
+            copied += 1
+
+    for rel in LAUNCHER_ICON_XMLS:
+        src = LAUNCHER_ICON_RES / rel
+        dst = ANDROID_RES / rel
+        if not src.is_file():
+            failed.append(f"런처 아이콘 리소스 XML 이 없습니다: {src}")
+            continue
+        try:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(src.read_bytes())
+        except OSError as exc:
+            failed.append(f"런처 아이콘 XML 복사 실패: {dst} ({exc})")
+            continue
+        copied += 1
+
+    # 적응형 아이콘 XML 이 배경 @color 와 전경 @mipmap PNG 를 가리키는지, 배경색이 맞는지 확인.
+    for rel in LAUNCHER_ICON_XMLS[:2]:
+        p = ANDROID_RES / rel
+        if p.is_file():
+            text = p.read_text(encoding="utf-8", errors="replace")
+            if "@color/ic_launcher_background" not in text or "@mipmap/ic_launcher_foreground" not in text:
+                failed.append(f"적응형 아이콘 XML 이 올바른 배경/전경을 가리키지 않습니다: {p}")
+    bg_xml = ANDROID_RES / "values" / "ic_launcher_background.xml"
+    if bg_xml.is_file() and LAUNCHER_BACKGROUND not in bg_xml.read_text(encoding="utf-8", errors="replace").upper():
+        failed.append(f"적응형 배경색이 {LAUNCHER_BACKGROUND} 가 아닙니다: {bg_xml}")
+
+    # Capacitor 기본 아이콘 벡터(안드로이드 로봇 전경 · 기본 배경) 제거 — 기본 아이콘이 절대 쓰이지 않게.
+    removed = []
+    for pattern in ("drawable*/ic_launcher_foreground*.xml", "drawable*/ic_launcher_background*.xml"):
+        for path in sorted(ANDROID_RES.glob(pattern)):
+            try:
+                path.unlink()
+                removed.append(str(path.relative_to(ANDROID_RES)))
+            except OSError as exc:
+                failed.append(f"기본 아이콘 벡터를 지우지 못했습니다: {path} ({exc})")
+    leftovers = []
+    for pattern in ("drawable*/ic_launcher_foreground*.xml", "drawable*/ic_launcher_background*.xml"):
+        leftovers.extend(str(p.relative_to(ANDROID_RES)) for p in ANDROID_RES.glob(pattern))
+    if leftovers:
+        failed.append(f"기본 아이콘 벡터가 아직 남아 있습니다: {', '.join(leftovers)}")
+
+    notes.append(
+        f"런처 아이콘(육각 네트워크 코어) 반영: {copied}개 파일 — 5개 밀도 레거시/전경 PNG · "
+        f"적응형 XML · 배경 {LAUNCHER_BACKGROUND} · 기본 벡터 {len(removed)}개 제거"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     post_sync = "--post-sync" in args or (os.environ.get("CAP_POST_SYNC") or "").strip() == "1"
@@ -234,6 +338,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     notes.append("실행 시점: " + ("cap sync 뒤 (--post-sync)" if post_sync else "postinstall (npm install)"))
+    sync_launcher_icons(post_sync)
     index_text = index_html.read_text(encoding="utf-8")
     use_prod, app_id = resolve_admob_mode(index_text)
     patch_admob_manifest(app_id, use_prod)
