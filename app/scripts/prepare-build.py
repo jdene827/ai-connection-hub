@@ -29,6 +29,12 @@ FCM 판정 시점 (1.1.9):
   그 시점에 다시 판정한다. `FCM_ENABLED=true` 로 강제했는데 파일이 없으면 빌드를 실패시킨다
   (Firebase 기본 앱이 없는 상태로 Push.register() 를 부르면 프로세스가 죽는다).
 
+Android 웹 자산 미러 (1.1.25):
+  워크플로 순서는 `cap sync`(www → android/app/src/main/assets/public 복사) → `google-services.json`
+  주입 → `--post-sync` 라서, post-sync 가 `www/index.html` 의 FCM_ENABLED 를 true 로 바꿔도
+  이미 복사된 `assets/public/index.html` 에는 false 가 그대로 남는다(로그만 true, APK 안은 false).
+  그래서 --post-sync 는 바뀐 index.html 을 Android 웹 자산에도 그대로 복사하고 바이트 일치를 확인한다.
+
 환경변수:
   ADMOB_USE_PROD  `true`/`false` 로 테스트·운영 모드를 직접 지정. 없으면 아래 순서로 판단.
   ADMOB_APP_ID    실제 AdMob 앱 ID (`ca-app-pub-…~…`). 있으면(테스트 ID가 아니면) 운영 모드.
@@ -247,6 +253,40 @@ def patch_fcm_flag(index_text: str) -> str:
     return new_text
 
 
+ASSETS_PUBLIC_INDEX = root / "android" / "app" / "src" / "main" / "assets" / "public" / "index.html"
+
+
+def read_fcm_flag(index_text: str) -> str:
+    match = re.search(r"var FCM_ENABLED = (true|false);", index_text)
+    return match.group(1) if match else ""
+
+
+def mirror_index_to_android_assets(index_text: str, post_sync: bool) -> None:
+    """1.1.25: cap sync 뒤에 바뀐 www/index.html 을 Android 웹 자산(assets/public/index.html)에도 반영한다.
+
+    cap sync 가 google-services.json 주입보다 먼저 돌기 때문에, 여기서 다시 복사하지 않으면
+    로그에는 FCM_ENABLED = true 인데 APK 안 index.html 에는 false 가 남아 푸시 등록이 꺼진다.
+    """
+    if not ASSETS_PUBLIC_INDEX.is_file():
+        if post_sync:
+            failed.append(f"cap sync 뒤인데 Android 웹 자산 index.html 이 없습니다: {ASSETS_PUBLIC_INDEX}")
+        return
+    try:
+        current = ASSETS_PUBLIC_INDEX.read_text(encoding="utf-8", errors="replace")
+        if current != index_text:
+            ASSETS_PUBLIC_INDEX.write_text(index_text, encoding="utf-8")
+        baked = ASSETS_PUBLIC_INDEX.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        failed.append(f"Android 웹 자산 index.html 을 쓰지 못했습니다: {ASSETS_PUBLIC_INDEX} ({exc})")
+        return
+    if baked != index_text:
+        failed.append("Android 웹 자산 index.html 에 www/index.html 내용이 반영되지 않았습니다")
+        return
+    notes.append(
+        f"Android 웹 자산 반영: {ASSETS_PUBLIC_INDEX.relative_to(root)} (FCM_ENABLED = {read_fcm_flag(baked)})"
+    )
+
+
 def sync_launcher_icons(post_sync: bool) -> None:
     """1.1.20: 커밋해 둔 `app/android-res/` 아이콘을 cap 이 만든 res 에 덮어쓴다."""
     if not ANDROID_RES.is_dir():
@@ -346,6 +386,7 @@ def main(argv: list[str] | None = None) -> int:
     new_index = patch_fcm_flag(new_index)
     if new_index != index_text:
         index_html.write_text(new_index, encoding="utf-8")
+    mirror_index_to_android_assets(new_index, post_sync)
 
     for note in notes:
         print(f"[prepare-build] {note}")
