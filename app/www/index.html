@@ -245,6 +245,8 @@
   .msg-wrap.ai{align-self:flex-start; align-items:flex-start;}
   .msg-wrap .msg{max-width:100%;}
   .msg-flag{font-size:11px; padding:3px 8px; margin-top:3px; color:var(--muted); background:transparent; border:1px solid var(--border); border-radius:999px;}
+  .report-include{display:flex; align-items:flex-start; gap:8px; margin:4px 0 2px; font-size:13px; color:var(--text); cursor:pointer;}
+  .report-include input{margin-top:2px;}
   .privacy-notice{background:var(--surface); border:1px solid rgba(56,189,248,.45); border-radius:12px; padding:10px 12px; margin:0 0 12px; font-size:12.5px; color:var(--muted); line-height:1.6;}
   .privacy-notice b{color:var(--text);}
   .local-tools{background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin:0 0 12px;}
@@ -408,18 +410,20 @@
   <div class="modal-card">
     <div class="modal-icon" aria-hidden="true">🚩</div>
     <h3 id="reportTitle" data-i18n="flagTitle">AI 답변 신고</h3>
-    <p class="modal-desc" data-i18n="flagDesc">이 답변에 문제가 있나요? 신고 내용은 이 기기에만 기록되며, 대화 전체나 API 키는 자동으로 첨부되지 않아요.</p>
+    <p class="modal-desc" data-i18n="flagDesc">이 답변에 문제가 있나요? 신고는 개발자(jdene827@gmail.com)에게 이메일로 전달돼요. 사유·메모와 답변 내용(아래에서 선택)만 담기며, API 키와 대화 전체는 첨부되지 않아요.</p>
     <div class="radio-row" id="reportReasons">
       <label><input type="radio" name="reportReason" value="harmful" checked> <span data-i18n="flagR1">유해·부적절한 내용</span></label>
       <label><input type="radio" name="reportReason" value="inaccurate"> <span data-i18n="flagR2">사실과 다른 내용</span></label>
       <label><input type="radio" name="reportReason" value="offensive"> <span data-i18n="flagR3">불쾌감을 주는 표현</span></label>
       <label><input type="radio" name="reportReason" value="other"> <span data-i18n="flagR4">기타</span></label>
     </div>
+    <label class="report-include" for="reportIncludeText"><input type="checkbox" id="reportIncludeText" checked> <span data-i18n="flagInclude">답변 내용 포함 (최대 500자)</span></label>
     <textarea id="reportNote" rows="2" data-i18n-ph="flagNotePh" placeholder="어떤 점이 문제인지 적어 주세요 (선택)"></textarea>
     <p class="list-note" id="reportCountNote"></p>
     <div class="modal-actions">
       <button id="reportCancel" type="button" data-i18n="cancel">취소</button>
-      <button id="reportSubmit" class="primary" type="button" data-i18n="flagSubmit">신고 기록</button>
+      <button id="reportCopy" type="button" data-i18n="flagCopy">내용 복사</button>
+      <button id="reportSubmit" class="primary" type="button" data-i18n="flagSubmit">이메일로 신고 보내기</button>
     </div>
   </div>
 </div>
@@ -434,6 +438,8 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
+  var APP_VERSION = "1.1.11"; // app/package.json version 과 함께 올린다
+  var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
   var STRINGS = {
@@ -504,14 +510,18 @@
       keysCleared: "저장된 API 키를 지웠어요.",
       flagBtn: "신고",
       flagTitle: "AI 답변 신고",
-      flagDesc: "이 답변에 문제가 있나요? 신고 내용은 이 기기에만 기록되며, 대화 전체나 API 키는 자동으로 첨부되지 않아요.",
+      flagDesc: "이 답변에 문제가 있나요? 신고는 개발자(jdene827@gmail.com)에게 이메일로 전달돼요. 사유·메모와 답변 내용(아래에서 선택)만 담기며, API 키와 대화 전체는 첨부되지 않아요.",
       flagR1: "유해·부적절한 내용",
       flagR2: "사실과 다른 내용",
       flagR3: "불쾌감을 주는 표현",
       flagR4: "기타",
+      flagInclude: "답변 내용 포함 (최대 500자)",
       flagNotePh: "어떤 점이 문제인지 적어 주세요 (선택)",
-      flagSubmit: "신고 기록",
-      flagDone: "신고가 이 기기에 기록됐어요.",
+      flagCopy: "내용 복사",
+      flagSubmit: "이메일로 신고 보내기",
+      flagDone: "이메일 앱에서 전송을 눌러 주세요. 이메일 앱이 없으면 '내용 복사'로 jdene827@gmail.com 에 보내 주세요.",
+      flagCopied: "신고 내용을 복사했어요. jdene827@gmail.com 으로 보내 주세요.",
+      flagCopyFail: "복사하지 못했어요. jdene827@gmail.com 으로 직접 보내 주세요.",
       flagCount: "이 기기에 기록된 신고 {n}건",
       connectChecking: "연결 확인 중…",
       connectFailTitle: "연결하지 못했어요",
@@ -589,14 +599,18 @@
       keysCleared: "Saved API keys cleared.",
       flagBtn: "Report",
       flagTitle: "Report AI response",
-      flagDesc: "Is something wrong with this reply? Reports are recorded only on this device; the full chat and API keys are never attached automatically.",
+      flagDesc: "Is something wrong with this reply? Reports are sent to the developer (jdene827@gmail.com) by email. Only the reason, note and reply text (chosen below) are included — never your API keys or the full chat.",
       flagR1: "Harmful or inappropriate content",
       flagR2: "Factually wrong content",
       flagR3: "Offensive language",
       flagR4: "Other",
+      flagInclude: "Include the reply text (up to 500 chars)",
       flagNotePh: "Tell us what is wrong (optional)",
-      flagSubmit: "Record report",
-      flagDone: "Report recorded on this device.",
+      flagCopy: "Copy report",
+      flagSubmit: "Send report by email",
+      flagDone: "Press send in your email app. If you don't have one, use Copy report and email jdene827@gmail.com.",
+      flagCopied: "Report copied. Please email it to jdene827@gmail.com.",
+      flagCopyFail: "Couldn't copy. Please email jdene827@gmail.com directly.",
       flagCount: "Reports recorded on this device: {n}",
       connectChecking: "Checking connection…",
       connectFailTitle: "Couldn't connect",
@@ -2099,9 +2113,17 @@
       showToast(t("keysCleared"));
     }
   }
-  // ── AI 답변 인앱 신고 (Play AI 챗봇 정책) ──────────────────────────────
-  // 신고는 이 기기에만 기록한다. 대화 전체나 API 키는 자동으로 첨부하지 않는다.
+  // ── AI 답변 인앱 신고 (Play AI 생성 콘텐츠 정책) ────────────────────────
+  // 1.1.11: 신고가 기기에만 남지 않도록 개발자 이메일(jdene827@gmail.com)로 보내는
+  // mailto 경로를 추가했다. 사유·메모와 사용자가 체크한 경우에만 답변 내용(최대 500자)을
+  // 담는다. 대화 전체나 API 키는 첨부하지 않는다. 이메일 앱이 없으면 '내용 복사'로 보낸다.
   var reportTarget = null;
+  function reportReasonLabel(value){
+    if (value === "harmful") return t("flagR1");
+    if (value === "inaccurate") return t("flagR2");
+    if (value === "offensive") return t("flagR3");
+    return t("flagR4");
+  }
   function openReportModal(index){
     var chat = currentChat();
     var m = chat[index];
@@ -2109,6 +2131,8 @@
     reportTarget = { provider: localProvider, index: index, text: String(m.text || "") };
     var note = document.getElementById("reportNote");
     if (note) note.value = "";
+    var inc = document.getElementById("reportIncludeText");
+    if (inc) inc.checked = true;
     var radios = document.querySelectorAll('input[name="reportReason"]');
     if (radios && radios.length) radios[0].checked = true;
     var countEl = document.getElementById("reportCountNote");
@@ -2121,21 +2145,93 @@
     var modal = document.getElementById("reportModal");
     if (modal) modal.classList.add("hidden");
   }
-  function submitReport(){
-    if (!reportTarget) { closeReportModal(); return; }
+  function buildReportPayload(){
+    if (!reportTarget) return null;
     var reasonEl = document.querySelector('input[name="reportReason"]:checked');
     var noteEl = document.getElementById("reportNote");
+    var incEl = document.getElementById("reportIncludeText");
+    var reason = reasonEl ? reasonEl.value : "other";
+    var note = noteEl ? String(noteEl.value || "").trim().slice(0, 300) : "";
+    var includeText = !!(incEl && incEl.checked);
+    var provider = reportTarget.provider;
+    var model = localModels[provider] || LOCAL_DEFAULT_MODELS[provider] || "";
+    var when = new Date();
+    var pad = function(n){ return (n < 10 ? "0" : "") + n; };
+    var stamp = when.getFullYear() + "-" + pad(when.getMonth() + 1) + "-" + pad(when.getDate()) + " " +
+      pad(when.getHours()) + ":" + pad(when.getMinutes());
+    var lines = [
+      "[AI허브 - AI Hub AI 답변 신고]",
+      "앱 버전: " + APP_VERSION,
+      "일시: " + stamp,
+      "제공자: " + providerLabel(provider),
+      "모델: " + model,
+      "사유: " + reportReasonLabel(reason),
+      "메모: " + (note || "(없음)")
+    ];
+    if (includeText) {
+      lines.push("답변 내용(최대 500자):");
+      lines.push(String(reportTarget.text || "").slice(0, 500));
+    } else {
+      lines.push("답변 내용: 포함 안 함(사용자 선택)");
+    }
+    return {
+      provider: provider, model: model, reason: reason, note: note, includeText: includeText,
+      excerpt: String(reportTarget.text || "").slice(0, 100),
+      subject: "[AI허브 신고] " + reportReasonLabel(reason) + " · " + providerLabel(provider),
+      body: lines.join("\n")
+    };
+  }
+  function recordReport(rep, via){
     localReports.push({
-      at: Date.now(),
-      provider: reportTarget.provider,
-      model: localModels[reportTarget.provider] || LOCAL_DEFAULT_MODELS[reportTarget.provider] || "",
-      reason: reasonEl ? reasonEl.value : "other",
-      note: noteEl ? String(noteEl.value || "").trim().slice(0, 300) : "",
-      excerpt: String(reportTarget.text || "").slice(0, 100)
+      at: Date.now(), via: via, provider: rep.provider, model: rep.model,
+      reason: rep.reason, note: rep.note, excerpt: rep.excerpt
     });
     saveLocalReports();
+  }
+  function copyText(text){
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    } catch(e){}
+    return new Promise(function(resolve, reject){
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text; ta.setAttribute("readonly", "");
+        ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        if (ok) resolve(); else reject(new Error("copy failed"));
+      } catch(e){ reject(e); }
+    });
+  }
+  function submitReport(){
+    var rep = buildReportPayload();
+    if (!rep) { closeReportModal(); return; }
+    recordReport(rep, "email");
+    // mailto 는 Capacitor 내비게이션 가드가 시스템 이메일 앱(Intent)으로 넘긴다.
+    var url = "mailto:" + REPORT_EMAIL + "?subject=" + encodeURIComponent(rep.subject) +
+      "&body=" + encodeURIComponent(rep.body);
+    try {
+      var a = document.createElement("a");
+      a.href = url; a.style.display = "none";
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){ if (a.parentNode) a.parentNode.removeChild(a); }, 600);
+    } catch(e) {
+      try { window.location.href = url; } catch(e2){}
+    }
     closeReportModal();
     showToast(t("flagDone"));
+  }
+  function copyReport(){
+    var rep = buildReportPayload();
+    if (!rep) { closeReportModal(); return; }
+    recordReport(rep, "copy");
+    copyText(rep.subject + "\n\n" + rep.body).then(function(){
+      closeReportModal();
+      showToast(t("flagCopied"));
+    }).catch(function(){
+      showToast(t("flagCopyFail"));
+    });
   }
   chatSendBtn.onclick = sendLocal;
   chatInput.addEventListener("keydown", function(e){
@@ -2159,9 +2255,11 @@
   if (localConfirmNo) localConfirmNo.onclick = closeLocalClear;
   var reportCancel = document.getElementById("reportCancel");
   var reportSubmit = document.getElementById("reportSubmit");
+  var reportCopy = document.getElementById("reportCopy");
   var reportModal = document.getElementById("reportModal");
   if (reportCancel) reportCancel.onclick = closeReportModal;
   if (reportSubmit) reportSubmit.onclick = submitReport;
+  if (reportCopy) reportCopy.onclick = copyReport;
   if (reportModal) reportModal.addEventListener("click", function(e){ if (e.target === reportModal) closeReportModal(); });
 
   // ── 시작 ──────────────────────────────────────────────────────────────
