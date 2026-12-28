@@ -314,6 +314,111 @@
   #roomInput{flex:1; min-height:42px; max-height:130px; resize:none; font:inherit; font-size:15px; line-height:1.45; color:var(--text); background:var(--surface2); border:1px solid var(--border); border-radius:12px; padding:10px 11px;}
   #roomSendBtn{padding:10px 13px; font-size:13.5px; flex:none;}
   #roomSendBtn:disabled{opacity:.55; cursor:default;}
+  /* 1.1.15: 앱 내 팀방 — 기존 웹 화면 수준으로 (역할 배지·마크다운·멘션 자동완성·현황판·관리 패널) */
+  .rm-role{font-size:10.5px; color:var(--muted); max-width:118px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .rm-owner{font-size:10.5px; color:#fbbf24;}
+  .rm-mno{font-size:10.5px; color:var(--muted); opacity:.75;}
+  .rm-md{font-size:14px; line-height:1.55; word-break:break-word;}
+  .rm-md .rm-p{margin:0;}
+  .rm-md .rm-p + .rm-p{margin-top:6px;}
+  .rm-md .rm-list{margin:4px 0 4px 18px; padding:0;}
+  .rm-md .rm-list li{margin:1px 0;}
+  .rm-md .rm-pre{margin:6px 0; padding:8px 10px; background:#0b0e1a; border:1px solid var(--border); border-radius:9px; overflow-x:auto; font-size:12.5px; line-height:1.5; white-space:pre; font-family:ui-monospace,Consolas,monospace; color:#a5f3fc;}
+  .rm-md code.rm-inline-code{font-family:ui-monospace,Consolas,monospace; font-size:12.5px; background:rgba(11,14,26,.65); border:1px solid var(--border); border-radius:5px; padding:1px 4px; color:#a5f3fc;}
+  .rm-md a{color:#7dd3fc; text-decoration:underline; word-break:break-all;}
+  .rm-row.own .rm-md a{color:#e0f2fe;}
+  .rm-row.own .rm-md code.rm-inline-code,.rm-row.own .rm-md .rm-pre{background:rgba(11,14,26,.35); color:#e0f2fe;}
+  .rm-approval{display:flex; gap:6px; flex-wrap:wrap; margin-top:2px;}
+  .rm-appr-badge{font-size:11.5px; padding:3px 8px; border-radius:999px; border:1px solid var(--border); background:var(--surface2);}
+  .rm-appr-badge.ok{color:#34d399; border-color:rgba(52,211,153,.5);}
+  .rm-appr-badge.no{color:#fda4af; border-color:rgba(253,164,175,.5);}
+  .rm-appr-btn{font-size:12px; padding:5px 10px; border-radius:999px;}
+  .rm-appr-btn.ok{color:#34d399; border-color:rgba(52,211,153,.55);}
+  .rm-appr-btn.no{color:#fda4af; border-color:rgba(253,164,175,.55);}
+  .room-board{flex:none; max-height:34vh; overflow-y:auto; padding:9px 12px; background:rgba(124,108,255,.10); border-bottom:1px solid var(--border);}
+  .room-board-title{font-size:12px; font-weight:700; color:#c4b5fd; margin-bottom:4px;}
+  .room-board-text{font-size:12.5px; line-height:1.55; white-space:pre-wrap; word-break:break-word; color:var(--text);}
+  .room-ac{flex:none; max-height:180px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; padding:6px 10px; background:var(--surface); border-top:1px solid var(--border);}
+  .room-ac-item{display:flex; align-items:center; gap:7px; width:100%; text-align:left; padding:6px 8px; font-size:13px; border-radius:9px; white-space:normal;}
+  .room-ac-item.sel,.room-ac-item:active{background:var(--surface2); border-color:var(--accent);}
+  .room-ac-dot{width:22px; height:22px; border-radius:7px; flex:none; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:700; color:#fff;}
+  .room-ac-duty{font-size:11px; color:var(--muted); margin-left:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:120px;}
+  /* 관리 패널 (드로어형 전체 시트) */
+  #roomAdmin{position:fixed; inset:0; z-index:950; display:flex; align-items:stretch; justify-content:center; background:rgba(5,7,15,.72);}
+  .adm-sheet{width:100%; max-width:560px; height:100%; background:var(--bg); display:flex; flex-direction:column; min-height:0; box-shadow:0 0 40px rgba(0,0,0,.5);}
+  .adm-head{display:flex; align-items:center; gap:8px; padding:calc(8px + env(safe-area-inset-top)) 12px 8px; border-bottom:1px solid var(--border); background:var(--surface); flex:none;}
+  .adm-head h2{font-size:15.5px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .adm-tabs{display:flex; gap:6px; overflow-x:auto; padding:8px 10px; border-bottom:1px solid var(--border); background:var(--surface); flex:none; -webkit-overflow-scrolling:touch;}
+  .adm-tabs button{padding:7px 11px; font-size:12.5px; border-radius:999px; flex:none;}
+  .adm-tabs button.on{background:linear-gradient(135deg,var(--accent),#5b8cff); border-color:transparent; color:#fff; font-weight:700;}
+  .adm-body{flex:1; min-height:0; overflow-y:auto; padding:12px 12px calc(20px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:10px;}
+  .adm-toolbar{display:flex; align-items:flex-start; gap:8px;}
+  .adm-toolbar .adm-note{flex:1;}
+  .adm-mini{padding:6px 10px; font-size:12px; flex:none;}
+  .adm-note{font-size:12px; color:var(--muted); line-height:1.55;}
+  .adm-note.ok{color:#6ee7b7;} .adm-note.bad{color:#fda4af;}
+  .adm-sec{font-size:13px; font-weight:700; color:#c4b5fd; margin-top:4px;}
+  .adm-card{background:var(--surface); border:1px solid var(--border); border-radius:13px; padding:11px 12px; display:flex; flex-direction:column; gap:7px;}
+  .adm-empty{font-size:12.5px; color:var(--muted); padding:10px 2px; line-height:1.55;}
+  .adm-leaderline{font-size:12.5px; color:var(--text); background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.35); border-radius:10px; padding:7px 10px;}
+  .adm-mrow{display:flex; gap:9px; align-items:flex-start;}
+  .adm-av{width:32px; height:32px; border-radius:10px; flex:none; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; color:#fff;}
+  .adm-minfo{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+  .adm-mname{font-size:13.5px; display:flex; align-items:center; gap:5px; flex-wrap:wrap;}
+  .adm-sub{font-size:11.5px; color:var(--muted); line-height:1.5; word-break:break-word;}
+  .adm-task{font-size:12px; color:#e0f2fe; background:rgba(56,189,248,.1); border-radius:7px; padding:4px 7px; line-height:1.45;}
+  .adm-chip{font-size:10.5px; padding:2px 7px; border-radius:999px; background:var(--surface2); border:1px solid var(--border); color:var(--muted); white-space:nowrap;}
+  .adm-chip.on{color:#34d399; border-color:rgba(52,211,153,.5);}
+  .adm-chip.warm{color:#fbbf24; border-color:rgba(251,191,36,.45);}
+  .adm-st{font-size:10.5px; padding:2px 7px; border-radius:999px; border:1px solid var(--border); white-space:nowrap;}
+  .adm-st.idle{color:#94a3b8;} .adm-st.working{color:#34d399; border-color:rgba(52,211,153,.5);} .adm-st.wait{color:#fbbf24; border-color:rgba(251,191,36,.5);} .adm-st.off{color:#64748b;}
+  .adm-btns{display:flex; flex-wrap:wrap; gap:6px;}
+  .adm-btns button{font-size:12px; padding:6px 9px; border-radius:8px;}
+  .adm-btns button.on{background:linear-gradient(135deg,var(--accent),#5b8cff); border-color:transparent; color:#fff; font-weight:700;}
+  .adm-btns button.danger{color:#fda4af; border-color:rgba(253,164,175,.45);}
+  .adm-btns button:disabled{opacity:.5;}
+  .adm-form{display:flex; flex-direction:column; gap:6px; padding-top:6px; border-top:1px dashed var(--border);}
+  .adm-card label{font-size:11.5px; color:var(--muted); margin:0;}
+  .adm-card input[type=text],.adm-card input[type=password],.adm-card input[type=number],.adm-card select,.adm-card textarea{width:100%; font:inherit; font-size:14px; color:var(--text); background:var(--surface2); border:1px solid var(--border); border-radius:9px; padding:8px 9px; margin:0;}
+  .adm-card textarea{resize:vertical; min-height:90px; line-height:1.5;}
+  .adm-card input:disabled{opacity:.55;}
+  .adm-row{display:flex; gap:6px; align-items:center;}
+  .adm-row input{flex:1; min-width:0;}
+  .adm-row button{flex:none;}
+  .adm-grid2{display:grid; grid-template-columns:1fr 1fr; gap:6px;}
+  .adm-grid2 > div{display:flex; flex-direction:column; gap:4px; min-width:0;}
+  .adm-secret{background:rgba(52,211,153,.1); border:1px solid rgba(52,211,153,.5); border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:6px;}
+  .adm-secret-title{font-size:12.5px; font-weight:700; color:#6ee7b7;}
+  .adm-secret-val{font-family:ui-monospace,Consolas,monospace; font-size:12px; background:#0b0e1a; border:1px solid var(--border); border-radius:8px; padding:7px 8px; word-break:break-all; white-space:pre-wrap; color:#a5f3fc; max-height:150px; overflow:auto;}
+  .adm-bar{height:7px; border-radius:999px; background:var(--surface2); overflow:hidden; border:1px solid var(--border);}
+  .adm-bar.big{height:9px;}
+  .adm-bar i{display:block; height:100%; background:linear-gradient(90deg,#7c6cff,#38bdf8);}
+  .adm-bar.warn i{background:linear-gradient(90deg,#fbbf24,#f87171);}
+  .adm-urow{display:flex; flex-direction:column; gap:3px; padding:6px 0; border-bottom:1px solid rgba(42,49,87,.5);}
+  .adm-urow:last-child{border-bottom:0;}
+  .adm-uname{font-size:12.5px; font-weight:700;}
+  .adm-unum{font-size:11.5px; color:var(--muted);}
+  .adm-kv{display:flex; justify-content:space-between; gap:8px; font-size:12px; line-height:1.5;}
+  .adm-kv .k{color:var(--muted);} .adm-kv b{font-weight:700; text-align:right;}
+  .adm-ugrid{display:grid; grid-template-columns:repeat(2,1fr); gap:6px;}
+  .adm-ucard{background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:7px 8px; text-align:center;}
+  .adm-ucard .v{font-size:14px; font-weight:700;} .adm-ucard .k{font-size:10.5px; color:var(--muted);}
+  .adm-board-text{font-size:13px; line-height:1.6; white-space:pre-wrap; word-break:break-word;}
+  .adm-oprow{font-size:11.5px; color:var(--muted); line-height:1.55; padding:3px 0; border-bottom:1px solid rgba(42,49,87,.4);}
+  .adm-oprow:last-child{border-bottom:0;}
+  .adm-oprow b{color:var(--text);}
+  .adm-chrow{display:flex; align-items:center; gap:6px; padding:5px 0; border-bottom:1px solid rgba(42,49,87,.5); flex-wrap:wrap;}
+  .adm-chrow:last-child{border-bottom:0;}
+  .adm-chrow .nm{flex:1; min-width:90px; font-size:13px;}
+  .adm-chrow .nm small{color:var(--muted); font-size:10.5px;}
+  .adm-chrow button{padding:5px 8px; font-size:11.5px;}
+  .room-dlg-card{max-width:360px; text-align:left;}
+  .room-dlg-card h3{font-size:15.5px; margin-bottom:4px;}
+  .room-dlg-card .modal-desc{text-align:left; margin-bottom:8px;}
+  .room-dlg-card label{display:block; font-size:11.5px; color:var(--muted); margin:6px 0 4px;}
+  .room-dlg-card input[type=text],.room-dlg-card input[type=password],.room-dlg-card input[type=number],.room-dlg-card textarea{width:100%; font:inherit; font-size:14px; color:var(--text); background:var(--surface2); border:1px solid var(--border); border-radius:10px; padding:9px 10px; margin:0;}
+  .room-dlg-card textarea{resize:vertical; min-height:90px;}
+  .room-dlg-card .modal-actions{margin-top:12px;}
 </style>
 </head>
 <body>
@@ -439,8 +544,8 @@
         <div class="room-sub" id="roomSub"></div>
       </div>
       <select id="roomChannelSel" class="hidden" aria-label="Channel"></select>
+      <button id="roomAdminBtn" class="room-icon-btn hidden" type="button" aria-label="☰">☰</button>
       <button id="roomRefreshBtn" class="room-icon-btn" type="button">⟳</button>
-      <button id="roomLogoutBtn" class="room-icon-btn hidden" type="button">⎋</button>
     </div>
     <div id="roomAuth" class="room-auth hidden">
       <div class="room-auth-card">
@@ -453,7 +558,12 @@
       </div>
     </div>
     <div id="roomChat" class="hidden">
+      <div id="roomBoard" class="room-board hidden">
+        <div class="room-board-title" id="roomBoardTitle">📌 현황판</div>
+        <div id="roomBoardText" class="room-board-text"></div>
+      </div>
       <div id="roomMsgs"></div>
+      <div id="roomAc" class="room-ac hidden" role="listbox" aria-label="@멘션"></div>
       <div id="roomReplyBar" class="room-reply hidden"><span id="roomReplyText"></span><button id="roomReplyCancel" type="button">✕</button></div>
       <div id="roomPending" class="room-pending hidden"></div>
       <div class="room-composer">
@@ -464,6 +574,37 @@
       </div>
     </div>
   </section>
+
+  <!-- 1.1.15: 관리 패널 — 멤버 · 사용량 · AI 관리 · 현황판 · 규칙 · 설정 -->
+  <div id="roomAdmin" class="hidden" role="dialog" aria-modal="true" aria-labelledby="admTitle">
+    <div class="adm-sheet">
+      <div class="adm-head">
+        <h2 id="admTitle">방 관리</h2>
+        <button id="admClose" class="room-icon-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="adm-tabs" id="admTabs" role="tablist">
+        <button type="button" role="tab" data-tab="members">👥 멤버</button>
+        <button type="button" role="tab" data-tab="usage">📊 사용량</button>
+        <button type="button" role="tab" data-tab="ai">🤖 AI 관리</button>
+        <button type="button" role="tab" data-tab="board">📋 현황판</button>
+        <button type="button" role="tab" data-tab="rules">📜 규칙</button>
+        <button type="button" role="tab" data-tab="settings">⚙️ 설정</button>
+      </div>
+      <div class="adm-body" id="admBody"></div>
+    </div>
+  </div>
+  <!-- 1.1.15: 관리 패널 입력·확인 대화상자 (안드로이드 WebView 는 window.prompt 가 막혀 있을 수 있어 자체 모달을 쓴다) -->
+  <div id="roomDialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="roomDlgTitle">
+    <div class="modal-card room-dlg-card">
+      <h3 id="roomDlgTitle"></h3>
+      <p class="modal-desc" id="roomDlgDesc"></p>
+      <div id="roomDlgFields"></div>
+      <div class="modal-actions">
+        <button id="roomDlgCancel" type="button">취소</button>
+        <button id="roomDlgOk" class="primary" type="button">확인</button>
+      </div>
+    </div>
+  </div>
 </main>
 
 <!-- 1.1.8: 보상형 광고 시청 안내 팝업 — 기본 방 1개 무료, 추가 방은 광고 1회 시청으로 1개씩 영구 해제 -->
@@ -525,7 +666,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.14"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.15"; // app/package.json version 과 함께 올린다
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -630,7 +771,62 @@
       roomAttach: "파일 첨부 (10MB 이하)", roomReply: "답장", roomReplyTo: "{name}에게 답장",
       roomSendFail: "전송에 실패했어요. 연결을 확인해 주세요.", roomFileTooBig: "{name}: 10MB를 넘어 첨부할 수 없어요.",
       roomFileFail: "파일을 받지 못했어요.", roomToday: "오늘", roomYesterday: "어제", roomLeader: "★ 팀장",
-      roomEmpty: "아직 메시지가 없어요. 첫 메시지를 보내 보세요.", roomLogoutDone: "이 방에서 나왔어요."
+      roomEmpty: "아직 메시지가 없어요. 첫 메시지를 보내 보세요.", roomLogoutDone: "이 방에서 나왔어요.",
+      roomMentionAll: "전원 호출", roomAdminBtn: "방 관리", roomAdminTitle: "방 관리",
+      roomBoardTitle: "📌 현황판", roomBoardEmpty: "현황판이 비어 있어요.",
+      roomLoginNeeded: "방에 입장한 뒤에 쓸 수 있어요.", roomDeleteMsg: "삭제",
+      roomDeleteMsgTitle: "이 글을 삭제할까요?", roomDeleteMsgDesc: "삭제한 글은 되돌릴 수 없어요.", roomDeleted: "삭제했어요.",
+      roomApprove: "승인", roomReject: "반려", roomApproved: "✅ 승인됨", roomRejected: "❌ 반려됨",
+      roomApproveFail: "승인·반려 처리에 실패했어요.",
+      admTab_members: "멤버", admTab_usage: "사용량", admTab_ai: "AI 관리", admTab_board: "현황판", admTab_rules: "규칙", admTab_settings: "설정",
+      admLoading: "불러오는 중…", admRefresh: "새로고침", admSave: "저장", admOk: "확인", admAdd: "추가", admCopy: "복사", admCopied: "복사했어요.", admCopyFail: "복사하지 못했어요.", admHide: "닫기",
+      admNetFail: "네트워크 연결을 확인해 주세요.", admFail: "처리에 실패했어요.", admNoPermission: "권한이 없거나 로그인이 만료됐어요.",
+      admNoApi: "이 서버는 이 기능을 지원하지 않아요 (구버전 서버일 수 있어요).", admSaved: "저장했어요.",
+      admJustNow: "방금 전", admMinAgo: "{n}분 전", admHourAgo: "{n}시간 전", admDayAgo: "{n}일 전",
+      admStIdle: "쉬는중", admStWorking: "일하는중", admStWait: "대기중", admStOff: "꺼짐",
+      admMembersDesc: "멤버 상태·팀장·이름·순서를 바꿔요. 상태는 카드의 '상태 변경'에서 바꿔요.",
+      admMembersEmpty: "멤버 정보가 없어요.", admLeaderNow: "현재 팀장", admDuty: "담당", admLastSeen: "마지막 활동", admOpenTasks: "업무 {n}개",
+      admKindOwner: "방장", admKindAi: "앱 AI", admKindApi: "API AI", admKindBuiltin: "내장",
+      admFixedHelper: "설치 도우미 · 고정", admFixedImage: "이미지 담당 · 고정", admFixedNote: "고정 멤버 · 변경 불가",
+      admSetLeader: "★ 팀장 지정", admLeaderConfirm: "{name}을(를) 팀장으로 지정할까요? 기존 팀장은 자동으로 해제돼요.", admLeaderDone: "팀장으로 지정했어요.",
+      admRename: "이름 변경", admRenameDesc: "기존 글 작성자 표시도 새 이름으로 바뀌고, 토큰·링크키는 그대로예요.", admRenameDone: "이름을 바꿨어요.", admRenameEmpty: "새 이름을 입력해 주세요.",
+      admStatus: "상태 변경", admWorkStatus: "상태", admCurrentTask: "상태 내용", admCurrentTaskPh: "일하는중: 지금 하는 일 / 대기중: 기다리는 것", admStatusDone: "상태를 바꿨어요.",
+      admDutyBtn: "담당 변경", admDutyDesc: "담당(역할)을 한 줄로 적어 주세요.", admDutyDone: "담당을 바꿨어요.", admOrderDone: "순서를 저장했어요.",
+      admUsageDesc: "오늘 서버 사용량과 무료 한도, 멤버별 사용 현황이에요.", admUsageEmpty: "사용량 정보가 없어요.",
+      admUsageToday: "오늘 사용량 · 한도 대비 · 리셋 {t}", admResetDefault: "매일 오전 9시",
+      admReqCount: "요청 수", admRowRead: "행 읽기", admActual: "실제", admEst: "추정", admReqSub: "{n} / 100,000회", admRowSub: "{n} / 5,000,000행", admRowNote: "실제값은 Cloudflare 연동 시 표시",
+      admReqBy: "요청 종류별 · 모델별 (전체 요청 중 비중)", admRoomStat: "방 현황",
+      admStatMessages: "메시지", admStatMembers: "멤버", admStatChannels: "채널", admStatFiles: "파일", admStatDb: "DB 크기",
+      admFreeQuota: "무료 한도 (하루)", admFreeRowRead: "행 읽기", admFreeRowWrite: "행 쓰기", admFreeWorkers: "Workers 요청", admFreeStorage: "저장 공간", admFreeReset: "리셋",
+      admCfActual: "실제 사용량 (Cloudflare 연동)", admCfWrite: "행 쓰기",
+      admUsageNote: "요청 수는 방 내부 카운터 근사값이에요. 실제 행 읽기는 Cloudflare 토큰 연동으로 확인할 수 있어요.",
+      admCfSetup: "Cloudflare 연동 설정", admCfAccount: "Account ID", admCfToken: "API 토큰 (저장 후 다시 안 보여요)", admCfSaveOk: "저장했어요. 새로고침하면 실제 사용량이 보여요.", admCfDeleted: "토큰을 삭제했어요.", admCfDelete: "토큰 삭제", admCfDeleteConfirm: "저장된 Cloudflare 토큰을 삭제할까요?",
+      admByMember: "멤버별 사용 현황 (오늘)", admCallsToday: "호출", admMsgsToday: "글",
+      admWarnAlmost: "⚠️ 사용량 {p}% — 한도에 거의 닿았어요. 오전 9시 리셋까지 폴링을 줄여 주세요.", admWarnCaution: "⚠️ 사용량 {p}% — 주의 구간이에요.",
+      admAiDesc: "모델·노력·호출 상한·상태를 바꾸고, 열쇠(토큰·읽기·링크·API 키)와 외부 AI 우편함, 업무 카드를 관리해요.",
+      admModelSec: "모델·상태 설정", admModelEdit: "설정 열기", admModel: "모델", admModelAppOnly: "앱 AI는 적용 안 됨", admModelAppPlaceholder: "앱에서 정해요", admEffort: "노력", admDailyLimit: "하루 호출 상한", admNoLimit: "없음",
+      admModelSaved: "설정을 저장했어요.", admModelLimitInvalid: "하루 호출 상한은 0 이상의 숫자로 적어 주세요.",
+      admKeySec: "열쇠(토큰·키) 관리", admTokenKey: "토큰키", admReadKey: "읽기키", admLinkKey: "링크키", admApiKey: "API 키",
+      admTokenRegen: "토큰 재발급", admTokenRevoke: "토큰키 폐기", admReadKeyNew: "읽기키 발급", admReadKeyRe: "읽기키 재발급", admReadKeyDel: "읽기키 폐기", admLinkKeyNew: "링크키 발급", admLinkKeyRe: "링크키 재발급", admLinkKeyDel: "링크키 폐기", admApiKeySet: "키 교체", admApiKeyDel: "키 삭제", admRemoveMember: "멤버 삭제",
+      admTokenConfirm: "{name} 토큰을 재발급할까요? 기존 토큰은 바로 무효가 돼요.", admTokenRevokeConfirm: "{name} 토큰키를 폐기할까요? 그 AI는 방에 못 들어와요.",
+      admReadKeyConfirm: "{name} 읽기 전용 키를 발급할까요? 기존 읽기키는 바로 무효가 돼요.", admReadKeyDelConfirm: "{name} 읽기 전용 키를 폐기할까요?",
+      admLinkKeyConfirm: "{name} 개인 링크 키를 발급할까요? 기존 링크키는 바로 무효가 돼요.", admLinkKeyDelConfirm: "{name} 링크 키를 폐기할까요?",
+      admApiKeyPrompt: "{name} 새 API 키를 입력하세요 (서버에만 저장돼요)", admApiKeyDelConfirm: "{name} API 키를 삭제할까요? 멘션해도 답하지 않아요.",
+      admRemoveMemberConfirm: "{name} 멤버를 삭제할까요? 토큰도 함께 사라져요.", admRemoved: "삭제했어요.",
+      admTokenSecretTitle: "{name} 토큰 발급 완료", admTokenSecretNote: "이 토큰은 지금만 보여요. 복사해서 해당 AI에 보안 입력으로 넣어 주세요. 잃어버리면 재발급하면 돼요.",
+      admReadKeySecretTitle: "{name} 읽기 전용 키 발급 완료", admReadKeySecretNote: "한 번만 보여요. GET /api/my-mentions?key=<키>&after=<id> 로 멘션을 읽어요.",
+      admLinkKeySecretTitle: "{name} 링크 키 발급 완료", admLinkKeySecretNote: "짧은 코드와 키는 지금만 보여요. 방에 올리지 마세요.",
+      admAddAiSec: "새 AI 추가", admAddApp: "앱 AI (토큰 발급)", admAddApi: "API AI (키 입력)", admAddName: "AI 이름", admAddNamePh: "이름 (예: 올로)", admProvider: "제공자", admApiKeyPh: "API 키 붙여넣기", admAddBtn: "추가", admAddNameEmpty: "이름을 입력해 주세요.", admAddKeyEmpty: "API 키를 입력해 주세요.", admAdded: "{name} 추가됐어요. @{name} 으로 불러보세요.",
+      admExtSec: "외부 AI 우편함", admExtEmpty: "아직 외부 AI 우편함이 없어요.", admExtName: "외부 AI 이름", admExtDuty: "담당", admExtDutyPh: "외부 담당 (예: 디자인 검수)", admExtCreate: "우편함 만들기", admExtKey: "주소·키 재발급", admExtDel: "우편함 삭제",
+      admExtKeyConfirm: "{name} 우편함 주소와 키를 재발급할까요? 기존 주소는 바로 무효가 돼요.", admExtDelConfirm: "{name} 외부 우편함을 삭제할까요? 기존 업무 카드는 기록으로 남아요.", admExtNameEmpty: "외부 AI 이름을 입력해 주세요.", admExtCreated: "외부 우편함을 만들었어요.", admExtDeleted: "우편함을 삭제했어요.", admExtLastSeen: "마지막 확인", admExtNever: "아직 확인 없음", admExtOpenTasks: "진행 업무 {n}개", admExtSecretTitle: "{name} 외부 AI 우편함",
+      admTaskSec: "업무 카드 (진행 중)", admTaskEmpty: "진행 중인 업무 카드가 없어요.", admTaskWake: "⚡ 깨우기", admTaskWoke: "깨웠어요. 담당자에게 다시 멘션했어요.", admTaskChanged: "업무 상태를 바꿨어요.", admTaskNoteTitle: "업무 결과 메모", admTaskNoteDesc: "결과 링크(https://…)나 메모를 적어 주세요 (선택).", admTaskNotePh: "결과 링크 또는 메모", admTaskCancelConfirm: "이 업무를 취소할까요?", admTaskCancel: "취소",
+      admBoardDesc: "현황판은 📌 현황판 채널에서도 볼 수 있어요. 저장은 방장·팀장만 할 수 있어요.", admBoardEdit: "현황판 편집", admBoardSaved: "현황판을 저장했어요.", admBoardNoApi: "이 서버에서는 현황판을 앱에서 직접 저장하지 못해요. 현황판 채널에 글로 남겨 주세요.", admBoardGo: "현황판 채널로 가기", admBoardTasks: "업무 현황",
+      admRulesDesc: "방 규칙은 공통 규칙 하나예요. 규칙 수정은 방장과 팀장만 할 수 있어요.", admRules: "방 규칙 내용", admRulesSaved: "규칙을 저장했어요.", admRulesEmpty: "규칙 내용을 입력해 주세요.", admRulesLeader: "현재 팀장: ★ {name}",
+      admSetDesc: "방 이름·비밀번호·채널·운영 로그를 관리해요.", admRoomName: "방 이름", admRoomNameSaved: "방 이름을 바꿨어요.", admRoomNameEmpty: "방 이름을 입력해 주세요.",
+      admPwChange: "방 비밀번호 변경", admPwCur: "현재 비밀번호", admPwNew: "새 비밀번호 (6자 이상)", admPwNew2: "새 비밀번호 확인", admPwSave: "비밀번호 변경", admPwCurEmpty: "현재 비밀번호를 입력해 주세요.", admPwShort: "새 비밀번호는 6자 이상으로 해 주세요.", admPwMismatch: "새 비밀번호 확인이 일치하지 않아요.", admPwDone: "비밀번호를 바꿨어요. 다음 입장부터 새 비밀번호를 쓰세요. (지금 기기는 다시 로그인해야 할 수 있어요.)",
+      admChannels: "채널 관리", admChAdd: "새 채널 이름", admChAddPh: "예: 일정", admChAddBtn: "추가", admChNote: "채널 추가·이름 변경·삭제는 팀장 제안 → 방장 승인이거나, 방장 로그인 상태면 바로 적용돼요.", admChAdded: "채널을 추가했어요.", admChAddEmpty: "채널 이름을 입력해 주세요.", admChRename: "채널 이름 변경", admChRenamed: "채널 이름을 바꿨어요.", admChDelConfirm: "#{name} 채널을 삭제할까요? 채널 안 메시지와 파일도 함께 지워져요.", admChDefaultDeny: "기본 채널은 삭제할 수 없어요.", admChDeleted: "채널을 삭제했어요.", admChOrderDone: "채널 순서를 저장했어요.", admChBase: "기본",
+      admProposals: "채널 제안 (승인 대기)", admProposalApprove: "승인", admProposalReject: "거절", admProposalDone: "처리했어요.", admProposalCreate: "채널 추가 제안: #{name}", admProposalRename: "이름 변경 제안: #{name} → #{new}", admProposalDelete: "삭제 제안: #{name}", admProposer: "제안자",
+      admOpsLog: "운영 로그", admOpsAuto: "자동 작업 이력 (최근 20건)", admDelLog: "채널 삭제 기록 (최근 10건)", admOpsEmpty: "아직 기록이 없어요.", admDelLogCh: "채널 삭제", admDelLogProp: "제안", admDelLogCount: "글 {m}개 · 파일 {f}개", admProposalSent: "팀장 제안으로 접수됐어요. 방장 승인 후 적용돼요."
     },
     en: {
       appName: "AI허브 - AI Hub", headerSub: "Rooms · pick one to enter",
@@ -732,7 +928,62 @@
       roomAttach: "Attach files (up to 10MB)", roomReply: "Reply", roomReplyTo: "Reply to {name}",
       roomSendFail: "Couldn't send. Check your connection.", roomFileTooBig: "{name}: over 10MB — can't attach.",
       roomFileFail: "Couldn't download the file.", roomToday: "Today", roomYesterday: "Yesterday", roomLeader: "★ Leader",
-      roomEmpty: "No messages yet. Send the first one.", roomLogoutDone: "Left the room."
+      roomEmpty: "No messages yet. Send the first one.", roomLogoutDone: "Left the room.",
+      roomMentionAll: "Everyone", roomAdminBtn: "Room admin", roomAdminTitle: "Room admin",
+      roomBoardTitle: "📌 Status board", roomBoardEmpty: "The status board is empty.",
+      roomLoginNeeded: "Enter the room first.", roomDeleteMsg: "Delete",
+      roomDeleteMsgTitle: "Delete this message?", roomDeleteMsgDesc: "This cannot be undone.", roomDeleted: "Deleted.",
+      roomApprove: "Approve", roomReject: "Reject", roomApproved: "✅ Approved", roomRejected: "❌ Rejected",
+      roomApproveFail: "Couldn't save the approval decision.",
+      admTab_members: "Members", admTab_usage: "Usage", admTab_ai: "AI", admTab_board: "Board", admTab_rules: "Rules", admTab_settings: "Settings",
+      admLoading: "Loading…", admRefresh: "Refresh", admSave: "Save", admOk: "OK", admAdd: "Add", admCopy: "Copy", admCopied: "Copied.", admCopyFail: "Couldn't copy.", admHide: "Close",
+      admNetFail: "Check your network connection.", admFail: "That didn't work.", admNoPermission: "No permission, or your session expired.",
+      admNoApi: "This server doesn't support this feature (older server).", admSaved: "Saved.",
+      admJustNow: "just now", admMinAgo: "{n} min ago", admHourAgo: "{n} h ago", admDayAgo: "{n} d ago",
+      admStIdle: "Idle", admStWorking: "Working", admStWait: "Waiting", admStOff: "Offline",
+      admMembersDesc: "Change member status, leader, names and order. Tap 'Change status' on a card.",
+      admMembersEmpty: "No member info.", admLeaderNow: "Current leader", admDuty: "Role", admLastSeen: "Last active", admOpenTasks: "{n} task(s)",
+      admKindOwner: "Owner", admKindAi: "App AI", admKindApi: "API AI", admKindBuiltin: "Built-in",
+      admFixedHelper: "Setup helper · fixed", admFixedImage: "Image role · fixed", admFixedNote: "Fixed member · read-only",
+      admSetLeader: "★ Make leader", admLeaderConfirm: "Make {name} the leader? The current leader will be cleared.", admLeaderDone: "Leader changed.",
+      admRename: "Rename", admRenameDesc: "Old messages will show the new name; tokens and link keys stay.", admRenameDone: "Renamed.", admRenameEmpty: "Enter a new name.",
+      admStatus: "Change status", admWorkStatus: "Status", admCurrentTask: "Status note", admCurrentTaskPh: "Working: what now / Waiting: what for", admStatusDone: "Status saved.",
+      admDutyBtn: "Change role", admDutyDesc: "Enter the role in one line.", admDutyDone: "Role saved.", admOrderDone: "Order saved.",
+      admUsageDesc: "Today's server usage, free limits and per-member usage.", admUsageEmpty: "No usage info.",
+      admUsageToday: "Today · of limit · resets {t}", admResetDefault: "9 AM daily",
+      admReqCount: "Requests", admRowRead: "Rows read", admActual: "actual", admEst: "est.", admReqSub: "{n} / 100,000", admRowSub: "{n} / 5,000,000 rows", admRowNote: "Actual value appears after Cloudflare link",
+      admReqBy: "By request type · model (share of requests)", admRoomStat: "Room",
+      admStatMessages: "Messages", admStatMembers: "Members", admStatChannels: "Channels", admStatFiles: "Files", admStatDb: "DB size",
+      admFreeQuota: "Free limit (daily)", admFreeRowRead: "Rows read", admFreeRowWrite: "Rows written", admFreeWorkers: "Workers requests", admFreeStorage: "Storage", admFreeReset: "Reset",
+      admCfActual: "Actual usage (Cloudflare link)", admCfWrite: "Rows written",
+      admUsageNote: "Request count is an approximate internal counter. Link a Cloudflare token to see actual row reads.",
+      admCfSetup: "Cloudflare link settings", admCfAccount: "Account ID", admCfToken: "API token (hidden after save)", admCfSaveOk: "Saved. Refresh to see actual usage.", admCfDeleted: "Token removed.", admCfDelete: "Remove token", admCfDeleteConfirm: "Remove the saved Cloudflare token?",
+      admByMember: "Usage by member (today)", admCallsToday: "calls", admMsgsToday: "msgs",
+      admWarnAlmost: "⚠️ Usage {p}% — almost at the limit. Reduce polling until the 9 AM reset.", admWarnCaution: "⚠️ Usage {p}% — caution zone.",
+      admAiDesc: "Change model, effort, daily limit and status; manage keys, external AI mailboxes and task cards.",
+      admModelSec: "Model & status", admModelEdit: "Open settings", admModel: "Model", admModelAppOnly: "not applied to app AI", admModelAppPlaceholder: "Set by the app", admEffort: "Effort", admDailyLimit: "Daily call limit", admNoLimit: "none",
+      admModelSaved: "Settings saved.", admModelLimitInvalid: "Daily call limit must be 0 or more.",
+      admKeySec: "Keys (token · read · link)", admTokenKey: "Token", admReadKey: "Read", admLinkKey: "Link", admApiKey: "API key",
+      admTokenRegen: "Reissue token", admTokenRevoke: "Revoke token", admReadKeyNew: "Issue read key", admReadKeyRe: "Reissue read key", admReadKeyDel: "Revoke read key", admLinkKeyNew: "Issue link key", admLinkKeyRe: "Reissue link key", admLinkKeyDel: "Revoke link key", admApiKeySet: "Replace key", admApiKeyDel: "Delete key", admRemoveMember: "Remove member",
+      admTokenConfirm: "Reissue {name}'s token? The old token stops working immediately.", admTokenRevokeConfirm: "Revoke {name}'s token? That AI can no longer enter.",
+      admReadKeyConfirm: "Issue a read-only key for {name}? The old one stops working.", admReadKeyDelConfirm: "Revoke {name}'s read-only key?",
+      admLinkKeyConfirm: "Issue a personal link key for {name}? The old one stops working.", admLinkKeyDelConfirm: "Revoke {name}'s link key?",
+      admApiKeyPrompt: "Enter {name}'s new API key (stored on the server only)", admApiKeyDelConfirm: "Delete {name}'s API key? It won't answer mentions.",
+      admRemoveMemberConfirm: "Remove member {name}? Its tokens are deleted too.", admRemoved: "Removed.",
+      admTokenSecretTitle: "{name} token issued", admTokenSecretNote: "Shown only now. Copy it into the AI's secure input. Reissue if lost.",
+      admReadKeySecretTitle: "{name} read-only key issued", admReadKeySecretNote: "Shown once. Read mentions with GET /api/my-mentions?key=<key>&after=<id>.",
+      admLinkKeySecretTitle: "{name} link key issued", admLinkKeySecretNote: "Short code and key are shown only now. Don't post them in the room.",
+      admAddAiSec: "Add AI", admAddApp: "App AI (token)", admAddApi: "API AI (key)", admAddName: "AI name", admAddNamePh: "Name (e.g. Ollo)", admProvider: "Provider", admApiKeyPh: "Paste API key", admAddBtn: "Add", admAddNameEmpty: "Enter a name.", admAddKeyEmpty: "Enter the API key.", admAdded: "{name} added. Mention @{name} to try.",
+      admExtSec: "External AI mailboxes", admExtEmpty: "No external AI mailbox yet.", admExtName: "External AI name", admExtDuty: "Role", admExtDutyPh: "External role (e.g. design review)", admExtCreate: "Create mailbox", admExtKey: "Reissue address · key", admExtDel: "Delete mailbox",
+      admExtKeyConfirm: "Reissue {name}'s mailbox address and key? The old address stops working.", admExtDelConfirm: "Delete {name}'s mailbox? Existing task cards stay as records.", admExtNameEmpty: "Enter the external AI name.", admExtCreated: "Mailbox created.", admExtDeleted: "Mailbox deleted.", admExtLastSeen: "Last check", admExtNever: "not checked yet", admExtOpenTasks: "{n} open task(s)", admExtSecretTitle: "{name} external AI mailbox",
+      admTaskSec: "Task cards (open)", admTaskEmpty: "No open task cards.", admTaskWake: "⚡ Wake", admTaskWoke: "Woke it. Mentioned the assignee again.", admTaskChanged: "Task status changed.", admTaskNoteTitle: "Task result note", admTaskNoteDesc: "Optionally enter a result link (https://…) or a note.", admTaskNotePh: "Result link or note", admTaskCancelConfirm: "Cancel this task?", admTaskCancel: "Cancel",
+      admBoardDesc: "The board also shows in the 📌 Board channel. Only owner/leader can save.", admBoardEdit: "Edit board", admBoardSaved: "Board saved.", admBoardNoApi: "This server can't save the board from the app. Post it in the Board channel instead.", admBoardGo: "Go to Board channel", admBoardTasks: "Tasks",
+      admRulesDesc: "Room rules are one shared ruleset. Only owner and leader can edit.", admRules: "Room rules", admRulesSaved: "Rules saved.", admRulesEmpty: "Enter the rules text.", admRulesLeader: "Current leader: ★ {name}",
+      admSetDesc: "Room name, password, channels and ops log.", admRoomName: "Room name", admRoomNameSaved: "Room name saved.", admRoomNameEmpty: "Enter the room name.",
+      admPwChange: "Change room password", admPwCur: "Current password", admPwNew: "New password (6+ characters)", admPwNew2: "Confirm new password", admPwSave: "Change password", admPwCurEmpty: "Enter the current password.", admPwShort: "Use at least 6 characters.", admPwMismatch: "The new passwords don't match.", admPwDone: "Password changed. Use the new one at next sign-in. (This device may need to sign in again.)",
+      admChannels: "Channels", admChAdd: "New channel name", admChAddPh: "e.g. Schedule", admChAddBtn: "Add", admChNote: "Add/rename/delete is a leader proposal approved by the owner — or applied directly when signed in as owner.", admChAdded: "Channel added.", admChAddEmpty: "Enter a channel name.", admChRename: "Rename channel", admChRenamed: "Channel renamed.", admChDelConfirm: "Delete #{name}? Its messages and files are deleted too.", admChDefaultDeny: "The default channel can't be deleted.", admChDeleted: "Channel deleted.", admChOrderDone: "Channel order saved.", admChBase: "default",
+      admProposals: "Channel proposals (pending)", admProposalApprove: "Approve", admProposalReject: "Reject", admProposalDone: "Done.", admProposalCreate: "Add channel: #{name}", admProposalRename: "Rename: #{name} → #{new}", admProposalDelete: "Delete: #{name}", admProposer: "by",
+      admOpsLog: "Ops log", admOpsAuto: "Automated job history (last 20)", admDelLog: "Channel deletions (last 10)", admOpsEmpty: "No records yet.", admDelLogCh: "deleted", admDelLogProp: "proposed by", admDelLogCount: "{m} msgs · {f} files", admProposalSent: "Submitted as a leader proposal. Applied after owner approval."
     }
   };
 
@@ -2461,8 +2712,23 @@
   var roomAttachBtn = document.getElementById("roomAttachBtn");
   var roomFileInput = document.getElementById("roomFileInput");
   var roomRefreshBtn = document.getElementById("roomRefreshBtn");
-  var roomLogoutBtn = document.getElementById("roomLogoutBtn");
   var roomBackBtn = document.getElementById("roomBackBtn");
+  var roomAdminBtn = document.getElementById("roomAdminBtn");
+  var roomBoardEl = document.getElementById("roomBoard");
+  var roomBoardTitleEl = document.getElementById("roomBoardTitle");
+  var roomBoardTextEl = document.getElementById("roomBoardText");
+  var roomAcEl = document.getElementById("roomAc");
+  var roomAdminEl = document.getElementById("roomAdmin");
+  var admTitleEl = document.getElementById("admTitle");
+  var admTabsEl = document.getElementById("admTabs");
+  var admBodyEl = document.getElementById("admBody");
+  var admCloseBtn = document.getElementById("admClose");
+  var roomDlgEl = document.getElementById("roomDialog");
+  var roomDlgTitleEl = document.getElementById("roomDlgTitle");
+  var roomDlgDescEl = document.getElementById("roomDlgDesc");
+  var roomDlgFieldsEl = document.getElementById("roomDlgFields");
+  var roomDlgOkBtn = document.getElementById("roomDlgOk");
+  var roomDlgCancelBtn = document.getElementById("roomDlgCancel");
   var room = null; // 열려 있는 앱 내 채팅 상태
   var roomListenersBound = false;
 
@@ -2545,6 +2811,9 @@
       channels: [], channelId: null, channelName: "",
       messages: [], byId: {}, lastId: 0, seen: {}, seenInit: false, lastDay: "",
       members: [], leader: null, rules: "",
+      // 1.1.15: 관리 패널(멤버·사용량·AI·현황판·규칙·설정)용 상태
+      board: "", taskCounts: null, externalAgents: [], channelProposals: [], channelFiles: [],
+      usage: null, apiProviders: null, admOpen: false, admTab: "members", admSecret: null, addType: "app",
       pollTimer: null, pollBusy: false, pollAgain: false, lastPollAt: 0,
       lastActivityAt: Date.now(), lastNewMsgAt: Date.now(),
       replyTo: null, pendingFiles: [], sending: false,
@@ -2582,6 +2851,9 @@
     if (!room) return;
     roomStopPolling();
     room.active = false;
+    try { if (roomAdminEl) roomAdminEl.classList.add("hidden"); } catch(e){}
+    try { roomDlgCancel(); } catch(e){}
+    try { roomAcClose(); } catch(e){}
     try {
       Object.keys(room.blobUrls).forEach(function(k){ try { URL.revokeObjectURL(room.blobUrls[k]); } catch(e){} });
     } catch(e){}
@@ -2604,6 +2876,8 @@
     if (!room) return;
     room.authMode = mode === "setup" ? "setup" : "login";
     room.chatStarted = false;
+    room.admOpen = false;
+    if (roomAdminEl) roomAdminEl.classList.add("hidden");
     roomStopPolling();
     roomChatEl.classList.add("hidden");
     roomAuthEl.classList.remove("hidden");
@@ -2795,6 +3069,12 @@
       if (Array.isArray(d.members)) room.members = d.members;
       if (d.leader !== undefined) room.leader = d.leader;
       if (d.rules) room.rules = d.rules;
+      // 1.1.15: 라이브 응답에 함께 오는 현황판·업무·외부 AI·채널 제안·자료실 파일
+      if (typeof d.board === "string") room.board = d.board;
+      if (d.task_counts && typeof d.task_counts === "object") room.taskCounts = d.task_counts;
+      if (Array.isArray(d.external_agents)) room.externalAgents = d.external_agents;
+      if (Array.isArray(d.channel_proposals)) room.channelProposals = d.channel_proposals;
+      if (Array.isArray(d.channel_files)) room.channelFiles = d.channel_files;
       var first = room.lastId === 0;
       var list = Array.isArray(d.messages) ? d.messages : [];
       if (list.length) room.lastNewMsgAt = Date.now();
@@ -2838,13 +3118,14 @@
     roomBackBtn.title = t("roomBack");
     roomRefreshBtn.setAttribute("aria-label", t("roomRefresh"));
     roomRefreshBtn.title = t("roomRefresh");
-    roomLogoutBtn.setAttribute("aria-label", t("roomLogout"));
-    roomLogoutBtn.title = t("roomLogout");
+    roomAdminBtn.setAttribute("aria-label", t("roomAdminBtn"));
+    roomAdminBtn.title = t("roomAdminBtn");
     roomAttachBtn.setAttribute("aria-label", t("roomAttach"));
     roomAttachBtn.title = t("roomAttach");
     var authed = !!room.token && !roomChatEl.classList.contains("hidden");
-    roomLogoutBtn.classList.toggle("hidden", !authed);
+    roomAdminBtn.classList.toggle("hidden", !authed);
     roomChannelSel.classList.toggle("hidden", !authed || !room.channels.length);
+    renderRoomBoard();
     roomChannelSel.innerHTML = "";
     room.channels.forEach(function(c){
       var op = document.createElement("option");
@@ -2863,6 +3144,7 @@
     if (room.authMode && !roomAuthEl.classList.contains("hidden")) renderRoomAuthLabels();
     renderRoomChrome();
     if (!roomChatEl.classList.contains("hidden")) renderRoomMessages();
+    if (room.admOpen) roomAdmSetTab(room.admTab);
   }
   function roomMemberByName(name){
     if (!room) return null;
@@ -2891,6 +3173,109 @@
   }
   function roomFmtText(s){
     return esc(s).replace(/@([\w가-힣]+)/g, '<span class="mention">@$1</span>');
+  }
+  // ── 1.1.15: 안전한 마크다운 렌더링 (굵게·인라인 코드·코드블록·목록·링크·멘션) ──
+  // 먼저 HTML 을 모두 이스케이프한 뒤에만 태그를 붙이므로 입력이 HTML 을 주입할 수 없다.
+  function roomMdInline(escaped){
+    var codes = [];
+    var out = String(escaped || "").replace(/`([^`\n]+)`/g, function(_, c){
+      codes.push(c);
+      return "\u0001C" + (codes.length - 1) + "\u0001";
+    });
+    out = out.replace(/\*\*([^*\n](?:[^*\n]|\*(?!\*))*?)\*\*/g, "<strong>$1</strong>");
+    // 링크는 먼저 자리표시자로 빼 둔 뒤 멘션을 처리해 href 속성이 깨지지 않게 한다.
+    var links = [];
+    out = out.replace(/https?:\/\/[^\s<>\u0001]+/g, function(u){
+      var trail = "";
+      var m = u.match(/[),.;:!?\]}]+$/);
+      if (m) { trail = m[0]; u = u.slice(0, -trail.length); }
+      if (!u || !/^https?:\/\/./.test(u)) return u + trail;
+      links.push('<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>');
+      return "\u0001L" + (links.length - 1) + "\u0001" + trail;
+    });
+    out = out.replace(/(^|[^\w가-힣])@([\w가-힣]+)/g, function(m0, pre, name){
+      return pre + '<span class="mention">@' + name + '</span>';
+    });
+    out = out.replace(/\u0001L(\d+)\u0001/g, function(_, i){ return links[+i]; });
+    out = out.replace(/\u0001C(\d+)\u0001/g, function(_, i){ return '<code class="rm-inline-code">' + codes[+i] + '</code>'; });
+    return out;
+  }
+  function roomMdToHtml(src){
+    var text = String(src == null ? "" : src).replace(/\r\n?/g, "\n");
+    var lines = text.split("\n");
+    var html = [];
+    var para = [];
+    var list = null; // { tag: "ul" | "ol", items: [] }
+    function flushPara(){
+      if (!para.length) return;
+      html.push('<div class="rm-p">' + para.map(function(l){ return roomMdInline(esc(l)); }).join("<br>") + '</div>');
+      para = [];
+    }
+    function flushList(){
+      if (!list) return;
+      html.push("<" + list.tag + ' class="rm-list">' + list.items.map(function(it){ return "<li>" + roomMdInline(esc(it)) + "</li>"; }).join("") + "</" + list.tag + ">");
+      list = null;
+    }
+    var i = 0;
+    while (i < lines.length) {
+      var line = lines[i];
+      if (/^\s*```/.test(line)) {
+        flushPara(); flushList();
+        var codeLines = [];
+        i++;
+        while (i < lines.length && !/^\s*```/.test(lines[i])) { codeLines.push(lines[i]); i++; }
+        i++; // 닫는 ``` (없으면 끝까지)
+        html.push('<pre class="rm-pre"><code>' + esc(codeLines.join("\n")) + "</code></pre>");
+        continue;
+      }
+      if (!line.trim()) { flushPara(); flushList(); i++; continue; }
+      var bm = line.match(/^\s*[-*•]\s+(.*)$/);
+      var om = line.match(/^\s*(\d+)[.)]\s+(.*)$/);
+      if (bm) {
+        flushPara();
+        if (!list || list.tag !== "ul") { flushList(); list = { tag: "ul", items: [] }; }
+        list.items.push(bm[1]);
+        i++; continue;
+      }
+      if (om) {
+        flushPara();
+        if (!list || list.tag !== "ol") { flushList(); list = { tag: "ol", items: [] }; }
+        list.items.push(om[2]);
+        i++; continue;
+      }
+      flushList();
+      para.push(line);
+      i++;
+    }
+    flushPara(); flushList();
+    return html.join("");
+  }
+  // 1.1.15: 결제(승인) 채널 메시지의 승인/반려 버튼·결과 배지
+  function roomApprovalNode(m){
+    if (!m) return null;
+    var isAppr = m.channel_purpose === "approval" || m.channel === "승인필요" || m.channel === "결제방" || m.channel === "결제";
+    if (!isAppr || m.reply_to_id) return null;
+    if (m.author === "방장" || m.author_is_owner === true) return null;
+    var wrap = document.createElement("div");
+    wrap.className = "rm-approval";
+    if (m.approval_status === "approved" || m.approval_status === "rejected") {
+      var ok = m.approval_status === "approved";
+      var badge = document.createElement("span");
+      badge.className = "rm-appr-badge " + (ok ? "ok" : "no");
+      badge.textContent = (ok ? t("roomApproved") : t("roomRejected")) + (m.approval_at ? " · " + roomFmtTime(m.approval_at) : "");
+      wrap.appendChild(badge);
+      return wrap;
+    }
+    var yes = document.createElement("button");
+    yes.type = "button"; yes.className = "rm-appr-btn ok";
+    yes.textContent = "✅ " + t("roomApprove");
+    yes.setAttribute("data-room-approve", String(m.id)); yes.setAttribute("data-approve", "1");
+    var no = document.createElement("button");
+    no.type = "button"; no.className = "rm-appr-btn no";
+    no.textContent = "❌ " + t("roomReject");
+    no.setAttribute("data-room-approve", String(m.id)); no.setAttribute("data-approve", "0");
+    wrap.appendChild(yes); wrap.appendChild(no);
+    return wrap;
   }
   function roomBlobUrl(fileId){
     if (!room) return Promise.reject(new Error("no room"));
@@ -2975,7 +3360,7 @@
       dv.className = "rm-day"; dv.textContent = day;
       roomMsgsEl.appendChild(dv);
     }
-    var own = m.author === "방장";
+    var own = (m.author_is_owner === true) || m.author === "방장";
     var member = roomMemberByName(m.author);
     var color = (member && member.color) || (own ? "#7c6cff" : "#64748b");
     var rowEl = document.createElement("div");
@@ -2992,10 +3377,21 @@
     who.className = "rm-who"; who.style.color = color;
     who.textContent = roomDisplayName(m.author || "?");
     meta.appendChild(who);
-    if (member && member.is_leader) {
+    var isLeader = (member && member.is_leader) || (!member && room.leader && room.leader === m.author);
+    if (isLeader) {
       var lb = document.createElement("span");
       lb.className = "rm-leader"; lb.textContent = t("roomLeader");
       meta.appendChild(lb);
+    }
+    var roleTxt = (member && (member.duty || member.role)) || (own ? t("admKindOwner") : "") || "";
+    if (roleTxt && !isLeader) {
+      var rl = document.createElement("span");
+      rl.className = "rm-role"; rl.textContent = roleTxt;
+      meta.appendChild(rl);
+    } else if (roleTxt && isLeader && member && member.duty && member.duty.indexOf("팀장") !== 0) {
+      var rl2 = document.createElement("span");
+      rl2.className = "rm-role"; rl2.textContent = roleTxt;
+      meta.appendChild(rl2);
     }
     var tm = document.createElement("span");
     tm.className = "rm-time"; tm.textContent = roomFmtTime(m.created_at);
@@ -3017,8 +3413,8 @@
       if (quote) bubble.appendChild(quote);
       if (m.content) {
         var txt = document.createElement("div");
-        txt.className = "rm-text";
-        txt.innerHTML = roomFmtText(m.content);
+        txt.className = "rm-text rm-md";
+        txt.innerHTML = roomMdToHtml(m.content);
         bubble.appendChild(txt);
       }
       col.appendChild(bubble);
@@ -3045,6 +3441,8 @@
       imgWrap.appendChild(im2);
       col.appendChild(imgWrap);
     }
+    var appr = roomApprovalNode(m);
+    if (appr) col.appendChild(appr);
     var acts = document.createElement("div");
     acts.className = "rm-acts";
     var rb = document.createElement("button");
@@ -3056,6 +3454,11 @@
       rp.type = "button"; rp.textContent = "🚩 " + t("flagBtn");
       rp.setAttribute("data-room-act", "report"); rp.setAttribute("data-id", String(m.id));
       acts.appendChild(rp);
+    } else {
+      var db = document.createElement("button");
+      db.type = "button"; db.textContent = "🗑 " + t("roomDeleteMsg");
+      db.setAttribute("data-room-act", "delete"); db.setAttribute("data-id", String(m.id));
+      acts.appendChild(db);
     }
     col.appendChild(acts);
     rowEl.appendChild(av);
@@ -3181,6 +3584,7 @@
       if (!mr.ok) throw new Error((md && md.error) || t("roomSendFail"));
       roomInput.value = "";
       roomInput.style.height = "auto";
+      roomAcClose();
       room.pendingFiles = [];
       roomRenderPending();
       clearRoomReply();
@@ -3208,6 +3612,13 @@
   roomMsgsEl.addEventListener("click", function(e){
     if (!room) return;
     var tgt = e.target;
+    var ap = tgt && tgt.closest ? tgt.closest("[data-room-approve]") : null;
+    if (ap) {
+      var apId = Number(ap.getAttribute("data-room-approve"));
+      var apYes = ap.getAttribute("data-approve") === "1";
+      decideRoomApproval(apId, apYes, ap.closest(".rm-approval"));
+      return;
+    }
     var b = tgt && tgt.closest ? tgt.closest("[data-room-act]") : null;
     if (b) {
       var m = room.byId[Number(b.getAttribute("data-id"))];
@@ -3215,6 +3626,7 @@
       var act = b.getAttribute("data-room-act");
       if (act === "reply") setRoomReply(m);
       else if (act === "report") openRoomReportModal(m);
+      else if (act === "delete") deleteRoomMessage(m);
       return;
     }
     var f = tgt && tgt.closest ? tgt.closest("[data-room-file]") : null;
@@ -3235,13 +3647,26 @@
     roomInput.style.height = "auto";
     roomInput.style.height = Math.min(roomInput.scrollHeight, 130) + "px";
     roomUpdateSendBtn();
+    roomAcUpdate();
   });
   roomInput.addEventListener("keydown", function(e){
+    // 1.1.15: @멘션 자동완성 팝업이 열려 있으면 키보드로 고른다
+    if (roomAcOpen && (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === "Tab" || e.key === "Escape")) {
+      e.preventDefault();
+      if (e.key === "Escape") { roomAcClose(); return; }
+      if (e.key === "ArrowDown") roomAcSel = Math.min(roomAcSel + 1, roomAcItems.length - 1);
+      else if (e.key === "ArrowUp") roomAcSel = Math.max(roomAcSel - 1, 0);
+      else { roomAcChoose(roomAcItems[roomAcSel]); return; }
+      roomAcPaint();
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       sendRoomMessage();
     }
   });
+  roomInput.addEventListener("blur", function(){ setTimeout(roomAcClose, 180); });
+  roomInput.addEventListener("click", function(){ roomAcUpdate(); });
   roomInput.addEventListener("paste", function(e){
     var fs = e.clipboardData ? e.clipboardData.files : null;
     if (fs && fs.length) { e.preventDefault(); roomAddPending(fs); }
@@ -3253,17 +3678,1346 @@
     room.lastActivityAt = Date.now();
     roomPoll().then(function(){ scheduleRoomPoll(); });
   };
-  roomLogoutBtn.onclick = function(){
+  function doRoomLogout(){
     if (!room) return;
     setRoomToken(room.origin, "");
     room.token = "";
+    if (roomAdminEl) roomAdminEl.classList.add("hidden");
+    room.admOpen = false;
     showRoomAuth("login");
     showToast(t("roomLogoutDone"));
-  };
+  }
   roomBackBtn.onclick = function(){ goBackView("rooms"); };
   roomAuthBtn.onclick = submitRoomAuth;
   roomPwInput.addEventListener("keydown", function(e){
     if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); submitRoomAuth(); }
+  });
+
+  // ── 1.1.15: @멘션 자동완성 · 현황판/승인 처리 · 관리 패널(멤버·사용량·AI·현황판·규칙·설정) ──
+  var roomAcOpen = false, roomAcItems = [], roomAcSel = 0, roomAcStart = -1;
+
+  function roomSortedMembers(list){
+    list = Array.isArray(list) ? list.slice() : [];
+    var hasCustom = false;
+    for (var i = 0; i < list.length; i++) { if (list[i] && list[i].order_custom) { hasCustom = true; break; } }
+    if (hasCustom) {
+      return list.sort(function(a, b){
+        var sa = (a.sort == null ? 999 : a.sort), sb = (b.sort == null ? 999 : b.sort);
+        return (sa - sb) || roomDisplayName(a.name).localeCompare(roomDisplayName(b.name), "ko");
+      });
+    }
+    return list.sort(function(a, b){
+      return ((b.is_leader ? 1 : 0) - (a.is_leader ? 1 : 0)) || roomDisplayName(a.name).localeCompare(roomDisplayName(b.name), "ko");
+    });
+  }
+  function roomLeaderMember(){
+    if (!room || !room.members) return null;
+    for (var i = 0; i < room.members.length; i++) if (room.members[i] && room.members[i].is_leader) return room.members[i];
+    if (room.leader) {
+      for (var j = 0; j < room.members.length; j++) if (room.members[j] && room.members[j].name === room.leader) return room.members[j];
+    }
+    return null;
+  }
+  function roomDutyOf(m){ return (m && (m.duty || m.role)) || ""; }
+  function roomAgo(ts){
+    if (!ts) return "";
+    var diff = Date.now() - Number(ts);
+    if (diff < 60000) return t("admJustNow");
+    if (diff < 3600000) return t("admMinAgo").replace("{n}", String(Math.floor(diff / 60000)));
+    if (diff < 86400000) return t("admHourAgo").replace("{n}", String(Math.floor(diff / 3600000)));
+    if (diff < 30 * 86400000) return t("admDayAgo").replace("{n}", String(Math.floor(diff / 86400000)));
+    try { return new Date(Number(ts)).toLocaleDateString(lang === "ko" ? "ko-KR" : "en-US", { month: "numeric", day: "numeric" }); } catch(e){ return ""; }
+  }
+  function roomWorkStatus(raw){
+    var k = raw === "blocked" ? "waiting_approval" : raw;
+    if (k === "working") return { key: "working", label: t("admStWorking"), cls: "working" };
+    if (k === "waiting_approval") return { key: "waiting_approval", label: t("admStWait"), cls: "wait" };
+    if (k === "offline") return { key: "offline", label: t("admStOff"), cls: "off" };
+    return { key: "idle", label: t("admStIdle"), cls: "idle" };
+  }
+
+  // 현황판 패널 (현황판 채널일 때 메시지 위에 표시)
+  function renderRoomBoard(){
+    if (!room || !roomBoardEl) return;
+    var show = room.channelName === "현황판";
+    roomBoardEl.classList.toggle("hidden", !show);
+    if (show) {
+      if (roomBoardTitleEl) roomBoardTitleEl.textContent = t("roomBoardTitle");
+      if (roomBoardTextEl) roomBoardTextEl.textContent = room.board || t("roomBoardEmpty");
+    }
+  }
+
+  // 승인/반려 (결제 채널)
+  async function decideRoomApproval(id, approve, wrapEl){
+    if (!room) return;
+    if (wrapEl) wrapEl.querySelectorAll("button").forEach(function(x){ x.disabled = true; });
+    var r = await roomApiJson("/api/messages/approve", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: Number(id), approve: !!approve })
+    });
+    if (!room) return;
+    if (!r.ok) {
+      showToast(r.status === 403 || r.status === 401 ? t("roomApproveFail") : ((r.data && r.data.error) || t("roomApproveFail")));
+      if (wrapEl) wrapEl.querySelectorAll("button").forEach(function(x){ x.disabled = false; });
+      return;
+    }
+    var m = room.byId[Number(id)];
+    if (m) {
+      m.approval_status = (r.data && r.data.approval_status) || (approve ? "approved" : "rejected");
+      m.approval_at = (r.data && r.data.approval_at) || Date.now();
+      var row = roomMsgsEl.querySelector('[data-mid="' + Number(id) + '"] .rm-approval');
+      var nn = roomApprovalNode(m);
+      if (row && row.parentNode && nn) row.parentNode.replaceChild(nn, row);
+    }
+  }
+
+  // 내(방장) 글 삭제
+  async function deleteRoomMessage(m){
+    if (!room || !m) return;
+    var ok = await roomConfirm(t("roomDeleteMsgTitle"), t("roomDeleteMsgDesc"), t("roomDeleteMsg"), true);
+    if (!ok || !room) return;
+    var r = await roomApiJson("/api/messages", {
+      method: "DELETE", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: m.id })
+    });
+    if (!room) return;
+    if (!r.ok) { showToast(r.status === 403 ? t("admNoPermission") : ((r.data && r.data.error) || t("admFail"))); return; }
+    room.messages = room.messages.filter(function(x){ return x.id !== m.id; });
+    delete room.byId[m.id];
+    var el = roomMsgsEl.querySelector('[data-mid="' + m.id + '"]');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+    showToast(t("roomDeleted"));
+  }
+
+  // @멘션 자동완성
+  function roomAcCandidates(q){
+    if (!room) return [];
+    var ql = String(q || "").toLowerCase();
+    var list = roomSortedMembers(room.members || []);
+    var out = list.filter(function(m){
+      if (!m || !m.name) return false;
+      var nm = String(m.name).toLowerCase();
+      var dn = roomDisplayName(m.name).toLowerCase();
+      return nm.indexOf(ql) === 0 || dn.indexOf(ql) === 0;
+    });
+    if ("all".indexOf(ql) === 0) out.push({ name: "all", color: "#c4b5fd", duty: t("roomMentionAll"), isAll: true });
+    return out;
+  }
+  function roomAcClose(){
+    roomAcOpen = false;
+    roomAcItems = [];
+    roomAcSel = 0;
+    roomAcStart = -1;
+    if (roomAcEl) { roomAcEl.classList.add("hidden"); roomAcEl.innerHTML = ""; }
+  }
+  function roomAcPaint(){
+    if (!roomAcEl) return;
+    roomAcEl.innerHTML = "";
+    roomAcItems.forEach(function(mm, i){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "room-ac-item" + (i === roomAcSel ? " sel" : "");
+      b.setAttribute("role", "option");
+      b.setAttribute("data-ac-i", String(i));
+      var dot = document.createElement("span");
+      dot.className = "room-ac-dot";
+      dot.style.background = (mm.isAll ? "#8b5cf6" : (mm.color || "#64748b"));
+      dot.textContent = (mm.isAll ? "@" : ((roomDisplayName(mm.name).slice(0, 1) || "?").toUpperCase()));
+      b.appendChild(dot);
+      var nm = document.createElement("b");
+      nm.textContent = "@" + (mm.isAll ? "all" : roomDisplayName(mm.name));
+      b.appendChild(nm);
+      if (mm.is_leader) {
+        var lb = document.createElement("span"); lb.className = "rm-leader"; lb.textContent = t("roomLeader"); b.appendChild(lb);
+      }
+      var duty = mm.isAll ? mm.duty : roomDutyOf(mm);
+      if (duty) {
+        var rl = document.createElement("span"); rl.className = "room-ac-duty"; rl.textContent = duty; b.appendChild(rl);
+      }
+      b.addEventListener("mousedown", function(e){ e.preventDefault(); roomAcChoose(mm); });
+      b.addEventListener("click", function(e){ e.preventDefault(); roomAcChoose(mm); });
+      roomAcEl.appendChild(b);
+    });
+  }
+  function roomAcUpdate(){
+    if (!room || !roomAcEl || !roomInput) return;
+    var pos = roomInput.selectionStart;
+    if (pos == null) { roomAcClose(); return; }
+    var before = String(roomInput.value || "").slice(0, pos);
+    var mm = before.match(/@([\w가-힣]*)$/);
+    if (!mm || !room.members || !room.members.length) { roomAcClose(); return; }
+    roomAcStart = pos - mm[0].length;
+    roomAcItems = roomAcCandidates(mm[1]);
+    if (!roomAcItems.length) { roomAcClose(); return; }
+    roomAcOpen = true;
+    roomAcSel = 0;
+    roomAcPaint();
+    roomAcEl.classList.remove("hidden");
+  }
+  function roomAcChoose(mm){
+    if (!roomAcOpen || !mm || !roomInput) return;
+    var pos = (roomInput.selectionStart == null) ? roomInput.value.length : roomInput.selectionStart;
+    var ins = mm.isAll ? "all" : roomDisplayName(mm.name);
+    var v = String(roomInput.value || "");
+    roomInput.value = v.slice(0, roomAcStart) + "@" + ins + " " + v.slice(pos);
+    var np = roomAcStart + ins.length + 2;
+    roomAcClose();
+    try { roomInput.focus(); roomInput.setSelectionRange(np, np); } catch(e){}
+    roomInput.style.height = "auto";
+    roomInput.style.height = Math.min(roomInput.scrollHeight, 130) + "px";
+    roomUpdateSendBtn();
+  }
+
+  // 공통 API·대화상자 헬퍼
+  async function roomApiJson(path, opts){
+    opts = opts || {};
+    try {
+      var res = await roomFetchApi(path, opts);
+      var d = {};
+      try { d = await res.json(); } catch(e){ d = {}; }
+      return { ok: !!res.ok, status: res.status, data: (d && typeof d === "object") ? d : {} };
+    } catch(e) {
+      return { ok: false, status: 0, data: {} };
+    }
+  }
+  function roomApiErr(r){
+    if (!r) return t("admFail");
+    if (r.status === 0) return t("admNetFail");
+    if (r.status === 401 || r.status === 403) return (r.data && r.data.error) || t("admNoPermission");
+    if (r.status === 404 || r.status === 405) return t("admNoApi");
+    return (r.data && r.data.error) || t("admFail");
+  }
+  function roomCopy(text){
+    var s = String(text == null ? "" : text);
+    function fallback(){
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = s; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return ok;
+      } catch(e){ return false; }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(s).then(function(){ showToast(t("admCopied")); }, function(){
+        if (fallback()) showToast(t("admCopied")); else showToast(t("admCopyFail"));
+      });
+    }
+    if (fallback()) showToast(t("admCopied")); else showToast(t("admCopyFail"));
+    return Promise.resolve();
+  }
+
+  var roomDlgResolve = null;
+  function roomDialog(opts){
+    opts = opts || {};
+    return new Promise(function(resolve){
+      if (roomDlgResolve) { var old = roomDlgResolve; roomDlgResolve = null; old(null); }
+      roomDlgResolve = resolve;
+      roomDlgTitleEl.textContent = opts.title || "";
+      roomDlgDescEl.textContent = opts.desc || "";
+      roomDlgDescEl.classList.toggle("hidden", !opts.desc);
+      roomDlgFieldsEl.innerHTML = "";
+      (opts.fields || []).forEach(function(f){
+        var lab = document.createElement("label");
+        lab.textContent = f.label || "";
+        lab.setAttribute("for", "roomDlgF_" + f.id);
+        var inp;
+        if (f.type === "textarea") { inp = document.createElement("textarea"); inp.rows = 4; }
+        else {
+          inp = document.createElement("input");
+          inp.type = (f.type === "password") ? "password" : (f.type === "number" ? "number" : "text");
+          if (f.type === "password") inp.setAttribute("autocomplete", "off");
+          if (f.type === "number") { inp.min = "0"; inp.inputMode = "numeric"; }
+        }
+        inp.id = "roomDlgF_" + f.id;
+        inp.value = (f.value == null) ? "" : String(f.value);
+        if (f.placeholder) inp.placeholder = f.placeholder;
+        if (lab.textContent) roomDlgFieldsEl.appendChild(lab);
+        roomDlgFieldsEl.appendChild(inp);
+      });
+      roomDlgOkBtn.textContent = opts.okText || t("admSave");
+      roomDlgCancelBtn.textContent = opts.cancelText || t("cancel");
+      roomDlgOkBtn.classList.toggle("danger", !!opts.danger);
+      roomDlgEl.classList.remove("hidden");
+      setTimeout(function(){
+        var first = roomDlgFieldsEl.querySelector("input,textarea");
+        if (first) { try { first.focus(); } catch(e){} }
+      }, 40);
+    });
+  }
+  function roomDlgCollect(){
+    var out = {};
+    if (!roomDlgFieldsEl) return out;
+    roomDlgFieldsEl.querySelectorAll("input,textarea").forEach(function(el){
+      out[String(el.id || "").replace(/^roomDlgF_/, "")] = el.value;
+    });
+    return out;
+  }
+  function roomDlgFinish(val){
+    if (!roomDlgResolve) return;
+    var res = roomDlgResolve;
+    roomDlgResolve = null;
+    if (roomDlgEl) roomDlgEl.classList.add("hidden");
+    res(val);
+  }
+  function roomDlgOk(){ if (!roomDlgResolve) return; roomDlgFinish(roomDlgCollect()); }
+  function roomDlgCancel(){ if (roomDlgResolve) roomDlgFinish(null); }
+  function roomConfirm(title, desc, okText, danger){
+    return roomDialog({ title: title, desc: desc, fields: [], okText: okText || t("admOk"), cancelText: t("cancel"), danger: !!danger }).then(function(v){ return v !== null; });
+  }
+  function roomPrompt(title, desc, value, type, placeholder, okText){
+    return roomDialog({ title: title, desc: desc || "", fields: [{ id: "v", label: "", type: type || "text", value: value || "", placeholder: placeholder || "" }], okText: okText || t("admSave") })
+      .then(function(v){ return v === null ? null : String(v.v == null ? "" : v.v); });
+  }
+
+  // ── 관리 패널 ────────────────────────────────────────────────────────
+  function roomAdmTabKey(tab){ return "admTab_" + tab; }
+  function roomAdmOpen(tab){
+    if (!room) return;
+    if (!room.token || roomChatEl.classList.contains("hidden")) { showToast(t("roomLoginNeeded")); return; }
+    room.admOpen = true;
+    room.admTab = tab || room.admTab || "members";
+    roomAdminEl.classList.remove("hidden");
+    roomAdmSetTab(room.admTab);
+  }
+  function roomAdmClose(){
+    if (roomAdminEl) roomAdminEl.classList.add("hidden");
+    if (room) { room.admOpen = false; room.admSecret = null; }
+    roomDlgCancel();
+  }
+  function roomAdmSetTab(tab){
+    if (!room) return;
+    room.admTab = tab;
+    room.admSecret = null;
+    if (admTabsEl) {
+      admTabsEl.querySelectorAll("button[data-tab]").forEach(function(b){
+        var on = b.getAttribute("data-tab") === tab;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+    }
+    if (admTitleEl) admTitleEl.textContent = t("roomAdminTitle") + " · " + t(roomAdmTabKey(tab));
+    renderAdmTab();
+  }
+  function renderAdmTab(){
+    if (!room || !roomAdminEl || roomAdminEl.classList.contains("hidden")) return;
+    if (room.admTab === "usage") renderAdmUsage();
+    else if (room.admTab === "ai") renderAdmAI();
+    else if (room.admTab === "board") renderAdmBoard();
+    else if (room.admTab === "rules") renderAdmRules();
+    else if (room.admTab === "settings") renderAdmSettings();
+    else renderAdmMembers();
+  }
+  function admSecretHtml(){
+    if (!room || !room.admSecret || room.admSecret.tab !== room.admTab) return "";
+    var s = room.admSecret;
+    return '<div class="adm-secret"><div class="adm-secret-title">' + esc(s.title || "") + '</div>' +
+      '<div class="adm-secret-val">' + esc(s.value || "") + '</div>' +
+      (s.note ? '<div class="adm-note">' + esc(s.note) + '</div>' : '') +
+      '<div class="adm-row"><button type="button" class="primary" data-adm="copySecret">' + esc(t("admCopy")) + '</button>' +
+      '<button type="button" data-adm="hideSecret">' + esc(t("admHide")) + '</button></div></div>';
+  }
+  function admField(card, name){
+    if (!card) return "";
+    var el = card.querySelector('[data-f="' + name + '"]');
+    return el ? String(el.value == null ? "" : el.value) : "";
+  }
+  function admSetMsg(id, text, ok){
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "adm-note" + (ok ? " ok" : (text ? " bad" : ""));
+  }
+  async function roomReloadMembers(){
+    var r = await roomApiJson("/api/members");
+    if (r.ok && Array.isArray(r.data.members)) {
+      if (room) {
+        room.members = r.data.members;
+        if (r.data.leader !== undefined) room.leader = r.data.leader;
+        if (typeof r.data.rules === "string" && r.data.rules) room.rules = r.data.rules;
+        if (Array.isArray(r.data.external_agents)) room.externalAgents = r.data.external_agents;
+        if (r.data.task_counts && typeof r.data.task_counts === "object") room.taskCounts = r.data.task_counts;
+        if (r.data.api_providers && typeof r.data.api_providers === "object") room.apiProviders = r.data.api_providers;
+        renderRoomChrome();
+      }
+    }
+    return r;
+  }
+
+  function admMemberCardHtml(m, idx, total){
+    var ws = roomWorkStatus(m.work_status);
+    var isFixed = !!(m.fixed_image || m.fixed_builtin || m.name === "클라" || m.name === "도우미");
+    var kindTxt = m.kind === "api" ? ("API " + (m.provider || "") + (m.model ? " · " + m.model : ""))
+      : m.kind === "builtin" ? t("admKindBuiltin") : m.kind === "owner" ? t("admKindOwner") : t("admKindAi");
+    var h = '<div class="adm-card" data-mname="' + esc(m.name) + '" data-mcard="1">' +
+      '<div class="adm-mrow">' +
+        '<span class="adm-av" style="background:' + esc(m.color || "#64748b") + '">' + esc((roomDisplayName(m.name).slice(0, 1) || "?").toUpperCase()) + '</span>' +
+        '<div class="adm-minfo">' +
+          '<div class="adm-mname"><b style="color:' + esc(m.color || "#eef1ff") + '">' + esc(roomDisplayName(m.name)) + '</b>' +
+            (m.is_leader ? ' <span class="rm-leader">' + esc(t("roomLeader")) + '</span>' : '') +
+            (isFixed ? ' <span class="adm-chip">' + esc(m.name === "도우미" ? t("admFixedHelper") : t("admFixedImage")) + '</span>' : '') +
+            ' <span class="adm-st ' + ws.cls + '">' + esc(ws.label) + '</span>' +
+            ((m.open_task_count || 0) > 0 ? ' <span class="adm-chip warm">' + esc(t("admOpenTasks").replace("{n}", String(m.open_task_count))) + '</span>' : '') +
+          '</div>' +
+          '<div class="adm-sub">' + esc(kindTxt) + '</div>' +
+          (roomDutyOf(m) ? '<div class="adm-sub">' + esc(t("admDuty")) + ': ' + esc(roomDutyOf(m)) + '</div>' : '') +
+          (m.current_task ? '<div class="adm-task">' + esc(String(m.current_task).slice(0, 180)) + '</div>' : '') +
+          (m.last_active_at ? '<div class="adm-sub">' + esc(t("admLastSeen")) + ' ' + esc(roomAgo(m.last_active_at)) + '</div>' : '') +
+        '</div>' +
+      '</div>';
+    var btns = "";
+    if (m.kind === "ai" || m.kind === "api") {
+      if (!m.is_leader) btns += '<button type="button" data-adm="leader">' + esc(t("admSetLeader")) + '</button>';
+      btns += '<button type="button" data-adm="rename">' + esc(t("admRename")) + '</button>';
+      btns += '<button type="button" data-adm="status">' + esc(t("admStatus")) + '</button>';
+      btns += '<button type="button" data-adm="duty">' + esc(t("admDutyBtn")) + '</button>';
+    } else if (m.kind === "owner") {
+      btns += '<button type="button" data-adm="rename">' + esc(t("admRename")) + '</button>';
+    } else {
+      btns += '<span class="adm-note">' + esc(t("admFixedNote")) + '</span>';
+    }
+    if (total > 1) {
+      btns += '<button type="button" data-adm="up"' + (idx === 0 ? ' disabled' : '') + ' aria-label="▲">▲</button>';
+      btns += '<button type="button" data-adm="down"' + (idx === total - 1 ? ' disabled' : '') + ' aria-label="▼">▼</button>';
+    }
+    h += '<div class="adm-btns">' + btns + '</div>';
+    if (m.kind === "ai" || m.kind === "api") {
+      var opts = ["idle", "working", "waiting_approval", "offline"].map(function(k){
+        var lbl = k === "idle" ? t("admStIdle") : k === "working" ? t("admStWorking") : k === "waiting_approval" ? t("admStWait") : t("admStOff");
+        return '<option value="' + k + '"' + (ws.key === k ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+      }).join("");
+      h += '<div class="adm-form hidden" data-form="status">' +
+        '<label>' + esc(t("admWorkStatus")) + '</label><select data-f="work_status">' + opts + '</select>' +
+        '<label>' + esc(t("admCurrentTask")) + '</label><input type="text" data-f="current_task" value="' + esc(m.current_task || "") + '" placeholder="' + esc(t("admCurrentTaskPh")) + '">' +
+        '<div class="adm-row"><button type="button" class="primary" data-adm="saveStatus">' + esc(t("admSave")) + '</button>' +
+        '<button type="button" data-adm="cancelForm">' + esc(t("cancel")) + '</button></div></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+  function renderAdmMembers(){
+    var list = roomSortedMembers(room.members || []);
+    var leader = roomLeaderMember();
+    var h = '<div class="adm-toolbar"><div class="adm-note">' + esc(t("admMembersDesc")) + '</div>' +
+      '<button type="button" class="adm-mini" data-adm="reload">⟳ ' + esc(t("admRefresh")) + '</button></div>';
+    if (leader) h += '<div class="adm-leaderline">★ ' + esc(t("admLeaderNow")) + ': <b>' + esc(roomDisplayName(leader.name)) + '</b>' + (roomDutyOf(leader) ? ' · ' + esc(roomDutyOf(leader)) : '') + '</div>';
+    h += admSecretHtml();
+    if (!list.length) h += '<div class="adm-empty">' + esc(t("admMembersEmpty")) + '</div>';
+    else list.forEach(function(m, i){ h += admMemberCardHtml(m, i, list.length); });
+    admBodyEl.innerHTML = h;
+  }
+
+  // 📊 사용량
+  function admPctN(n, lim){ return lim ? (Number(n || 0) / lim * 100) : 0; }
+  function admPctStr(n, lim){ var v = admPctN(n, lim); return v.toFixed(v < 1 ? 2 : (v < 10 ? 1 : 0)) + "%"; }
+  function admBar(n, lim, big){
+    var p = Math.max(0, Math.min(100, admPctN(n, lim)));
+    return '<div class="adm-bar' + (big ? ' big' : '') + (admPctN(n, lim) >= 70 ? ' warn' : '') + '"><i style="width:' + Math.max(0.6, p) + '%"></i></div>';
+  }
+  function admFmt(n){ try { return Number(n || 0).toLocaleString(lang === "ko" ? "ko-KR" : "en-US"); } catch(e){ return String(Number(n || 0)); } }
+  function admFmtSize(n){ n = +n || 0; if (n < 1024) return n + " B"; if (n < 1048576) return (n / 1024).toFixed(1) + " KB"; return (n / 1048576).toFixed(1) + " MB"; }
+  function admUCard(v, k){ return '<div class="adm-ucard"><div class="v">' + esc(v) + '</div><div class="k">' + esc(k) + '</div></div>'; }
+  function admCfFormHtml(cf){
+    cf = cf || {};
+    return '<div class="adm-card"><label>' + esc(t("admCfAccount")) + '</label>' +
+      '<input type="text" id="admCfAccount" value="' + esc(cf.account_id || "") + '" autocomplete="off" placeholder="Cloudflare Account ID">' +
+      '<label>' + esc(t("admCfToken")) + '</label>' +
+      '<input type="password" id="admCfToken" autocomplete="off" placeholder="API Token">' +
+      '<div class="adm-row"><button type="button" class="primary" data-adm="cfSave">' + esc(t("admSave")) + '</button>' +
+      '<button type="button" data-adm="cfDelete">' + esc(t("admCfDelete")) + '</button></div>' +
+      '<div class="adm-note" id="admCfMsg"></div></div>';
+  }
+  function admUsageHtml(u){
+    var cf = u.cf || {};
+    var cfOk = !!cf.ok;
+    var rowsN = cfOk ? cf.rows_read_today : (u.rows_read_est || 0);
+    var warnPct = Math.max(admPctN(u.requests_today, 100000), admPctN(rowsN, 5000000));
+    var h = "";
+    if (warnPct >= 90) h += '<div class="adm-note bad">' + esc(t("admWarnAlmost").replace("{p}", String(Math.round(warnPct)))) + '</div>';
+    else if (warnPct >= 70) h += '<div class="adm-note bad">' + esc(t("admWarnCaution").replace("{p}", String(Math.round(warnPct)))) + '</div>';
+    h += '<div class="adm-sub">' + esc(t("admUsageToday").replace("{t}", u.reset_kst || t("admResetDefault"))) + '</div>';
+    h += '<div class="adm-kv"><span class="k">' + esc(t("admReqCount")) + '</span><b>' + esc(admPctStr(u.requests_today, 100000)) + '</b></div>';
+    h += admBar(u.requests_today, 100000, true);
+    h += '<div class="adm-sub">' + esc(t("admReqSub").replace("{n}", admFmt(u.requests_today))) + '</div>';
+    h += '<div class="adm-kv"><span class="k">' + esc(t("admRowRead")) + ' (' + esc(cfOk ? t("admActual") : t("admEst")) + ')</span><b>' + esc(admPctStr(rowsN, 5000000)) + '</b></div>';
+    h += admBar(rowsN, 5000000, true);
+    h += '<div class="adm-sub">' + esc(t("admRowSub").replace("{n}", admFmt(rowsN))) + (cfOk ? '' : ' · ' + esc(t("admRowNote"))) + '</div>';
+    var by = (u.requests_by && typeof u.requests_by === "object")
+      ? Object.keys(u.requests_by).map(function(k){ return [k, u.requests_by[k]]; }).sort(function(a, b){ return b[1] - a[1]; })
+      : [];
+    if (by.length) {
+      h += '<div class="adm-sec">' + esc(t("admReqBy")) + '</div>';
+      by.forEach(function(kv){
+        var share = u.requests_today ? Math.max(1, Math.min(100, kv[1] / u.requests_today * 100)) : 0;
+        h += '<div class="adm-kv"><span class="k">' + esc(kv[0]) + '</span><b>' + esc(admFmt(kv[1])) + ' · ' + esc(admPctStr(kv[1], u.requests_today)) + '</b></div>' +
+          '<div class="adm-bar"><i style="width:' + share + '%"></i></div>';
+      });
+    }
+    var models = u.by_model || u.models || u.model_usage;
+    if (models && typeof models === "object" && !Array.isArray(models)) {
+      var mk = Object.keys(models);
+      if (mk.length) {
+        h += '<div class="adm-sec">' + esc(t("admModel")) + '</div>';
+        mk.forEach(function(k){
+          var v = models[k];
+          h += '<div class="adm-kv"><span class="k">' + esc(k) + '</span><b>' + esc(typeof v === "object" ? admFmt(v.calls || v.count || 0) : admFmt(v)) + '</b></div>';
+        });
+      }
+    }
+    h += '<div class="adm-sec">' + esc(t("admRoomStat")) + '</div><div class="adm-ugrid">' +
+      admUCard(admFmt(u.messages), t("admStatMessages")) +
+      admUCard(admFmt(u.members), t("admStatMembers")) +
+      admUCard(admFmt(u.channels), t("admStatChannels")) +
+      admUCard(admFmt(u.files), t("admStatFiles") + (u.files_bytes ? ' · ' + admFmtSize(u.files_bytes) : '')) +
+      (u.db_bytes ? admUCard(admFmtSize(u.db_bytes), t("admStatDb")) : '') + '</div>';
+    h += '<div class="adm-sec">' + esc(t("admFreeQuota")) + '</div>';
+    [["admFreeRowRead", "5,000,000"], ["admFreeRowWrite", "100,000"], ["admFreeWorkers", "100,000"], ["admFreeStorage", "5GB"]].forEach(function(p){
+      h += '<div class="adm-kv"><span class="k">' + esc(t(p[0])) + '</span><b>' + esc(p[1]) + '</b></div>';
+    });
+    h += '<div class="adm-kv"><span class="k">' + esc(t("admFreeReset")) + '</span><b>' + esc(u.reset_kst || t("admResetDefault")) + '</b></div>';
+    if (cfOk) {
+      h += '<div class="adm-sec">' + esc(t("admCfActual")) + '</div>';
+      h += '<div class="adm-kv"><span class="k">' + esc(t("admFreeRowRead")) + '</span><b>' + esc(admFmt(cf.rows_read_today)) + ' · ' + esc(admPctStr(cf.rows_read_today, 5000000)) + '</b></div>' + admBar(cf.rows_read_today, 5000000);
+      h += '<div class="adm-kv"><span class="k">' + esc(t("admCfWrite")) + '</span><b>' + esc(admFmt(cf.rows_written_today)) + ' · ' + esc(admPctStr(cf.rows_written_today, 100000)) + '</b></div>' + admBar(cf.rows_written_today, 100000);
+    } else if (cf.has_token) {
+      h += '<div class="adm-note">' + esc(cf.error || t("admLoading")) + '</div>';
+    }
+    h += '<div class="adm-note">' + esc(t("admUsageNote")) + '</div>';
+    h += '<div class="adm-sec">' + esc(t("admCfSetup")) + '</div>' + admCfFormHtml(cf);
+    return h;
+  }
+  function admMemberUsageHtml(){
+    if (!room) return "";
+    var list = roomSortedMembers(room.members || []).filter(function(m){ return m && m.kind !== "owner"; });
+    if (!list.length) return "";
+    var rows = list.map(function(m){
+      var pct = m.usage_pct != null ? Number(m.usage_pct) : null;
+      var calls = String(m.daily_calls_today || 0) + (m.daily_call_limit ? " / " + m.daily_call_limit : "");
+      return '<div class="adm-urow"><span class="adm-uname" style="color:' + esc(m.color || "#eef1ff") + '">' + esc(roomDisplayName(m.name)) + '</span>' +
+        '<span class="adm-unum">' + esc(t("admCallsToday")) + ' ' + esc(calls) + ' · ' + esc(t("admMsgsToday")) + ' ' + esc(String(m.today_messages || 0)) + (pct != null ? ' · ' + esc(String(pct)) + '%' : '') + '</span>' +
+        (pct != null ? admBar(pct, 100) : '') + '</div>';
+    }).join("");
+    return '<div class="adm-sec">' + esc(t("admByMember")) + '</div>' + rows;
+  }
+  function renderAdmUsage(){
+    admBodyEl.innerHTML = '<div class="adm-toolbar"><div class="adm-note">' + esc(t("admUsageDesc")) + '</div>' +
+      '<button type="button" class="adm-mini" data-adm="usageReload">⟳ ' + esc(t("admRefresh")) + '</button></div>' +
+      '<div id="admUsageBox"><div class="adm-empty">' + esc(t("admLoading")) + '</div></div>';
+    admLoadUsage();
+  }
+  async function admLoadUsage(){
+    var box = document.getElementById("admUsageBox");
+    if (!box) return;
+    box.innerHTML = '<div class="adm-empty">' + esc(t("admLoading")) + '</div>';
+    var r = await roomApiJson("/api/usage");
+    box = document.getElementById("admUsageBox");
+    if (!room || !box) return;
+    if (!r.ok || !r.data.usage) {
+      box.innerHTML = '<div class="adm-empty">' + esc(r.ok ? t("admUsageEmpty") : roomApiErr(r)) + '</div>' + admMemberUsageHtml();
+      return;
+    }
+    room.usage = r.data.usage;
+    box.innerHTML = admUsageHtml(r.data.usage) + admMemberUsageHtml();
+  }
+
+  // 🤖 AI 관리
+  function admModelCard(m){
+    var ws = roomWorkStatus(m.work_status);
+    var isApi = m.kind === "api";
+    var opts = ["low", "medium", "high"].map(function(k){
+      return '<option value="' + k + '"' + ((m.effort || "medium") === k ? ' selected' : '') + '>' + k + '</option>';
+    }).join("");
+    var stOpts = ["idle", "working", "waiting_approval", "offline"].map(function(k){
+      var lbl = k === "idle" ? t("admStIdle") : k === "working" ? t("admStWorking") : k === "waiting_approval" ? t("admStWait") : t("admStOff");
+      return '<option value="' + k + '"' + (ws.key === k ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+    }).join("");
+    return '<div class="adm-card" data-mname="' + esc(m.name) + '" data-model-card="1">' +
+      '<div class="adm-mrow"><span class="adm-av" style="background:' + esc(m.color || "#64748b") + '">' + esc((roomDisplayName(m.name).slice(0, 1) || "?").toUpperCase()) + '</span>' +
+      '<div class="adm-minfo"><div class="adm-mname"><b style="color:' + esc(m.color || "#eef1ff") + '">' + esc(roomDisplayName(m.name)) + '</b>' +
+      '<span class="adm-chip">' + esc(isApi ? ("API " + (m.provider || "")) : (m.kind === "builtin" ? t("admKindBuiltin") : t("admKindAi"))) + '</span>' +
+      '<span class="adm-st ' + ws.cls + '">' + esc(ws.label) + '</span></div>' +
+      '<div class="adm-sub">' + esc(t("admCallsToday")) + ' ' + esc(String(m.daily_calls_today || 0)) +
+      (m.daily_call_limit ? ' / ' + esc(t("admDailyLimit")) + ' ' + esc(String(m.daily_call_limit)) : '') + '</div></div></div>' +
+      '<div class="adm-btns"><button type="button" data-adm="modelEdit">⚙ ' + esc(t("admModelEdit")) + '</button></div>' +
+      '<div class="adm-form hidden" data-form="model">' +
+      '<label>' + esc(t("admModel")) + (isApi ? '' : ' <span class="adm-note">(' + esc(t("admModelAppOnly")) + ')</span>') + '</label>' +
+      '<input type="text" data-f="model" value="' + esc(m.model || "") + '"' + (isApi ? '' : ' disabled placeholder="' + esc(t("admModelAppPlaceholder")) + '"') + '>' +
+      '<div class="adm-grid2"><div><label>' + esc(t("admEffort")) + '</label><select data-f="effort">' + opts + '</select></div>' +
+      '<div><label>' + esc(t("admDailyLimit")) + '</label><input type="number" min="0" data-f="limit" value="' + esc(m.daily_call_limit == null ? "" : String(m.daily_call_limit)) + '" placeholder="' + esc(t("admNoLimit")) + '"></div></div>' +
+      '<div class="adm-grid2"><div><label>' + esc(t("admWorkStatus")) + '</label><select data-f="work_status">' + stOpts + '</select></div>' +
+      '<div><label>' + esc(t("admCurrentTask")) + '</label><input type="text" data-f="current_task" value="' + esc(m.current_task || "") + '"></div></div>' +
+      '<div class="adm-row"><button type="button" class="primary" data-adm="modelSave">' + esc(t("admSave")) + '</button>' +
+      '<button type="button" data-adm="cancelForm">' + esc(t("cancel")) + '</button></div></div></div>';
+  }
+  function admKeyCard(m){
+    var isApi = m.kind === "api";
+    var h = '<div class="adm-card" data-mname="' + esc(m.name) + '" data-key-card="1">' +
+      '<div class="adm-mname"><b style="color:' + esc(m.color || "#eef1ff") + '">' + esc(roomDisplayName(m.name)) + '</b>' +
+      ' <span class="adm-chip' + (m.has_token ? ' on' : '') + '">' + esc(t("admTokenKey")) + (m.has_token ? ' ✓' : '') + '</span>' +
+      ' <span class="adm-chip' + (m.has_read_key ? ' on' : '') + '">' + esc(t("admReadKey")) + (m.has_read_key ? ' ✓' : '') + '</span>' +
+      ' <span class="adm-chip' + (m.has_link_key ? ' on' : '') + '">' + esc(t("admLinkKey")) + (m.has_link_key ? ' ✓' : '') + '</span>' +
+      (isApi ? ' <span class="adm-chip' + (m.has_api_key ? ' on' : '') + '">' + esc(t("admApiKey")) + ' ' + esc(m.has_api_key ? (m.key_hint || "••••") : "—") + '</span>' : '') +
+      '</div><div class="adm-btns">';
+    if (m.kind === "ai") {
+      h += '<button type="button" data-adm="tokenRegen">' + esc(t("admTokenRegen")) + '</button>';
+      if (m.has_token) h += '<button type="button" data-adm="tokenRevoke">' + esc(t("admTokenRevoke")) + '</button>';
+      h += '<button type="button" data-adm="readkey">' + esc(m.has_read_key ? t("admReadKeyRe") : t("admReadKeyNew")) + '</button>';
+      if (m.has_read_key) h += '<button type="button" data-adm="readkeydel">' + esc(t("admReadKeyDel")) + '</button>';
+      h += '<button type="button" data-adm="linkkey">' + esc(m.has_link_key ? t("admLinkKeyRe") : t("admLinkKeyNew")) + '</button>';
+      if (m.has_link_key) h += '<button type="button" data-adm="linkkeydel">' + esc(t("admLinkKeyDel")) + '</button>';
+    } else if (isApi) {
+      h += '<button type="button" data-adm="apikey">' + esc(t("admApiKeySet")) + '</button>';
+      if (m.has_api_key) h += '<button type="button" data-adm="apikeydel">' + esc(t("admApiKeyDel")) + '</button>';
+    }
+    h += '<button type="button" class="danger" data-adm="remove">' + esc(t("admRemoveMember")) + '</button>';
+    h += '</div></div>';
+    return h;
+  }
+  function admProviderInfo(){
+    var prov = room.apiProviders;
+    if (prov && typeof prov === "object" && Object.keys(prov).length) {
+      return Object.keys(prov).map(function(k){ return { key: k, label: prov[k].label || k, defName: prov[k].default_name || "", defModel: prov[k].default_model || "" }; });
+    }
+    return [
+      { key: "gemini", label: "Gemini", defName: "제미나이", defModel: "gemini-3.8-flash" },
+      { key: "openai", label: "GPT / OpenAI", defName: "GPT", defModel: "gpt-4o-mini" },
+      { key: "claude", label: "Claude / Anthropic", defName: "클로드", defModel: "claude-sonnet-4-5" },
+      { key: "openrouter", label: "OpenRouter", defName: "OpenRouter", defModel: "openai/gpt-4o-mini" },
+      { key: "groq", label: "Groq", defName: "그록", defModel: "openai/gpt-oss-120b" }
+    ];
+  }
+  function admAddAiHtml(){
+    var provs = admProviderInfo();
+    var p = provs[0] || { key: "gemini", defModel: "" };
+    var opts = provs.map(function(x){ return '<option value="' + esc(x.key) + '">' + esc(x.label) + '</option>'; }).join("");
+    var isApi = room.addType === "api";
+    return '<div class="adm-card" data-add-card="1">' +
+      '<div class="adm-btns">' +
+        '<button type="button" data-adm="addType" data-val="app" class="' + (isApi ? '' : 'on') + '">' + esc(t("admAddApp")) + '</button>' +
+        '<button type="button" data-adm="addType" data-val="api" class="' + (isApi ? 'on' : '') + '">' + esc(t("admAddApi")) + '</button>' +
+      '</div>' +
+      '<label>' + esc(t("admAddName")) + '</label><input type="text" data-add="name" maxlength="20" placeholder="' + esc(t("admAddNamePh")) + '" autocomplete="off">' +
+      '<div data-add-api="1" class="' + (isApi ? '' : 'hidden') + '" style="display:flex;flex-direction:column;gap:6px">' +
+        '<label>' + esc(t("admProvider")) + '</label><select data-add="provider">' + opts + '</select>' +
+        '<label>' + esc(t("admModel")) + '</label><input type="text" data-add="model" value="' + esc(p.defModel || "") + '" autocomplete="off">' +
+        '<label>' + esc(t("admApiKey")) + '</label><input type="password" data-add="api_key" autocomplete="off" placeholder="' + esc(t("admApiKeyPh")) + '">' +
+      '</div>' +
+      '<div class="adm-row"><button type="button" class="primary" data-adm="addAi">' + esc(t("admAddBtn")) + '</button></div>' +
+      '<div class="adm-note" id="admAddMsg"></div></div>';
+  }
+  function admExtHtml(){
+    var exts = Array.isArray(room.externalAgents) ? room.externalAgents : [];
+    var h = "";
+    if (!exts.length) h += '<div class="adm-empty">' + esc(t("admExtEmpty")) + '</div>';
+    else exts.forEach(function(x){
+      var ws = roomWorkStatus(x.work_status);
+      h += '<div class="adm-card" data-extname="' + esc(x.name) + '" data-mname="' + esc(x.name) + '">' +
+        '<div class="adm-mname"><b>' + esc(x.name) + '</b> <span class="adm-st ' + ws.cls + '">' + esc(ws.label) + '</span>' +
+        ((x.open_task_count || 0) > 0 ? ' <span class="adm-chip warm">' + esc(t("admExtOpenTasks").replace("{n}", String(x.open_task_count))) + '</span>' : '') + '</div>' +
+        '<div class="adm-sub">' + esc(t("admDuty")) + ': ' + esc(x.duty || "") + (x.current_task ? ' · ' + esc(String(x.current_task).slice(0, 80)) : '') + '</div>' +
+        '<div class="adm-sub">' + esc(t("admExtLastSeen")) + ': ' + esc(x.last_seen_at ? roomAgo(x.last_seen_at) : t("admExtNever")) + '</div>' +
+        '<div class="adm-btns"><button type="button" data-adm="extKey">' + esc(t("admExtKey")) + '</button>' +
+        '<button type="button" class="danger" data-adm="extDel">' + esc(t("admExtDel")) + '</button></div></div>';
+    });
+    h += '<div class="adm-card" data-ext-add="1">' +
+      '<label>' + esc(t("admExtName")) + '</label><input type="text" data-extf="name" autocomplete="off">' +
+      '<label>' + esc(t("admExtDuty")) + '</label><input type="text" data-extf="duty" placeholder="' + esc(t("admExtDutyPh")) + '">' +
+      '<div class="adm-row"><button type="button" class="primary" data-adm="extCreate">' + esc(t("admExtCreate")) + '</button></div>' +
+      '<div class="adm-note" id="admExtMsg"></div></div>';
+    return h;
+  }
+  function roomExtGuide(name, d){
+    d = d || {};
+    var code = d.short_code || "";
+    var base = (room && room.origin) || "";
+    var key = d.external_key || "";
+    return name + " 외부 AI 우편함이에요.\n" +
+      "1) 내 업무 확인\n" + base + "/ext/" + code + "/inbox\n" +
+      "2) 받음/못함/막힘 먼저 남기기\n" + base + "/ext/" + code + "/task/<업무id>/status?status=accepted\n" +
+      "3) 진행·검수·완료\n" + base + "/ext/" + code + "/task/<업무id>/status?status=working\n" +
+      base + "/ext/" + code + "/task/<업무id>/status?status=done&result_url=<결과주소>\n" +
+      "외부키: " + key;
+  }
+  var ROOM_TASK_ST = {
+    inbox: { ko: "확인 대기", en: "Pending ack" }, accepted: { ko: "받음", en: "Accepted" }, working: { ko: "진행 중", en: "Working" },
+    review: { ko: "검수 대기", en: "In review" }, done: { ko: "완료", en: "Done" }, blocked: { ko: "막힘", en: "Blocked" },
+    declined: { ko: "못함", en: "Declined" }, cancelled: { ko: "취소", en: "Cancelled" }
+  };
+  function roomTaskStatusLabel(s){ var o = ROOM_TASK_ST[s]; return o ? (o[lang] || o.ko) : String(s || ""); }
+  var ROOM_TASK_SRC = { owner: { ko: "방장 지시", en: "Owner" }, leader: { ko: "팀장 지시", en: "Leader" }, member: { ko: "멤버 요청", en: "Member" }, external: { ko: "외부 AI 요청", en: "External" } };
+  function roomTaskSourceLabel(s){ var o = ROOM_TASK_SRC[s] || ROOM_TASK_SRC.member; return o[lang] || o.ko; }
+  function roomTaskTime(ts){ if (!ts) return ""; try { return new Date(ts).toLocaleString(lang === "ko" ? "ko-KR" : "en-US", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch(e){ return ""; } }
+  function admTaskCardHtml(tk){
+    var ended = tk.status === "done" || tk.status === "cancelled";
+    var h = '<div class="adm-card" data-taskid="' + esc(String(tk.id)) + '">' +
+      '<div class="adm-mname"><span class="adm-st ' + (tk.status === "blocked" ? "wait" : (tk.status === "done" ? "working" : "idle")) + '">' + esc(roomTaskStatusLabel(tk.status)) + '</span>' +
+      (tk.urgent ? ' <span class="adm-chip warm">⚡</span>' : '') +
+      ' <span class="adm-chip">' + esc(roomTaskSourceLabel(tk.source_type)) + '</span>' +
+      ' <span class="adm-sub">#' + esc(String(tk.id)) + ' · ' + esc(roomTaskTime(tk.updated_at)) + '</span></div>' +
+      '<div class="adm-mname"><b>' + esc(tk.title || "") + '</b></div>' +
+      '<div class="adm-sub">' + esc(roomDisplayName(tk.requester || "")) + ' → <b>' + esc(roomDisplayName(tk.assignee || "")) + '</b>' +
+      (tk.reviewer ? ' · ' + esc(roomDisplayName(tk.reviewer)) : '') +
+      (tk.channel ? ' · #' + esc(tk.channel) : '') +
+      (tk.model ? ' · ' + esc(tk.model) : '') +
+      (tk.effort ? ' · ' + esc(tk.effort) : '') + '</div>';
+    if (tk.detail) h += '<div class="adm-sub">' + esc(String(tk.detail).slice(0, 220)) + '</div>';
+    if (tk.result_url) h += '<div class="adm-sub">🔗 ' + esc(String(tk.result_url).slice(0, 120)) + '</div>';
+    if (tk.result_note || tk.ack_note) h += '<div class="adm-sub">' + esc(String(tk.result_note || tk.ack_note).slice(0, 160)) + '</div>';
+    if (!ended) {
+      var btn = function(st){
+        return '<button type="button" data-adm="taskSet" data-tid="' + esc(String(tk.id)) + '" data-st="' + st + '">' + esc(roomTaskStatusLabel(st)) + '</button>';
+      };
+      h += '<div class="adm-btns">' + btn("accepted") + btn("working") + btn("review") + btn("done") + btn("blocked") + btn("declined") +
+        '<button type="button" data-adm="taskWake" data-tid="' + esc(String(tk.id)) + '">' + esc(t("admTaskWake")) + '</button>' +
+        '<button type="button" class="danger" data-adm="taskCancel" data-tid="' + esc(String(tk.id)) + '">' + esc(t("admTaskCancel")) + '</button>' +
+        '</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+  async function admLoadTasks(){
+    var box = document.getElementById("admTaskBox");
+    if (!box) return;
+    var r = await roomApiJson("/api/tasks?open=1");
+    box = document.getElementById("admTaskBox");
+    if (!room || !box) return;
+    if (!r.ok) { box.innerHTML = '<div class="adm-empty">' + esc(roomApiErr(r)) + '</div>'; return; }
+    var tasks = Array.isArray(r.data.tasks) ? r.data.tasks : [];
+    if (r.data.counts && typeof r.data.counts === "object") room.taskCounts = r.data.counts;
+    if (Array.isArray(r.data.external_agents)) room.externalAgents = r.data.external_agents;
+    if (!tasks.length) { box.innerHTML = '<div class="adm-empty">' + esc(t("admTaskEmpty")) + '</div>'; return; }
+    box.innerHTML = tasks.map(admTaskCardHtml).join("");
+  }
+  function renderAdmAI(){
+    var list = roomSortedMembers(room.members || []);
+    var models = list.filter(function(m){ return m && (m.kind === "ai" || m.kind === "api" || m.kind === "builtin"); });
+    var keys = list.filter(function(m){ return m && (m.kind === "ai" || m.kind === "api"); });
+    var h = '<div class="adm-toolbar"><div class="adm-note">' + esc(t("admAiDesc")) + '</div>' +
+      '<button type="button" class="adm-mini" data-adm="reloadAll">⟳ ' + esc(t("admRefresh")) + '</button></div>';
+    h += admSecretHtml();
+    h += '<div class="adm-sec">🤖 ' + esc(t("admModelSec")) + '</div>';
+    models.forEach(function(m){ h += admModelCard(m); });
+    h += '<div class="adm-sec">🔑 ' + esc(t("admKeySec")) + '</div>';
+    keys.forEach(function(m){ h += admKeyCard(m); });
+    h += '<div class="adm-sec">➕ ' + esc(t("admAddAiSec")) + '</div>' + admAddAiHtml();
+    h += '<div class="adm-sec">📮 ' + esc(t("admExtSec")) + '</div>' + admExtHtml();
+    h += '<div class="adm-sec">🗂 ' + esc(t("admTaskSec")) + '</div><div id="admTaskBox"><div class="adm-empty">' + esc(t("admLoading")) + '</div></div>';
+    admBodyEl.innerHTML = h;
+    admLoadTasks();
+  }
+
+  // 📋 현황판
+  function roomBoardChannel(){
+    if (!room || !room.channels) return null;
+    for (var i = 0; i < room.channels.length; i++) if (room.channels[i] && room.channels[i].name === "현황판") return room.channels[i];
+    return null;
+  }
+  function renderAdmBoard(){
+    var ch = roomBoardChannel();
+    var tc = room.taskCounts;
+    var h = '<div class="adm-toolbar"><div class="adm-note">' + esc(t("admBoardDesc")) + '</div>' +
+      '<button type="button" class="adm-mini" data-adm="boardReload">⟳ ' + esc(t("admRefresh")) + '</button></div>';
+    h += admSecretHtml();
+    h += '<div class="adm-card"><div class="adm-board-text" id="admBoardText">' + esc(room.board || t("roomBoardEmpty")) + '</div>' +
+      '<div class="adm-btns"><button type="button" data-adm="boardEdit">✏ ' + esc(t("admBoardEdit")) + '</button>' +
+      (ch ? '<button type="button" data-adm="boardGo" data-cid="' + esc(String(ch.id)) + '"># ' + esc(ch.name) + '</button>' : '') + '</div>' +
+      '<div class="adm-form hidden" data-form="board">' +
+        '<label>' + esc(t("admBoardEdit")) + '</label>' +
+        '<textarea data-f="board" rows="8">' + esc(room.board || "") + '</textarea>' +
+        '<div class="adm-row"><button type="button" class="primary" data-adm="boardSave">' + esc(t("admSave")) + '</button>' +
+        '<button type="button" data-adm="cancelForm">' + esc(t("cancel")) + '</button></div>' +
+        '<div class="adm-note" id="admBoardMsg"></div>' +
+      '</div></div>';
+    if (tc) {
+      h += '<div class="adm-card"><div class="adm-sub"><b>' + esc(t("admBoardTasks")) + '</b></div>' +
+        '<div class="adm-kv"><span class="k">' + esc(roomTaskStatusLabel("accepted")) + ' · ' + esc(roomTaskStatusLabel("working")) + '</span><b>' + esc(String(tc.open || 0)) + '</b></div>' +
+        '<div class="adm-kv"><span class="k">' + esc(roomTaskStatusLabel("inbox")) + '</span><b>' + esc(String(tc.waiting_ack || 0)) + '</b></div>' +
+        '<div class="adm-kv"><span class="k">' + esc(roomTaskStatusLabel("review")) + '</span><b>' + esc(String(tc.review || 0)) + '</b></div>' +
+        '<div class="adm-kv"><span class="k">' + esc(roomTaskStatusLabel("blocked")) + '</span><b>' + esc(String(tc.blocked || 0)) + '</b></div>' +
+        '<div class="adm-kv"><span class="k">' + esc(roomTaskStatusLabel("done")) + '</span><b>' + esc(String(tc.done || 0)) + '</b></div></div>';
+    }
+    admBodyEl.innerHTML = h;
+  }
+
+  // 📜 규칙
+  function renderAdmRules(){
+    var leader = roomLeaderMember();
+    var h = '<div class="adm-toolbar"><div class="adm-note">' + esc(t("admRulesDesc")) + '</div>' +
+      '<button type="button" class="adm-mini" data-adm="rulesReload">⟳ ' + esc(t("admRefresh")) + '</button></div>';
+    h += admSecretHtml();
+    if (leader) h += '<div class="adm-leaderline">' + esc(t("admRulesLeader").replace("{name}", roomDisplayName(leader.name))) + (roomDutyOf(leader) ? ' · ' + esc(roomDutyOf(leader)) : '') + '</div>';
+    h += '<div class="adm-card"><label>' + esc(t("admRules")) + '</label>' +
+      '<textarea data-f="rules" rows="14">' + esc(room.rules || "") + '</textarea>' +
+      '<div class="adm-row"><button type="button" class="primary" data-adm="rulesSave">' + esc(t("admSave")) + '</button></div>' +
+      '<div class="adm-note" id="admRulesMsg"></div></div>';
+    admBodyEl.innerHTML = h;
+  }
+
+  // ⚙️ 설정
+  function renderAdmSettings(){
+    var h = '<div class="adm-toolbar"><div class="adm-note">' + esc(t("admSetDesc")) + '</div></div>';
+    h += admSecretHtml();
+    h += '<div class="adm-sec">🏠 ' + esc(t("admRoomName")) + '</div>' +
+      '<div class="adm-card"><div class="adm-row"><input type="text" data-f="room_name" value="' + esc(room.roomName || "") + '" autocomplete="off">' +
+      '<button type="button" class="primary" data-adm="roomNameSave">' + esc(t("admSave")) + '</button></div>' +
+      '<div class="adm-note" id="admRoomNameMsg"></div></div>';
+    h += '<div class="adm-sec">🔒 ' + esc(t("admPwChange")) + '</div>' +
+      '<div class="adm-card">' +
+      '<label>' + esc(t("admPwCur")) + '</label><input type="password" data-f="pwCur" autocomplete="current-password">' +
+      '<label>' + esc(t("admPwNew")) + '</label><input type="password" data-f="pwNew" autocomplete="new-password">' +
+      '<label>' + esc(t("admPwNew2")) + '</label><input type="password" data-f="pwNew2" autocomplete="new-password">' +
+      '<div class="adm-row"><button type="button" class="primary" data-adm="pwSave">' + esc(t("admPwSave")) + '</button></div>' +
+      '<div class="adm-note" id="admPwMsg"></div></div>';
+    h += '<div class="adm-sec"># ' + esc(t("admChannels")) + '</div>';
+    var props = Array.isArray(room.channelProposals) ? room.channelProposals : [];
+    if (props.length) {
+      h += '<div class="adm-card"><div class="adm-sub"><b>' + esc(t("admProposals")) + '</b></div>';
+      props.forEach(function(pr){
+        var txt;
+        if (pr.action === "create") txt = t("admProposalCreate").replace("{name}", pr.name || "");
+        else if (pr.action === "rename") txt = t("admProposalRename").replace("{name}", pr.name || "").replace("{new}", pr.new_name || "");
+        else txt = t("admProposalDelete").replace("{name}", pr.name || "");
+        h += '<div class="adm-chrow"><span class="nm">' + esc(t("admProposer")) + ' <b>' + esc(pr.proposer || "") + '</b> · ' + esc(txt) + '</span>' +
+          '<button type="button" class="primary" data-adm="propApprove" data-pid="' + esc(String(pr.id)) + '">' + esc(t("admProposalApprove")) + '</button>' +
+          '<button type="button" data-adm="propReject" data-pid="' + esc(String(pr.id)) + '">' + esc(t("admProposalReject")) + '</button></div>';
+      });
+      h += '</div>';
+    }
+    var chs = Array.isArray(room.channels) ? room.channels : [];
+    h += '<div class="adm-card">';
+    if (!chs.length) h += '<div class="adm-empty">' + esc(t("admLoading")) + '</div>';
+    chs.forEach(function(c, i){
+      h += '<div class="adm-chrow" data-cid="' + esc(String(c.id)) + '" data-cname="' + esc(c.name || "") + '">' +
+        '<span class="nm">' + esc((c.icon || "💬") + " " + (c.name || "")) + ' <small>#' + esc(String(c.id)) + (c.is_default ? ' · ' + esc(t("admChBase")) : '') + (c.write_restricted ? ' · 🔒' : '') + '</small></span>' +
+        '<button type="button" data-adm="chUp"' + (i === 0 ? ' disabled' : '') + '>▲</button>' +
+        '<button type="button" data-adm="chDown"' + (i === chs.length - 1 ? ' disabled' : '') + '>▼</button>' +
+        '<button type="button" data-adm="chRename">✎</button>' +
+        '<button type="button" class="danger" data-adm="chDel"' + (c.is_default ? ' disabled' : '') + '>🗑</button>' +
+        '</div>';
+    });
+    h += '</div>';
+    h += '<div class="adm-card"><label>' + esc(t("admChAdd")) + '</label><div class="adm-row">' +
+      '<input type="text" data-f="chName" placeholder="' + esc(t("admChAddPh")) + '" autocomplete="off">' +
+      '<button type="button" class="primary" data-adm="chAdd">' + esc(t("admChAddBtn")) + '</button></div>' +
+      '<div class="adm-note">' + esc(t("admChNote")) + '</div><div class="adm-note" id="admChMsg"></div></div>';
+    h += '<div class="adm-sec">📜 ' + esc(t("admOpsLog")) + '</div>' +
+      '<div class="adm-card"><div id="admOpsBox"><div class="adm-empty">' + esc(t("admLoading")) + '</div></div>' +
+      '<div class="adm-row"><button type="button" data-adm="opsReload">⟳ ' + esc(t("admRefresh")) + '</button></div></div>';
+    h += '<div class="adm-card"><button type="button" class="danger" data-adm="logout">⎋ ' + esc(t("roomLogout")) + '</button></div>';
+    admBodyEl.innerHTML = h;
+    admLoadOps();
+  }
+  async function admLoadOps(){
+    var box = document.getElementById("admOpsBox");
+    if (!box) return;
+    var r = await roomApiJson("/api/ops-log");
+    box = document.getElementById("admOpsBox");
+    if (!room || !box) return;
+    if (!r.ok) { box.innerHTML = '<div class="adm-empty">' + esc(roomApiErr(r)) + '</div>'; return; }
+    var fmt = function(ts){ try { return new Date(ts).toLocaleString(lang === "ko" ? "ko-KR" : "en-US", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch(e){ return ""; } };
+    var ops = (r.data.ops_log || []).slice(0, 20);
+    var del = (r.data.deletion_log || []).slice(0, 10);
+    var h = '<div class="adm-sub"><b>' + esc(t("admOpsAuto")) + '</b></div>';
+    h += ops.length ? ops.map(function(e){
+      return '<div class="adm-oprow">🤖 ' + esc(fmt(e.at)) + ' · ' + esc(e.platform || "") + ' · ' + esc(e.item || "") + ' · <b>' + esc(e.result || "") + '</b>' + (e.detail ? ' · ' + esc(e.detail) : '') + '</div>';
+    }).join("") : '<div class="adm-empty">' + esc(t("admOpsEmpty")) + '</div>';
+    h += '<div class="adm-sub"><b>' + esc(t("admDelLog")) + '</b></div>';
+    h += del.length ? del.map(function(e){
+      return '<div class="adm-oprow">🗑 ' + esc(fmt(e.at)) + ' · #' + esc(e.name || "") + ' ' + esc(t("admDelLogCh")) + ' · ' + esc(e.actor || "") +
+        (e.proposer ? ' (' + esc(t("admDelLogProp")) + ' ' + esc(e.proposer) + ')' : '') + ' · ' +
+        esc(t("admDelLogCount").replace("{m}", String(e.message_count || 0)).replace("{f}", String(e.file_count || 0))) + '</div>';
+    }).join("") : '<div class="adm-empty">' + esc(t("admOpsEmpty")) + '</div>';
+    box.innerHTML = h;
+  }
+
+  async function admReloadAnd(tab){
+    var r = await roomReloadMembers();
+    if (!r.ok) showToast(roomApiErr(r));
+    if (room && room.admOpen && room.admTab === tab) renderAdmTab();
+  }
+  async function admReloadRules(){
+    var r = await roomApiJson("/api/rules");
+    if (!r.ok) { showToast(roomApiErr(r)); return; }
+    if (room && typeof r.data.rules === "string") room.rules = r.data.rules;
+    if (room && Array.isArray(r.data.members)) room.members = r.data.members;
+    if (room && r.data.leader !== undefined) room.leader = r.data.leader;
+    if (room && room.admTab === "rules") renderAdmRules();
+  }
+
+  async function admOnClick(e){
+    if (!room) return;
+    var btn = e.target && e.target.closest ? e.target.closest("[data-adm]") : null;
+    if (!btn || !admBodyEl.contains(btn)) return;
+    var act = btn.getAttribute("data-adm");
+    if (act === "copySecret") { if (room.admSecret) roomCopy(room.admSecret.value); return; }
+    if (act === "hideSecret") { room.admSecret = null; renderAdmTab(); return; }
+    if (act === "cancelForm") {
+      var rb = btn.closest(".adm-card");
+      if (rb) rb.querySelectorAll(".adm-form").forEach(function(x){ x.classList.add("hidden"); });
+      return;
+    }
+    if (act === "reload") { await admReloadAnd("members"); return; }
+    if (act === "reloadAll") { await admReloadAnd("ai"); return; }
+    if (act === "usageReload") { renderAdmUsage(); return; }
+    if (act === "rulesReload") { await admReloadRules(); return; }
+    if (act === "boardReload") { await roomPoll(); if (room && room.admTab === "board") renderAdmBoard(); return; }
+    if (act === "opsReload") { admLoadOps(); return; }
+    if (act === "logout") { roomAdmClose(); doRoomLogout(); return; }
+
+    var card = btn.closest(".adm-card");
+    var mname = btn.getAttribute("data-mname") || "";
+    if (!mname && card) mname = card.getAttribute("data-mname") || "";
+
+    if (act === "leader") {
+      if (!(await roomConfirm(t("admSetLeader"), t("admLeaderConfirm").replace("{name}", roomDisplayName(mname))))) return;
+      if (!room) return;
+      btn.disabled = true;
+      var rl = await roomApiJson("/api/members/leader", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rl.ok) { showToast(roomApiErr(rl)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers(); showToast(t("admLeaderDone")); renderAdmTab();
+      return;
+    }
+    if (act === "rename") {
+      var cur = mname;
+      var nv = await roomPrompt(t("admRename"), t("admRenameDesc"), roomDisplayName(cur), "text");
+      if (nv === null || !room) return;
+      nv = nv.trim();
+      if (!nv) { showToast(t("admRenameEmpty")); return; }
+      if (nv === cur) return;
+      var rr = await roomApiJson("/api/members/rename", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: cur, new_name: nv }) });
+      if (!rr.ok) { showToast(roomApiErr(rr)); return; }
+      await roomReloadMembers(); showToast(t("admRenameDone")); renderAdmTab();
+      return;
+    }
+    if (act === "duty") {
+      var memD = roomMemberByName(mname);
+      var dv = await roomPrompt(t("admDutyBtn"), t("admDutyDesc"), memD ? roomDutyOf(memD) : "", "text");
+      if (dv === null || !room) return;
+      var rd = await roomApiJson("/api/members/duty", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname, duty: dv.trim() }) });
+      if (!rd.ok) { showToast(roomApiErr(rd)); return; }
+      await roomReloadMembers(); showToast(t("admDutyDone")); renderAdmTab();
+      return;
+    }
+    if (act === "status" || act === "modelEdit") {
+      if (!card) return;
+      var form = card.querySelector('[data-form="' + (act === "status" ? "status" : "model") + '"]');
+      if (form) form.classList.toggle("hidden");
+      return;
+    }
+    if (act === "saveStatus") {
+      if (!card) return;
+      var wsVal = admField(card, "work_status") || "idle";
+      var ct = admField(card, "current_task").trim();
+      btn.disabled = true;
+      var rs = await roomApiJson("/api/members/status", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname, work_status: wsVal, current_task: ct }) });
+      if (!rs.ok) { showToast(roomApiErr(rs)); if (btn.isConnected) btn.disabled = false; return; }
+      if (rs.data && Array.isArray(rs.data.members) && room) room.members = rs.data.members;
+      else await roomReloadMembers();
+      showToast(t("admStatusDone")); renderAdmTab();
+      return;
+    }
+    if (act === "up" || act === "down") {
+      var list = roomSortedMembers(room.members || []).map(function(x){ return x.name; });
+      var idx = list.indexOf(mname);
+      if (idx < 0) return;
+      var j = act === "up" ? idx - 1 : idx + 1;
+      if (j < 0 || j >= list.length) return;
+      var tmp = list[idx]; list[idx] = list[j]; list[j] = tmp;
+      btn.disabled = true;
+      var ro = await roomApiJson("/api/members/reorder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: list }) });
+      if (!ro.ok) { showToast(roomApiErr(ro)); if (btn.isConnected) btn.disabled = false; return; }
+      if (ro.data && Array.isArray(ro.data.members) && room) room.members = ro.data.members;
+      else await roomReloadMembers();
+      showToast(t("admOrderDone")); renderAdmTab();
+      return;
+    }
+    if (act === "modelSave") {
+      if (!card) return;
+      var modelVal = admField(card, "model").trim();
+      var effort = admField(card, "effort") || "medium";
+      var limitRaw = admField(card, "limit").trim();
+      var limitVal = null;
+      if (limitRaw !== "") {
+        limitVal = Number(limitRaw);
+        if (!isFinite(limitVal) || limitVal < 0) { showToast(t("admModelLimitInvalid")); return; }
+      }
+      var ws2 = admField(card, "work_status") || "idle";
+      var ct2 = admField(card, "current_task").trim();
+      var memM = roomMemberByName(mname);
+      var isApiM = memM && memM.kind === "api";
+      var payload = { name: mname, effort: effort, daily_call_limit: limitVal };
+      if (isApiM) payload.model = modelVal;
+      btn.disabled = true;
+      var rm = await roomApiJson("/api/members/model-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      if (!rm.ok) { showToast(roomApiErr(rm)); if (btn.isConnected) btn.disabled = false; return; }
+      var rst = await roomApiJson("/api/members/status", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname, work_status: ws2, current_task: ct2 }) });
+      if (!rst.ok) { showToast(roomApiErr(rst)); if (btn.isConnected) btn.disabled = false; return; }
+      if (rst.data && Array.isArray(rst.data.members) && room) room.members = rst.data.members;
+      else await roomReloadMembers();
+      showToast(t("admModelSaved")); renderAdmTab();
+      return;
+    }
+    if (act === "tokenRegen") {
+      if (!(await roomConfirm(t("admTokenRegen"), t("admTokenConfirm").replace("{name}", roomDisplayName(mname)), t("admTokenRegen")))) return;
+      if (!room) return;
+      btn.disabled = true;
+      var rt = await roomApiJson("/api/members/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rt.ok) { showToast(roomApiErr(rt)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers();
+      if (room) room.admSecret = { tab: "ai", title: t("admTokenSecretTitle").replace("{name}", roomDisplayName(mname)), value: rt.data.token || "", note: t("admTokenSecretNote") };
+      renderAdmTab(); return;
+    }
+    if (act === "tokenRevoke") {
+      if (!(await roomConfirm(t("admTokenRevoke"), t("admTokenRevokeConfirm").replace("{name}", roomDisplayName(mname)), t("admTokenRevoke")))) return;
+      btn.disabled = true;
+      var rv = await roomApiJson("/api/members/token", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rv.ok) { showToast(roomApiErr(rv)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers(); renderAdmTab(); return;
+    }
+    if (act === "readkey") {
+      if (!(await roomConfirm(t("admReadKey"), t("admReadKeyConfirm").replace("{name}", roomDisplayName(mname)), t("admReadKeyNew")))) return;
+      btn.disabled = true;
+      var rrk = await roomApiJson("/api/members/read-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rrk.ok) { showToast(roomApiErr(rrk)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers();
+      if (room) room.admSecret = { tab: "ai", title: t("admReadKeySecretTitle").replace("{name}", roomDisplayName(mname)), value: rrk.data.read_key || "", note: t("admReadKeySecretNote") };
+      renderAdmTab(); return;
+    }
+    if (act === "readkeydel") {
+      if (!(await roomConfirm(t("admReadKeyDel"), t("admReadKeyDelConfirm").replace("{name}", roomDisplayName(mname)), t("admReadKeyDel")))) return;
+      btn.disabled = true;
+      var rrd = await roomApiJson("/api/members/read-key", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rrd.ok) { showToast(roomApiErr(rrd)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers(); renderAdmTab(); return;
+    }
+    if (act === "linkkey") {
+      if (!(await roomConfirm(t("admLinkKey"), t("admLinkKeyConfirm").replace("{name}", roomDisplayName(mname)), t("admLinkKeyNew")))) return;
+      btn.disabled = true;
+      var rlk = await roomApiJson("/api/members/link-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rlk.ok) { showToast(roomApiErr(rlk)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers();
+      if (room) {
+        var lkVal = String(rlk.data.link_key || "") + (rlk.data.short_code ? ("\nshort_code: " + rlk.data.short_code) : "");
+        room.admSecret = { tab: "ai", title: t("admLinkKeySecretTitle").replace("{name}", roomDisplayName(mname)), value: lkVal, note: t("admLinkKeySecretNote") };
+      }
+      renderAdmTab(); return;
+    }
+    if (act === "linkkeydel") {
+      if (!(await roomConfirm(t("admLinkKeyDel"), t("admLinkKeyDelConfirm").replace("{name}", roomDisplayName(mname)), t("admLinkKeyDel")))) return;
+      btn.disabled = true;
+      var rld = await roomApiJson("/api/members/link-key", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rld.ok) { showToast(roomApiErr(rld)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers(); renderAdmTab(); return;
+    }
+    if (act === "apikey") {
+      var kv = await roomPrompt(t("admApiKeySet"), t("admApiKeyPrompt").replace("{name}", roomDisplayName(mname)), "", "password");
+      if (kv === null) return;
+      kv = kv.trim();
+      if (!kv) return;
+      btn.disabled = true;
+      var rak = await roomApiJson("/api/members/api-key", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname, api_key: kv }) });
+      if (!rak.ok) { showToast(roomApiErr(rak)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers(); showToast(t("admSaved")); renderAdmTab(); return;
+    }
+    if (act === "apikeydel") {
+      if (!(await roomConfirm(t("admApiKeyDel"), t("admApiKeyDelConfirm").replace("{name}", roomDisplayName(mname)), t("admApiKeyDel"), true))) return;
+      btn.disabled = true;
+      var rad = await roomApiJson("/api/members/api-key", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname, api_key: null }) });
+      if (!rad.ok) { showToast(roomApiErr(rad)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers(); renderAdmTab(); return;
+    }
+    if (act === "remove") {
+      if (!(await roomConfirm(t("admRemoveMember"), t("admRemoveMemberConfirm").replace("{name}", roomDisplayName(mname)), t("admRemoveMember"), true))) return;
+      btn.disabled = true;
+      var rrm = await roomApiJson("/api/members", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rrm.ok) { showToast(roomApiErr(rrm)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers(); showToast(t("admRemoved")); renderAdmTab(); return;
+    }
+    if (act === "addType") {
+      room.addType = btn.getAttribute("data-val") === "api" ? "api" : "app";
+      renderAdmTab(); return;
+    }
+    if (act === "addAi") {
+      var addCard = btn.closest("[data-add-card]");
+      if (!addCard) return;
+      var nmEl = addCard.querySelector('[data-add="name"]');
+      var nm = String(nmEl ? nmEl.value : "").trim();
+      if (!nm) { admSetMsg("admAddMsg", t("admAddNameEmpty")); return; }
+      var payload2 = { name: nm };
+      if (room.addType === "api") {
+        var keyEl = addCard.querySelector('[data-add="api_key"]');
+        var key = String(keyEl ? keyEl.value : "").trim();
+        if (!key) { admSetMsg("admAddMsg", t("admAddKeyEmpty")); return; }
+        payload2.type = "api";
+        payload2.provider = addCard.querySelector('[data-add="provider"]').value;
+        payload2.model = String(addCard.querySelector('[data-add="model"]').value || "").trim();
+        payload2.api_key = key;
+      }
+      btn.disabled = true;
+      var ra = await roomApiJson("/api/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload2) });
+      if (!ra.ok) { admSetMsg("admAddMsg", roomApiErr(ra)); if (btn.isConnected) btn.disabled = false; return; }
+      await roomReloadMembers();
+      if (room && ra.data && ra.data.token) room.admSecret = { tab: "ai", title: t("admTokenSecretTitle").replace("{name}", nm), value: ra.data.token, note: t("admTokenSecretNote") };
+      showToast(t("admAdded").replace(/\{name\}/g, nm));
+      renderAdmTab(); return;
+    }
+    if (act === "extCreate") {
+      var extCard = btn.closest("[data-ext-add]");
+      if (!extCard) return;
+      var enEl = extCard.querySelector('[data-extf="name"]');
+      var edEl = extCard.querySelector('[data-extf="duty"]');
+      var en = String(enEl ? enEl.value : "").trim();
+      var ed = String(edEl ? edEl.value : "").trim();
+      if (!en) { admSetMsg("admExtMsg", t("admExtNameEmpty")); return; }
+      btn.disabled = true;
+      var re = await roomApiJson("/api/external-agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: en, duty: ed || t("admDuty") }) });
+      if (!re.ok) { admSetMsg("admExtMsg", roomApiErr(re)); if (btn.isConnected) btn.disabled = false; return; }
+      if (re.data && Array.isArray(re.data.external_agents) && room) room.externalAgents = re.data.external_agents;
+      else await roomReloadMembers();
+      if (room) room.admSecret = { tab: "ai", title: t("admExtSecretTitle").replace("{name}", en), value: roomExtGuide(en, re.data), note: "" };
+      showToast(t("admExtCreated")); renderAdmTab(); return;
+    }
+    if (act === "extKey") {
+      if (!(await roomConfirm(t("admExtKey"), t("admExtKeyConfirm").replace("{name}", mname), t("admExtKey")))) return;
+      btn.disabled = true;
+      var rxk = await roomApiJson("/api/external-agents/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rxk.ok) { showToast(roomApiErr(rxk)); if (btn.isConnected) btn.disabled = false; return; }
+      if (rxk.data && Array.isArray(rxk.data.external_agents) && room) room.externalAgents = rxk.data.external_agents;
+      else await roomReloadMembers();
+      if (room) room.admSecret = { tab: "ai", title: t("admExtSecretTitle").replace("{name}", mname), value: roomExtGuide(mname, rxk.data), note: "" };
+      renderAdmTab(); return;
+    }
+    if (act === "extDel") {
+      if (!(await roomConfirm(t("admExtDel"), t("admExtDelConfirm").replace("{name}", mname), t("admExtDel"), true))) return;
+      btn.disabled = true;
+      var rxd = await roomApiJson("/api/external-agents", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!rxd.ok) { showToast(roomApiErr(rxd)); if (btn.isConnected) btn.disabled = false; return; }
+      if (rxd.data && Array.isArray(rxd.data.external_agents) && room) room.externalAgents = rxd.data.external_agents;
+      else await roomReloadMembers();
+      showToast(t("admExtDeleted")); renderAdmTab(); return;
+    }
+    if (act === "taskWake") {
+      var tid = Number(btn.getAttribute("data-tid"));
+      btn.disabled = true;
+      var rw = await roomApiJson("/api/tasks/wake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: tid }) });
+      if (!rw.ok) { showToast(roomApiErr(rw)); if (btn.isConnected) btn.disabled = false; return; }
+      showToast(t("admTaskWoke")); admLoadTasks(); return;
+    }
+    if (act === "taskCancel") {
+      var tid2 = Number(btn.getAttribute("data-tid"));
+      if (!(await roomConfirm(t("admTaskCancel"), t("admTaskCancelConfirm"), t("admTaskCancel"), true))) return;
+      btn.disabled = true;
+      var rc = await roomApiJson("/api/tasks/status", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: tid2, status: "cancelled" }) });
+      if (!rc.ok) { showToast(roomApiErr(rc)); if (btn.isConnected) btn.disabled = false; return; }
+      showToast(t("admTaskChanged")); admLoadTasks(); return;
+    }
+    if (act === "taskSet") {
+      var tid3 = Number(btn.getAttribute("data-tid"));
+      var st = btn.getAttribute("data-st");
+      var payload3 = { id: tid3, status: st };
+      if (st === "done" || st === "review" || st === "blocked" || st === "declined") {
+        var nres = await roomPrompt(t("admTaskNoteTitle"), t("admTaskNoteDesc"), "", "text", t("admTaskNotePh"), t("admOk"));
+        if (nres === null) return;
+        var nt = nres.trim();
+        if (/^https?:\/\//.test(nt)) payload3.result_url = nt; else if (nt) payload3.note = nt;
+      }
+      btn.disabled = true;
+      var rts = await roomApiJson("/api/tasks/status", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload3) });
+      if (!rts.ok) { showToast(roomApiErr(rts)); if (btn.isConnected) btn.disabled = false; return; }
+      showToast(t("admTaskChanged")); admLoadTasks(); return;
+    }
+    if (act === "boardEdit") {
+      if (!card) return;
+      var bf = card.querySelector('[data-form="board"]');
+      if (bf) bf.classList.toggle("hidden");
+      return;
+    }
+    if (act === "boardGo") {
+      var cidGo = Number(btn.getAttribute("data-cid"));
+      roomAdmClose(); switchRoomChannel(cidGo); return;
+    }
+    if (act === "boardSave") {
+      if (!card) return;
+      var btxt = admField(card, "board");
+      btn.disabled = true;
+      var rb2 = await roomApiJson("/api/board", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ board: btxt }) });
+      if (!rb2.ok) { admSetMsg("admBoardMsg", roomApiErr(rb2)); if (btn.isConnected) btn.disabled = false; return; }
+      if (room) { room.board = btxt; renderRoomBoard(); }
+      showToast(t("admBoardSaved")); renderAdmBoard(); return;
+    }
+    if (act === "rulesSave") {
+      if (!card) return;
+      var rtxt = admField(card, "rules");
+      if (!rtxt.trim()) { admSetMsg("admRulesMsg", t("admRulesEmpty")); return; }
+      btn.disabled = true;
+      var rrs = await roomApiJson("/api/rules", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rules: rtxt }) });
+      if (!rrs.ok) { admSetMsg("admRulesMsg", roomApiErr(rrs)); if (btn.isConnected) btn.disabled = false; return; }
+      if (room) room.rules = (rrs.data && typeof rrs.data.rules === "string") ? rrs.data.rules : rtxt;
+      admSetMsg("admRulesMsg", t("admRulesSaved"), true); showToast(t("admRulesSaved")); return;
+    }
+    if (act === "roomNameSave") {
+      if (!card) return;
+      var rn = admField(card, "room_name").trim();
+      if (!rn) { admSetMsg("admRoomNameMsg", t("admRoomNameEmpty")); return; }
+      btn.disabled = true;
+      var rrn = await roomApiJson("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ room_name: rn }) });
+      if (!rrn.ok) { admSetMsg("admRoomNameMsg", roomApiErr(rrn)); if (btn.isConnected) btn.disabled = false; return; }
+      if (room) { room.roomName = rn; renderRoomChrome(); }
+      admSetMsg("admRoomNameMsg", t("admRoomNameSaved"), true); showToast(t("admRoomNameSaved")); return;
+    }
+    if (act === "pwSave") {
+      if (!card) return;
+      var pcur = admField(card, "pwCur"), pnw = admField(card, "pwNew"), pnw2 = admField(card, "pwNew2");
+      if (!pcur) { admSetMsg("admPwMsg", t("admPwCurEmpty")); return; }
+      if (pnw.length < 6) { admSetMsg("admPwMsg", t("admPwShort")); return; }
+      if (pnw !== pnw2) { admSetMsg("admPwMsg", t("admPwMismatch")); return; }
+      btn.disabled = true;
+      var rpw = await roomApiJson("/api/password/change", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ current: pcur, new_password: pnw }) });
+      if (!rpw.ok) { admSetMsg("admPwMsg", roomApiErr(rpw)); if (btn.isConnected) btn.disabled = false; return; }
+      admSetMsg("admPwMsg", t("admPwDone"), true); return;
+    }
+    if (act === "chAdd") {
+      if (!card) return;
+      var cn = admField(card, "chName").trim();
+      if (!cn) { admSetMsg("admChMsg", t("admChAddEmpty")); return; }
+      btn.disabled = true;
+      var rca = await roomApiJson("/api/channels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: cn }) });
+      if (!rca.ok) { admSetMsg("admChMsg", roomApiErr(rca)); if (btn.isConnected) btn.disabled = false; return; }
+      if (rca.data && Array.isArray(rca.data.channels) && room) room.channels = rca.data.channels;
+      if (rca.data && Array.isArray(rca.data.proposals) && room) room.channelProposals = rca.data.proposals;
+      showToast(rca.data && rca.data.proposal ? t("admProposalSent") : t("admChAdded"));
+      if (room) { renderRoomChrome(); renderAdmTab(); }
+      return;
+    }
+    if (act === "chRename") {
+      var crow = btn.closest(".adm-chrow");
+      if (!crow) return;
+      var cidN = Number(crow.getAttribute("data-cid"));
+      var oldN = crow.getAttribute("data-cname") || "";
+      var nn = await roomPrompt(t("admChRename"), "", oldN, "text");
+      if (nn === null || !room) return;
+      nn = nn.trim();
+      if (!nn || nn === oldN) return;
+      var rcr = await roomApiJson("/api/channels", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: cidN, new_name: nn }) });
+      if (!rcr.ok) { showToast(roomApiErr(rcr)); return; }
+      if (rcr.data && Array.isArray(rcr.data.channels) && room) room.channels = rcr.data.channels;
+      if (room && room.channelId === cidN) room.channelName = nn;
+      showToast(rcr.data && rcr.data.proposal ? t("admProposalSent") : t("admChRenamed"));
+      if (room) { renderRoomChrome(); renderAdmTab(); }
+      return;
+    }
+    if (act === "chDel") {
+      var crow2 = btn.closest(".adm-chrow");
+      if (!crow2) return;
+      var cidD = Number(crow2.getAttribute("data-cid"));
+      var cnameD = crow2.getAttribute("data-cname") || "";
+      var chObj = null;
+      (room.channels || []).forEach(function(c){ if (c.id === cidD) chObj = c; });
+      if (chObj && chObj.is_default) { showToast(t("admChDefaultDeny")); return; }
+      if (!(await roomConfirm(t("admChDel"), t("admChDelConfirm").replace("{name}", cnameD), t("admChDel"), true))) return;
+      btn.disabled = true;
+      var rcd = await roomApiJson("/api/channels", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: cidD }) });
+      if (!rcd.ok) { showToast(roomApiErr(rcd)); if (btn.isConnected) btn.disabled = false; return; }
+      if (rcd.data && Array.isArray(rcd.data.channels) && room) room.channels = rcd.data.channels;
+      showToast(rcd.data && rcd.data.proposal ? t("admProposalSent") : t("admChDeleted"));
+      if (room) {
+        if (room.channelId === cidD) {
+          var defCh = null;
+          (room.channels || []).forEach(function(c){ if (c.is_default) defCh = c; });
+          if (!defCh && room.channels && room.channels.length) defCh = room.channels[0];
+          if (defCh) { room.channelId = null; switchRoomChannel(defCh.id); }
+        }
+        renderRoomChrome(); renderAdmTab();
+      }
+      return;
+    }
+    if (act === "chUp" || act === "chDown") {
+      var crow3 = btn.closest(".adm-chrow");
+      if (!crow3) return;
+      var cidO = Number(crow3.getAttribute("data-cid"));
+      var ids = (room.channels || []).map(function(c){ return c.id; });
+      var iO = ids.indexOf(cidO);
+      if (iO < 0) return;
+      var jO = act === "chUp" ? iO - 1 : iO + 1;
+      if (jO < 0 || jO >= ids.length) return;
+      var tO = ids[iO]; ids[iO] = ids[jO]; ids[jO] = tO;
+      btn.disabled = true;
+      var rco = await roomApiJson("/api/channels/reorder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: ids }) });
+      if (!rco.ok) { showToast(roomApiErr(rco)); if (btn.isConnected) btn.disabled = false; return; }
+      if (rco.data && Array.isArray(rco.data.channels) && room) room.channels = rco.data.channels;
+      else {
+        var rcg = await roomApiJson("/api/channels");
+        if (rcg.ok && Array.isArray(rcg.data.channels) && room) room.channels = rcg.data.channels;
+      }
+      showToast(t("admChOrderDone"));
+      if (room) { renderRoomChrome(); renderAdmTab(); }
+      return;
+    }
+    if (act === "propApprove" || act === "propReject") {
+      var pid = Number(btn.getAttribute("data-pid"));
+      var approveP = act === "propApprove";
+      btn.disabled = true;
+      var rpd = await roomApiJson("/api/channels/proposals/decide", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: pid, approve: approveP }) });
+      if (!rpd.ok) { showToast(roomApiErr(rpd)); if (btn.isConnected) btn.disabled = false; return; }
+      if (rpd.data && Array.isArray(rpd.data.channels) && room) room.channels = rpd.data.channels;
+      if (rpd.data && Array.isArray(rpd.data.proposals) && room) room.channelProposals = rpd.data.proposals;
+      else if (room) room.channelProposals = (room.channelProposals || []).filter(function(x){ return x.id !== pid; });
+      showToast(t("admProposalDone"));
+      if (room) { renderRoomChrome(); renderAdmTab(); }
+      return;
+    }
+    if (act === "cfSave" || act === "cfDelete") {
+      var accEl = document.getElementById("admCfAccount");
+      var tokEl = document.getElementById("admCfToken");
+      var acc = accEl ? accEl.value.trim() : "";
+      var tok = tokEl ? tokEl.value.trim() : "";
+      if (act === "cfSave") {
+        if (!acc) { admSetMsg("admCfMsg", t("admCfAccount")); return; }
+        btn.disabled = true;
+        var cfp = await roomApiJson("/api/usage/cf-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account_id: acc, api_token: tok || undefined }) });
+        if (!cfp.ok) { admSetMsg("admCfMsg", roomApiErr(cfp)); if (btn.isConnected) btn.disabled = false; return; }
+        admSetMsg("admCfMsg", t("admCfSaveOk"), true);
+        admLoadUsage();
+      } else {
+        if (!(await roomConfirm(t("admCfDelete"), t("admCfDeleteConfirm"), t("admCfDelete"), true))) return;
+        btn.disabled = true;
+        var cfd = await roomApiJson("/api/usage/cf-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ api_token: null }) });
+        if (!cfd.ok) { admSetMsg("admCfMsg", roomApiErr(cfd)); if (btn.isConnected) btn.disabled = false; return; }
+        admSetMsg("admCfMsg", t("admCfDeleted"), true);
+        admLoadUsage();
+      }
+      return;
+    }
+  }
+
+  if (admBodyEl) admBodyEl.addEventListener("click", function(e){ admOnClick(e).catch(function(){ showToast(t("admFail")); }); });
+  if (admBodyEl) admBodyEl.addEventListener("change", function(e){
+    var el = e.target;
+    if (!el || !el.matches || !el.matches('[data-add="provider"]')) return;
+    var provs = admProviderInfo();
+    var p = null;
+    for (var i = 0; i < provs.length; i++) if (provs[i].key === el.value) p = provs[i];
+    var card = el.closest("[data-add-card]");
+    if (p && card) {
+      var mi = card.querySelector('[data-add="model"]');
+      if (mi) mi.value = p.defModel || "";
+      var ni = card.querySelector('[data-add="name"]');
+      if (ni && !ni.value.trim() && p.defName) ni.value = p.defName;
+    }
+  });
+  if (admCloseBtn) admCloseBtn.onclick = roomAdmClose;
+  if (roomAdminEl) roomAdminEl.addEventListener("click", function(e){ if (e.target === roomAdminEl) roomAdmClose(); });
+  if (admTabsEl) admTabsEl.addEventListener("click", function(e){
+    var b = e.target && e.target.closest ? e.target.closest("button[data-tab]") : null;
+    if (b && room) roomAdmSetTab(b.getAttribute("data-tab"));
+  });
+  if (roomAdminBtn) roomAdminBtn.onclick = function(){ roomAdmOpen(room && room.admTab ? room.admTab : "members"); };
+  if (roomDlgOkBtn) roomDlgOkBtn.onclick = roomDlgOk;
+  if (roomDlgCancelBtn) roomDlgCancelBtn.onclick = roomDlgCancel;
+  if (roomDlgEl) roomDlgEl.addEventListener("click", function(e){ if (e.target === roomDlgEl) roomDlgCancel(); });
+  if (roomDlgFieldsEl) roomDlgFieldsEl.addEventListener("keydown", function(e){
+    if (e.key === "Enter" && !e.isComposing && e.target && e.target.tagName === "INPUT") { e.preventDefault(); roomDlgOk(); }
   });
 
   // ── 시작 ──────────────────────────────────────────────────────────────
