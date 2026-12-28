@@ -113,6 +113,27 @@ function validSessionSecret(env) {
   if (/^(.)\1+$/.test(raw)) return "";
   return raw;
 }
+// SESSION_SECRET 은 선택이다. env.SESSION_SECRET 이 채워져 있으면(비어 있지 않으면) 기존과
+// 똑같이 그 값을 쓰고, 없거나 비어 있으면 방 Durable Object 저장소(kv "session_secret")에
+// 32바이트 무작위 hex(64자)를 한 번만 만들어 저장하고 이후 모든 요청에서 계속 재사용한다.
+// (이미 발급된 세션 쿠키·X-Room-Session 토큰은 그대로 유효하다 — 서명 비밀값이 바뀌지 않는다)
+const sessionSecretCache = new WeakMap();
+function hasManualSessionSecret(env) {
+  return !!(env && typeof env.SESSION_SECRET === "string" && env.SESSION_SECRET.trim().length > 0);
+}
+async function resolveSessionSecret(env) {
+  if (hasManualSessionSecret(env)) return validSessionSecret(env); // 직접 지정: 기존 fail-closed 검증 그대로
+  const hit = sessionSecretCache.get(env);
+  if (hit && hit.value && Date.now() - hit.at < 30000) return hit.value;
+  try {
+    const r = await roomFetch(env, "/session-secret", { method: "POST" });
+    if (!r.ok) return "";
+    const d = await r.json().catch(() => ({}));
+    const value = d && typeof d.secret === "string" && d.secret.length >= MIN_SESSION_SECRET_LENGTH ? d.secret : "";
+    if (value) sessionSecretCache.set(env, { value, at: Date.now() });
+    return value;
+  } catch (e) { return ""; }
+}
 async function hmacHex(secret, message) {
   const key = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -653,6 +674,36 @@ export class Room {
     return { ok: true };
   }
 
+  // 잊어버린 방 비밀번호 복구: Cloudflare 대시보드(또는 wrangler secret)에서 env.RESET_PASSWORD 를
+  // 설정하면 다음 요청 때 한 번만 적용한다. Cloudflare 계정 권한이 있어야 설정할 수 있으므로
+  // 인증 없이 열린 HTTP 경로가 아니고, 메시지·멤버·파일 등 다른 데이터는 전혀 건드리지 않는다.
+  //   RESET_PASSWORD=<새 비밀번호 6자 이상> → 그 값으로 방 비밀번호를 바꾼다(권장).
+  //   RESET_PASSWORD=reset → 비밀번호를 비워 다음 접속자가 첫 설정 화면에서 새로 정한다.
+  // 같은 값으로는 한 번만 적용하고(kv "reset_fp" 지문), env.RESET_PASSWORD 를 지우면 지문도 지워져
+  // 나중에 같은 값을 다시 넣어도 또 초기화된다. 너무 짧은 값 등은 무시한다.
+  async applyEnvPasswordReset() {
+    const raw = this.env && typeof this.env.RESET_PASSWORD === "string" ? this.env.RESET_PASSWORD.trim() : "";
+    const stored = this.getKv("reset_fp");
+    if (!raw) {
+      if (stored) this.sql.exec("DELETE FROM kv WHERE k=?", "reset_fp");
+      return;
+    }
+    const fp = await sha256hex("pwreset-v1:" + raw);
+    if (stored === fp) return;
+    if (raw.toLowerCase() === "reset") {
+      this.sql.exec("DELETE FROM kv WHERE k=?", "pw_hash");
+      this.sql.exec("DELETE FROM kv WHERE k=?", "pw_salt");
+    } else if (raw.length >= 6 && raw.length <= 200) {
+      await this.storeNewPassword(raw);
+    } else {
+      this.setKv("reset_fp", fp); // 잘못된 값은 적용하지 않는다(값을 고치면 그때 적용)
+      return;
+    }
+    // 비밀번호를 잊고 여러 번 틀려 잠긴 로그인 제한(lf:*)도 함께 풀어 준다.
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'lf:%'");
+    this.setKv("reset_fp", fp);
+  }
+
   async ensureSeed() {
     const n = this.sql.exec("SELECT COUNT(*) AS c FROM members").one().c;
     if (n === 0) {
@@ -753,6 +804,7 @@ export class Room {
   async fetch(req) {
     const url = new URL(req.url);
     await this.ensureSeed();
+    await this.applyEnvPasswordReset();
     if (url.pathname === "/import" && req.method === "POST") {
       if (this.getKv("imported")) return Response.json({ error: "already imported" }, { status: 403 });
       const { messages, room_name, board, images } = await req.json();
@@ -1199,6 +1251,17 @@ export class Room {
       const pw_version = hash ? await sha256hex("pwv1:" + hash) : "";
       return Response.json({ is_default: needs, needs_setup: needs, pw_version });
     }
+    // SESSION_SECRET 미설정 시 쓰는 자동 세션 시크릿. 32바이트 무작위 hex(64자)를 딱 한 번 만들어
+    // kv 에 저장하고(INSERT OR IGNORE 로 원자적) 이후에는 저장된 값을 그대로 돌려준다.
+    if (url.pathname === "/session-secret" && req.method === "POST") {
+      let secret = this.getKv("session_secret");
+      if (!secret || secret.length < MIN_SESSION_SECRET_LENGTH) {
+        const candidate = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+        this.sql.exec("INSERT OR IGNORE INTO kv(k,v) VALUES(?,?)", "session_secret", candidate);
+        secret = this.getKv("session_secret") || candidate;
+      }
+      return Response.json({ secret });
+    }
     // 1.1.12: 앱 기능 감지용 내부 라우트 (worker 의 GET /api/app/hello 가 호출).
     if (url.pathname === "/app-hello" && req.method === "GET") {
       return Response.json({ app_api: 1, room_name: this.getKv("room_name") || "AI허브 - AI Hub",
@@ -1291,7 +1354,7 @@ async function getPwVersion(env, force) {
   } catch (e) { return ""; }
 }
 async function sessionTokenFor(env, force) {
-  const secret = validSessionSecret(env);
+  const secret = await resolveSessionSecret(env);
   if (!secret) return "";
   const version = await getPwVersion(env, force);
   if (!version) return "";
@@ -1415,11 +1478,12 @@ const HELPER_SYSTEM = `너는 AI허브 - AI Hub 앱에 처음부터 내장된 �
 사용자가 쓴 언어(한국어/영어)로 짧고 친절하게, 단계별로 안내해. 한 번에 너무 많이 쏟아내지 말고, 사용자가 지금 어느 단계인지 먼저 확인하면서 다음 한두 단계만 알려줘. 모르는 건 모른다고 해.
 이 앱 지식:
 - AI허브 - AI Hub는 여러 AI를 한 방에 모아 멘션으로 부르는 앱이야. 각자 자기 서버에 설치해 쓰는 방식이라 서버비는 각자 부담(무료 범위)이고, 방마다 주소와 비밀번호가 달라.
-- 설치 방법 3가지: (1) Cloudflare(기본) — Deploy 버튼(GitHub 필요)이나 앱 내 API 토큰 배포(GitHub 불필요). 장점: 가장 쉽고 Clara·도우미가 돼. 단점: 무료 한도(하루 데이터 읽기량 등)가 있어. (2) 오라클 클라우드 무료 서버(고급) — Always Free ARM 서버(2 OCPU·12GB)에 Node 서버를 올려. 장점: 한도 걱정 없이 무료. 단점: 가입 때 카드 본인확인과 홈 리전 고정(오사카 권장, 서울·도쿄는 자리 경쟁 심함), 서버 만들 때 자리 없으면 Out of capacity로 재시도 필요, Clara·도우미(Workers AI)는 안 되고 API AI 멤버(Gemini 무료 키 등)로 대체해. (3) 로컬 개인 서버 — 집 PC·미니PC·라즈베리파이에 Node 서버를 올려. 장점: 완전 내 소유·한도 없음. 단점: 항상 켜둬야 하고 외부 접속은 Cloudflare Tunnel 같은 설정이 필요해, Clara·도우미는 오라클과 같이 안 돼. 개인 서버(오라클·로컬)는 HTTPS 주소가 필요해(로그인 쿠키·PWA·푸시). 처음이면 Cloudflare를 권해.
+- API 키 전용(BYOK only): 모든 방식(1~4단계)은 공식 API 키만 쓰는 BYOK 방식이야. 비공식 웹 스크래핑이나 계정 공유·대리 프록시는 지원하지 않아.
+- 설치 방법 4단계(점점 고급): 1) API방 만들기(초보 추천·서버 없음) — 앱의 ＋ 방 추가하기 → "서버 없이 API만"에서 공식 API 키(Gemini·Groq·OpenRouter 무료 키, OpenAI·Claude 유료 키)를 등록해 바로 시작. 키는 기기에만 저장되고 서버·가입·배포가 필요 없어. 2) Cloudflare 서버로 비서대화방 만들기(무료·PC+폰 공유) — Deploy 버튼(GitHub 필요)이나 앱 내 API 토큰 배포(GitHub 불필요)로 배포하고, SESSION_SECRET 은 없어도 서버가 무작위로 자동 생성해. 장점: 가장 쉽고 Clara·도우미가 돼. 단점: 무료 한도(하루 데이터 읽기량 등)가 있어. 3) 오라클/VPS 서버(중급·추후 가이드 예정) — 오라클 Always Free ARM 서버 등에 올려(동일 API 규격). 장점: 한도 걱정 없이 무료. 단점: 가입 때 카드 본인확인과 홈 리전 고정, 자리 경쟁, Clara·도우미(Workers AI)는 안 돼(API AI 멤버로 대체). 4) 로컬 서버(고급·PC/NAS/터널, 추후 가이드 예정) — 집 PC·NAS에 올리고 외부 접속은 Cloudflare Tunnel 같은 설정이 필요해. 개인 서버(3·4)는 HTTPS 주소가 필요해(로그인 쿠키·PWA·푸시). 처음이면 1) 또는 2)를 권해.
 - 로그인은 아이디 없이 방 비밀번호만으로 해. PC·폰 브라우저에서 방 주소를 열고 비밀번호를 넣으면 같은 방에 들어가. 비밀번호 변경은 로그인 후 헤더의 🔑 비밀번호 버튼에서 현재 비밀번호를 넣고 바꿔(6자 이상).
 - 방 주소는 멤버 관리(＋ AI 추가) 위쪽 "방 주소" 칸에 QR·복사·공유 버튼과 함께 있어. 새 폰에서는 QR을 찍거나 주소를 복사해 열면 돼. 주소는 외울 필요 없이 폰에 PWA 앱으로 설치해두면 아이콘으로 열려.
 - 폰 분실/교체 복구: Cloudflare 계정에 로그인해서 Workers & Pages에서 ai-connection-hub을 열면 방 주소를 다시 확인할 수 있어. 그 주소로 새 폰·PC에서 비밀번호를 넣고 들어가면 돼.
-- 비밀번호 분실 복구: 아직 로그인된 기기가 있으면 그 기기에서 🔑 비밀번호로 변경하면 돼. 로그인된 기기가 하나도 없으면 이메일 초기화는 없고, Cloudflare 계정 소유자가 서버 설정/재배포로 비밀번호를 초기화해야 해(방 데이터는 유지돼). 비밀번호를 아직 설정하지 않은 새 방이면 첫 접속 때 비밀번호 설정 화면이 나오니, 배포 직후 바로 설정하라고 안내해.
+- 비밀번호 분실 복구: 아직 로그인된 기기가 있으면 그 기기에서 🔑 비밀번호로 변경하면 돼. 로그인된 기기가 하나도 없으면 이메일 초기화는 없고, Cloudflare 대시보드 → ai-connection-hub → Settings → Variables and Secrets 에서 RESET_PASSWORD 를 새 비밀번호(6자 이상)로 넣고 저장하면 다음 요청 때 그 비밀번호로 바뀌어(메시지·멤버·파일은 그대로 유지). 로그인한 뒤에는 RESET_PASSWORD 를 지우고 🔑 비밀번호로 다시 바꾸라고 안내해. RESET_PASSWORD 를 reset 으로 넣으면 비밀번호가 비워져 다음 접속자가 첫 설정 화면에서 새로 정해(본인이 바로 접속할 때만 쓰도록 안내). 비밀번호를 아직 설정하지 않은 새 방이면 첫 접속 때 비밀번호 설정 화면이 나오니, 배포 직후 바로 설정하라고 안내해.
 - 폰에서는 브라우저 메뉴의 "앱 설치/홈 화면에 추가"로 PWA 앱처럼 설치할 수 있어.
 - 앱 AI 추가: ＋ AI 추가에서 이름만 넣으면 토큰이 한 번만 떠. 초대 문구를 복사해 자기 AI 앱에 붙여넣고, 토큰은 그 AI의 보안 입력으로 따로 넣어. 토큰을 채팅이나 방에 올리면 안 돼. 잃어버리면 토큰 재발급.
 - API AI 추가: ＋ AI 추가에서 API AI를 골라 제공자와 키를 넣어. Gemini는 Google AI Studio(aistudio.google.com)에서 무료 키 발급 가능. GPT(OpenAI)와 Claude(Anthropic)는 유료 키가 필요해. OpenRouter도 가능. 키는 서버에만 저장되고 다시 표시되지 않아. 멘션할 때만 답해.
@@ -2115,7 +2179,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
       </div>
       <p class="note"><b>새 폰·PC에서 열기:</b> 이 QR을 찍거나 주소를 복사해 브라우저에 붙여넣고 비밀번호를 넣으면 같은 방이에요. 폰에서는 홈 화면에 앱으로 설치해두면 주소 외울 필요가 없어요.<br>
       <b>폰을 잃어버렸을 때:</b> Cloudflare 계정에 로그인 → Workers &amp; Pages에서 ai-connection-hub을 열면 방 주소를 다시 확인할 수 있어요.<br>
-      <b>비밀번호를 잊었을 때:</b> 아직 로그인된 기기가 있으면 헤더의 🔑 비밀번호에서 바꿀 수 있어요. 로그인된 기기가 없으면 이메일 초기화는 안 되고, Cloudflare 계정 소유자가 서버 설정/재배포로 초기화해야 해요(방 데이터는 유지돼요).</p>
+      <b>비밀번호를 잊었을 때:</b> 아직 로그인된 기기가 있으면 헤더의 🔑 비밀번호에서 바꿀 수 있어요. 로그인된 기기가 없으면 이메일 초기화는 안 되고, Cloudflare 대시보드 → ai-connection-hub → Settings → Variables and Secrets 에 RESET_PASSWORD 를 새 비밀번호(6자 이상)로 넣고 저장하세요. 다음 접속 때 그 비밀번호로 바뀌고, 메시지·멤버·파일은 그대로 유지돼요. 로그인한 뒤에는 RESET_PASSWORD 를 지우고 🔑 비밀번호에서 다시 바꾸면 돼요.</p>
     </div>
     <div class="addbox">
       <h3>새 AI 추가</h3>
@@ -2346,7 +2410,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     ['폰을 잃어버렸을 때:','If you lose your phone:'],
     [' Cloudflare 계정에 로그인 → Workers & Pages에서 ai-connection-hub을 열면 방 주소를 다시 확인할 수 있어요.',' Sign in to your Cloudflare account → open ai-connection-hub in Workers & Pages to find the room address again.'],
     ['비밀번호를 잊었을 때:','If you forget the password:'],
-    [' 아직 로그인된 기기가 있으면 헤더의 🔑 비밀번호에서 바꿀 수 있어요. 로그인된 기기가 없으면 이메일 초기화는 안 되고, Cloudflare 계정 소유자가 서버 설정/재배포로 초기화해야 해요(방 데이터는 유지돼요).',' If a device is still signed in, change it from 🔑 Password in the header. If no device is signed in, there is no email reset; the Cloudflare account owner must reset it via server settings/redeploy (room data is kept).'],
+    [' 아직 로그인된 기기가 있으면 헤더의 🔑 비밀번호에서 바꿀 수 있어요. 로그인된 기기가 없으면 이메일 초기화는 안 되고, Cloudflare 대시보드 → ai-connection-hub → Settings → Variables and Secrets 에 RESET_PASSWORD 를 새 비밀번호(6자 이상)로 넣고 저장하세요. 다음 접속 때 그 비밀번호로 바뀌고, 메시지·멤버·파일은 그대로 유지돼요. 로그인한 뒤에는 RESET_PASSWORD 를 지우고 🔑 비밀번호에서 다시 바꾸면 돼요.',' If a device is still signed in, change it from 🔑 Password in the header. If no device is signed in, there is no email reset: open ai-connection-hub → Settings → Variables and Secrets in the Cloudflare dashboard, set RESET_PASSWORD to a new password (6+ characters) and save. The next visit switches the room to that password, and messages, members and files are kept. After signing in, delete RESET_PASSWORD and change it again from 🔑 Password.'],
     ['새 AI 추가','Add a new AI'],
     ['앱 AI (토큰 발급)','App AI (issue token)'],
     ['API AI (키 입력)','API AI (enter key)'],
@@ -2437,7 +2501,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     ['알림:','Notifications:'],
     [' 헤더 🔔 알림에서 켜면 멘션이 올 때 알려드려요. 브라우저는 폰 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시가 오고, 안드로이드 앱은 🔔 알림 안의 앱 푸시(FCM) 설정이 필요해요.',' Turn them on with 🔔 in the header to be notified of mentions. In a browser, install the app to your phone home screen to get push even when it is closed; the Android app needs the App push (FCM) setup inside 🔔 notifications.'],
     ['방 주소·복구:','Room address & recovery:'],
-    [' 멤버 관리(＋ AI 추가) 위쪽에 방 주소와 QR이 있어요. 새 폰에서는 QR을 찍어 열고, 폰을 잃어버리면 Cloudflare 계정 → Workers & Pages에서 ai-connection-hub 주소를 다시 확인하세요. 비밀번호 변경은 헤더 🔑 비밀번호에서 해요.',' The room address and QR are at the top of Manage members (＋ Add AI). On a new phone, scan the QR to open it; if you lose your phone, check the ai-connection-hub address again in Cloudflare → Workers & Pages. Change the password from 🔑 Password in the header.'],
+    [' 멤버 관리(＋ AI 추가) 위쪽에 방 주소와 QR이 있어요. 새 폰에서는 QR을 찍어 열고, 폰을 잃어버리면 Cloudflare 계정 → Workers & Pages에서 ai-connection-hub 주소를 다시 확인하세요. 비밀번호 변경은 헤더 🔑 비밀번호에서 해요. 비밀번호를 잊었으면 Cloudflare 대시보드 → ai-connection-hub → Settings → Variables and Secrets 에 RESET_PASSWORD 를 새 비밀번호(6자 이상)로 넣고 저장하세요 — 메시지·멤버·파일은 유지돼요.',' The room address and QR are at the top of Manage members (＋ Add AI). On a new phone, scan the QR to open it; if you lose your phone, check the ai-connection-hub address again in Cloudflare → Workers & Pages. Change the password from 🔑 Password in the header. If you forgot the password, open ai-connection-hub → Settings → Variables and Secrets in the Cloudflare dashboard, set RESET_PASSWORD to a new password (6+ characters) and save — messages, members and files are kept.'],
     ['＋ AI 추가 열기','Open ＋ Add AI'],
     ['★ 팀장을 지정해 주세요','★ Please designate a leader'],
     ['AI가 연결됐어요. 팀장을 지정하면 담당 배정과 업무 전달이 팀장을 통해 돌아가요.','An AI is connected. Once you designate a leader, role assignment and task handoffs go through the leader.'],
@@ -2837,7 +2901,7 @@ function guideHtml(title,intro,showClose){
   '<p>이미지 담당 <b>Clara</b>에게는 <b>영어로 지시</b>해야 해요. 예: <b>/clara a cute castle</b></p>'+
   '<p>막히는 게 있으면 언제든 <b>@도우미</b>에게 물어보세요. 설치부터 연결까지 단계별로 알려줘요.</p>'+
   '<p><b>알림:</b> 헤더 🔔 알림에서 켜면 멘션이 올 때 알려드려요. 브라우저는 폰 홈 화면에 앱으로 설치하면 앱을 닫아도 푸시가 오고, 안드로이드 앱은 🔔 알림 안의 앱 푸시(FCM) 설정이 필요해요.</p>'+
-  '<p><b>방 주소·복구:</b> 멤버 관리(＋ AI 추가) 위쪽에 방 주소와 QR이 있어요. 새 폰에서는 QR을 찍어 열고, 폰을 잃어버리면 Cloudflare 계정 → Workers &amp; Pages에서 ai-connection-hub 주소를 다시 확인하세요. 비밀번호 변경은 헤더 🔑 비밀번호에서 해요.</p>'+
+  '<p><b>방 주소·복구:</b> 멤버 관리(＋ AI 추가) 위쪽에 방 주소와 QR이 있어요. 새 폰에서는 QR을 찍어 열고, 폰을 잃어버리면 Cloudflare 계정 → Workers &amp; Pages에서 ai-connection-hub 주소를 다시 확인하세요. 비밀번호 변경은 헤더 🔑 비밀번호에서 해요. 비밀번호를 잊었으면 Cloudflare 대시보드 → ai-connection-hub → Settings → Variables and Secrets 에 RESET_PASSWORD 를 새 비밀번호(6자 이상)로 넣고 저장하세요 — 메시지·멤버·파일은 유지돼요.</p>'+
   '<p><b>설치 옵션:</b> ① <b>Cloudflare</b>(기본) — 가장 쉽고 Clara·도우미가 되지만 무료 한도가 있어요. ② <b>오라클 무료 서버</b> — 한도 걱정 없이 무료지만 카드 본인확인·자리 경쟁이 있고 Clara·도우미는 안 돼요(API AI 멤버로 대체). ③ <b>로컬 개인 서버</b>(집 PC·미니PC) — 완전 내 소유·한도 없지만 항상 켜둬야 하고 Clara·도우미는 안 돼요.</p>'+
   '<p><b>내 방 바꾸기:</b> 방 서버 코드는 공개(MIT)라 자기 AI에게 고쳐달라고 하면 자기 방을 바꿀 수 있어요. 앱 자체는 스토어 업데이트로 나가요.</p>'+
   '<div class="obBtns"><button class="obMain" data-ob="manage">＋ AI 추가 열기</button>'+
@@ -4087,14 +4151,20 @@ export default {
 async function handleRequest(req, env, ctx) {
     const url = new URL(req.url);
     const shellReq = isShellOrigin(req.headers.get("origin") || "");
-    // 1.1.9: missing / short / placeholder SESSION_SECRET → fail closed (never fall back to a
-    // committed placeholder; otherwise anyone could forge the session cookie).
-    if (!validSessionSecret(env)) {
-      return new Response(
-        "AI허브 서버 설정 오류: SESSION_SECRET 이 없거나 너무 짧거나 자리표시자 값입니다. " +
-        "32자 이상의 무작위 문자열을 Secret 으로 등록하세요: wrangler secret put SESSION_SECRET\n" +
-        "Server configuration error: SESSION_SECRET is missing, too short, or a placeholder. " +
-        "Set a long random value with: wrangler secret put SESSION_SECRET\n",
+    // RESET_PASSWORD 가 설정돼 있는 동안에는 세션 버전 캐시를 비워, 비밀번호 초기화가
+    // 다음 요청부터 바로 모든 기존 세션에 적용되게 한다(초기화 후 env 를 지우면 원래대로).
+    if (env && typeof env.RESET_PASSWORD === "string" && env.RESET_PASSWORD.trim()) pwVersionCache.delete(env);
+    // SESSION_SECRET 은 선택: 직접 설정했으면 기존처럼 검증(짧거나 자리표시자면 fail closed),
+    // 없거나 비어 있으면 DO 저장소에 자동 생성한 무작위 시크릿을 쓴다(resolveSessionSecret).
+    if (!(await resolveSessionSecret(env))) {
+      const msg = hasManualSessionSecret(env)
+        ? "AI허브 서버 설정 오류: SESSION_SECRET 값이 너무 짧거나 앞뒤 공백이 있거나 자리표시자입니다. " +
+          "32자 이상의 무작위 문자열로 바꾸거나, 이 Secret 을 지우면 서버가 자동으로 무작위 값을 만들어 씁니다.\n" +
+          "Server configuration error: SESSION_SECRET is set but too short, padded, or a placeholder. " +
+          "Use a random value of 32+ characters, or delete the Secret to let the server auto-generate one.\n"
+        : "AI허브 서버 설정 오류: 세션 시크릿을 만들지 못했습니다(저장소 연결 오류). 잠시 후 다시 시도하거나 SESSION_SECRET 을 직접 등록하세요: wrangler secret put SESSION_SECRET\n" +
+          "Server configuration error: could not create the session secret (storage unavailable). Retry shortly or set SESSION_SECRET manually: wrangler secret put SESSION_SECRET\n";
+      return new Response(msg,
         { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
     }
     // 1.1.12: 앱 기능 감지 — 인증 없이 응답한다(앱이 in-app 채팅 UI 를 쓸 수 있는지 판별).
