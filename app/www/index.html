@@ -359,6 +359,27 @@
   #room .chprop .approve{background:linear-gradient(135deg,var(--accent),#5b8cff); color:#fff}
   #room .chprop .reject{background:transparent; color:var(--muted); border:1px solid var(--line)}
 
+  /* 1.1.18: 채팅 필터 패널 — 라이브 웹 #filterPanel CSS 를 #room 안으로 스코프 */
+  #room #filterPanel{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:98;display:none;place-items:center;padding:18px}
+  #room #filterPanel.show{display:grid}
+  #room #filterPanel .filterCard{background:var(--panel);border:1px solid var(--line);border-radius:18px;max-width:min(560px,100%);width:100%;max-height:82dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 16px 16px;box-shadow:0 18px 50px rgba(0,0,0,.5);animation:roomRise .18s ease}
+  #room #filterPanel .filterHead{display:flex;align-items:center;justify-content:space-between;padding:12px 0 2px}
+  #room #filterPanel .filterHead b{font-size:15px}
+  #room #filterPanel #filterClose{border:0;background:none;color:var(--muted);font-size:16px;font-weight:800;cursor:pointer;padding:4px 8px}
+  #room #filterPanel h4{margin:6px 0 7px;font-size:12.5px;color:var(--muted);font-weight:800}
+  #room #filterPanel .frow{display:flex;flex-wrap:wrap;gap:6px}
+  #room #filterPanel .fchip{padding:7px 12px;border-radius:99px;border:1.5px solid var(--line);background:rgba(148,163,255,.08);color:var(--muted);font-size:13px;font-weight:700}
+  #room #filterPanel .fchip.sel{background:linear-gradient(135deg,var(--accent),#5b8cff);color:#fff;border-color:transparent}
+  #room #filterPanel .fchip.off{opacity:.45;text-decoration:line-through}
+  #room #filterPanel .fnote{font-size:12px;color:var(--faint);margin:4px 0 0}
+  #room #filterPanel .srow{display:flex;gap:6px}
+  #room #filterPanel .srow input{flex:1;min-width:0;width:auto;margin:0;padding:8px 11px;border-radius:10px;border:1.5px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);font-size:14px}
+  #room #filterPanel .srow button{padding:8px 14px;border-radius:10px;border:0;background:linear-gradient(135deg,var(--accent),#5b8cff);color:#fff;font-weight:800;cursor:pointer;flex:none}
+  #room #filterPanel .sres{display:flex;flex-direction:column;gap:5px;margin-top:8px;max-height:46vh;overflow:auto}
+  #room #filterPanel .sitem{text-align:left;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--text);cursor:pointer;font-size:13px;line-height:1.45;white-space:normal}
+  #room #filterPanel .sitem .smeta{color:var(--faint);font-size:11.5px;font-weight:700}
+  #room #filterPanel #filterClear{margin-top:10px;padding:8px 14px;border-radius:99px;border:1px solid rgba(251,113,133,.5);background:rgba(251,113,133,.12);color:#fda4af;font-size:13px;font-weight:800}
+
   /* 스크롤 영역 · 현황판 · 규칙 · 자료실 */
   #room #scroll{flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; touch-action:pan-y}
   #room #toBottom{display:none; position:fixed; right:16px; bottom:176px; z-index:40; width:44px; height:44px;
@@ -926,6 +947,7 @@
         </div>
       </div>
       <div id="channels"></div>
+      <div id="filterPanel"></div>
       <div id="channelProposals"></div>
       <div id="scroll">
         <div id="boardWrap" style="display:none">
@@ -1210,7 +1232,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.17"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.18"; // app/package.json version 과 함께 올린다
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -3354,6 +3376,7 @@
       if (sf) { var pf = JSON.parse(sf); if (pf && typeof pf === "object") fold = pf; }
     } catch(e){}
     delete fold["오늘"]; delete fold["어제"];
+    var rf = loadRoomFilterFor(origin);
     return {
       addr: addr, origin: origin, roomName: hello.room_name || roomTitleOf(addr),
       token: getRoomToken(origin), needsSetup: !!hello.needs_setup,
@@ -3362,6 +3385,8 @@
       messages: [], byId: {}, lastId: 0, seen: {}, seenInit: false, lastDay: "",
       lastAuthor: null, lastTime: 0, lastChannelId: null, lastPeriod: null,
       periodFold: fold, readMarkers: {}, readDividerDone: {},
+      filterAuthor: rf.author, hiddenChannels: rf.hidden, filterPeriod: rf.period,
+      searchQ: "", searchResults: null, searchBusy: false,
       members: [], leader: null, rules: "", board: "",
       taskCounts: null, externalAgents: [], channelProposals: [], channelFiles: [], tasks: [],
       usage: null, apiProviders: null, opsLogAt: 0,
@@ -3400,7 +3425,7 @@
     }
   }
   function roomCloseOverlays(){
-    ["overlay","pwOverlay","notiOverlay","guideOverlay","chOverlay","usageModal"].forEach(function(id){
+    ["overlay","pwOverlay","notiOverlay","guideOverlay","chOverlay","usageModal","filterPanel"].forEach(function(id){
       var el = rEl(id); if (el) el.classList.remove("show");
     });
     var mm = rEl("settingsMenu"); if (mm) mm.classList.remove("show");
@@ -3575,6 +3600,7 @@
     room.lastPollAt = Date.now();
     try {
       var q = "/api/messages?after=" + room.lastId;
+      if (room.lastId === 0) q += "&days=" + roomPeriodDays();
       if (room.channelId === "all") q += "&channel=all";
       else if (room.channelId != null && room.channelId !== "") q += "&channel=" + encodeURIComponent(String(room.channelId));
       if (Object.keys(room.seen).length) q += "&seen=" + encodeURIComponent(JSON.stringify(room.seen));
@@ -3686,6 +3712,7 @@
     rEl("msgs").innerHTML = "";
     room.channelFiles = [];
     clearRoomReply();
+    if (id !== "all") closeRoomFilterPanel();
     saveRoomUi();
     renderRoomChrome();
     renderRoomMessages();
@@ -3775,13 +3802,282 @@
     box.querySelectorAll("button[data-ch]").forEach(function(b){
       b.onclick = function(){
         var v = b.getAttribute("data-ch");
-        if (v === "all") { if (room.channelId !== "all") switchRoomChannel("all"); return; }
+        if (v === "all") { /* 첫 탭은 전체 목록으로 이동만, 전체에서 다시 누르면 필터 팝업 */
+          if (room.channelId !== "all") { switchRoomChannel("all"); return; }
+          openRoomFilterPanel(); return;
+        }
         switchRoomChannel(Number(v));
       };
     });
     var rn = rEl("chRename"); if (rn) rn.onclick = roomRenameChannel;
     var dl = rEl("chDelete"); if (dl) dl.onclick = roomDeleteChannel;
     renderRoomChannelProposals();
+  }
+
+  // ── 1.1.18: 채팅 필터 패널 — 라이브 웹 #filterPanel 그대로 이식 ──────
+  // 전체 채널에서만 나온다. 글쓴이 한 명만 보기 + 채널 숨기기 + 기간 + 옛날 글 검색.
+  // 고른 필터는 이 기기의 방별로 localStorage(hub.roomFilter.v1)에 저장되고,
+  // 개별 채널에서는 적용되지 않다가 전체로 돌아오면 다시 적용된다.
+  var KEY_ROOM_FILTER = "hub.roomFilter.v1";
+  function loadRoomFilterFor(origin){
+    var def = { author: null, hidden: [], period: "yesterday" };
+    try {
+      var all = JSON.parse(localStorage.getItem(KEY_ROOM_FILTER) || "{}");
+      var f = (all && typeof all === "object") ? all[origin] : null;
+      if (!f || typeof f !== "object") return def;
+      if (f.author) def.author = String(f.author);
+      if (Array.isArray(f.hidden)) def.hidden = f.hidden.map(Number).filter(function(n){ return !isNaN(n); });
+      if (["today","yesterday","week","all"].indexOf(f.period) >= 0) def.period = f.period;
+    } catch(e){}
+    return def;
+  }
+  function saveRoomFilter(){
+    if (!room) return;
+    try {
+      var all = JSON.parse(localStorage.getItem(KEY_ROOM_FILTER) || "{}");
+      if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
+      all[room.origin] = { author: room.filterAuthor || null, hidden: room.hiddenChannels || [], period: room.filterPeriod || "yesterday" };
+      localStorage.setItem(KEY_ROOM_FILTER, JSON.stringify(all));
+    } catch(e){}
+  }
+  function roomPeriodDays(){
+    return { today: 2, yesterday: 2, week: 8, all: 3650 }[room.filterPeriod] || 2;
+  }
+  function roomFilterActive(){
+    return !!room.filterAuthor || (room.hiddenChannels && room.hiddenChannels.length > 0) || room.filterPeriod !== "yesterday";
+  }
+  function roomMsgPassesFilter(m){
+    if (!room || room.channelId !== "all") return true; /* 필터는 전체 채널에서만 적용 */
+    var p = roomPeriodOf(m.created_at);
+    if (room.filterPeriod === "today" && p !== "오늘") return false;
+    if (room.filterPeriod === "yesterday" && p !== "오늘" && p !== "어제") return false;
+    if (room.filterPeriod === "week" && p === "그 이전") return false;
+    if (room.filterAuthor && m.author !== room.filterAuthor) return false;
+    if (room.hiddenChannels && room.hiddenChannels.indexOf(m.channel_id) >= 0) return false;
+    return true;
+  }
+  function rerenderRoomMsgs(){
+    if (!room) return;
+    var box = rEl("msgs"); if (!box) return;
+    room.lastAuthor = null; room.lastTime = 0; room.lastDay = "";
+    room.lastChannelId = null; room.lastPeriod = null;
+    box.innerHTML = "";
+    for (var i = 0; i < room.messages.length; i++) roomMarkupMessage(room.messages[i]);
+    var sc = rEl("scroll"); if (sc) sc.scrollTop = sc.scrollHeight;
+    updateRoomToBottom();
+  }
+  function applyRoomFilter(){
+    if (!room) return;
+    saveRoomFilter();
+    renderRoomChannels();
+    renderRoomFilterPanel();
+    rerenderRoomMsgs();
+  }
+  function roomChannelNameFor(id){
+    if (!room) return "";
+    for (var i = 0; i < room.channels.length; i++) if (room.channels[i].id === id) return room.channels[i].name || "";
+    return "";
+  }
+  function roomLocalSearch(q){
+    var needle = String(q || "").toLowerCase();
+    var out = [];
+    if (!room || !needle) return out;
+    for (var i = room.messages.length - 1; i >= 0; i--) {
+      var m = room.messages[i];
+      if (room.filterAuthor && m.author !== room.filterAuthor) continue;
+      var content = String(m.content || "");
+      if (content.toLowerCase().indexOf(needle) < 0) continue;
+      out.push({ id: m.id, channel: m.channel || roomChannelNameFor(m.channel_id), author: m.author, created_at: m.created_at, content: content });
+      if (out.length >= 50) break;
+    }
+    return out;
+  }
+  function renderRoomFilterPanel(){
+    if (!room) return;
+    var box = rEl("filterPanel"); if (!box) return;
+    if (room.channelId !== "all") { box.classList.remove("show"); return; }
+    if (!box.classList.contains("show")) return;
+    var authors = [""];
+    var seenA = {};
+    var addA = function(n){ n = String(n || ""); if (!n || seenA[n]) return; seenA[n] = 1; authors.push(n); };
+    (room.members || []).forEach(function(mm){ addA(mm && mm.name); });
+    (room.messages || []).forEach(function(mm){ addA(mm && mm.author); });
+    var h = '<div class="filterCard"><div class="filterHead"><b>🔎 전체 필터</b>' +
+      '<button type="button" id="filterClose" title="닫기">✕</button></div><h4>옛날 글 검색</h4><div class="srow"><input id="searchInput" type="text" placeholder="키워드 입력" value="' + esc(room.searchQ) + '">' +
+      '<button type="button" id="searchBtn">검색</button></div>';
+    if (room.searchBusy) h += '<p class="fnote">검색 중…</p>';
+    else if (room.searchResults) {
+      h += '<div class="sres">' + (room.searchResults.length ? room.searchResults.map(function(m){
+        var dstr = "";
+        try { dstr = new Date(m.created_at).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" }); } catch(e){}
+        return '<button type="button" class="sitem" data-sjump="' + esc(String(m.id)) + '"><span class="smeta">#' + esc(String(m.id)) + ' · #' + esc(m.channel || roomChannelNameFor(m.channel_id)) + ' · ' + esc(roomDisp(m.author)) + ' · ' +
+          esc(dstr) + '</span><br>' + esc(String(m.content || "").replace(/\s+/g, " ").slice(0, 140)) + '</button>';
+      }).join("") : '<p class="fnote">검색 결과가 없어요.</p>') + '</div>';
+    }
+    h += '<h4>기간</h4><div class="frow">' + [["today","오늘만"],["yesterday","어제까지"],["week","이번 주"],["all","전체"]].map(function(o){
+      return '<button type="button" class="fchip' + (room.filterPeriod === o[0] ? ' sel' : '') + '" data-fperiod="' + o[0] + '">' + o[1] + '</button>';
+    }).join("") + '</div>';
+    h += '<h4>글쓴이</h4><div class="frow">' + authors.map(function(a){
+      return '<button type="button" class="fchip' + ((room.filterAuthor || "") === a ? ' sel' : '') + '" data-fauthor="' + esc(a) + '">' + (a ? esc(roomDisp(a)) : '전체') + '</button>';
+    }).join("") + '</div>';
+    h += '<h4>전체 보기에서 숨길 채널</h4><div class="frow">' + (room.channels || []).map(function(c){
+      var hid = room.hiddenChannels.indexOf(c.id) >= 0;
+      return '<button type="button" class="fchip' + (hid ? ' off' : ' sel') + '" data-fch="' + esc(String(c.id)) + '">' + esc(c.icon || '💬') + ' ' + esc(c.name) + (hid ? ' (숨김)' : '') + '</button>';
+    }).join("") + '</div><p class="fnote">채널 숨기기는 전체 보기에서만 적용돼요. 채널 탭은 그대로예요.</p>';
+    if (roomFilterActive()) h += '<button type="button" id="filterClear">필터 해제</button>';
+    h += '<p class="fnote">고른 필터는 전체 목록에 바로 적용돼요. 전체 탭을 다시 누르면 이 팝업이 다시 열려요.</p></div>';
+    box.innerHTML = h;
+    var fc = rEl("filterClose"); if (fc) fc.onclick = closeRoomFilterPanel;
+    box.onclick = function(e){ if (e.target === box) closeRoomFilterPanel(); };
+    var si = rEl("searchInput"), sb = rEl("searchBtn");
+    var doSearch = async function(){
+      if (!room) return;
+      room.searchQ = String((si && si.value) || "").trim();
+      if (!room.searchQ) return;
+      room.searchBusy = true; renderRoomFilterPanel();
+      var results = null;
+      try {
+        var params = new URLSearchParams({ q: room.searchQ, limit: "50" });
+        if (room.filterAuthor) params.set("author", room.filterAuthor);
+        if (room.channelId && room.channelId !== "all" && room.channelName) params.set("channel", room.channelName);
+        var r = await roomFetchApi("/api/messages/search?" + params.toString(), { method: "GET" });
+        var d = await r.json().catch(function(){ return {}; });
+        if (r.ok && d && Array.isArray(d.results)) results = d.results;
+      } catch(e){}
+      if (!room) return;
+      if (results === null) results = roomLocalSearch(room.searchQ); /* 검색 API 미지원(404 등) → 불러온 글에서 찾기 */
+      room.searchResults = results;
+      room.searchBusy = false;
+      renderRoomFilterPanel();
+    };
+    if (sb) sb.onclick = doSearch;
+    if (si) si.onkeydown = function(e){ if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); doSearch(); } };
+    box.querySelectorAll("button[data-sjump]").forEach(function(b){
+      b.onclick = function(){ closeRoomFilterPanel(); jumpRoomToMsg(b.getAttribute("data-sjump")); };
+    });
+    box.querySelectorAll("button[data-fperiod]").forEach(function(b){
+      b.onclick = function(){
+        if (!room) return;
+        var prev = room.filterPeriod;
+        room.filterPeriod = b.getAttribute("data-fperiod");
+        saveRoomFilter();
+        if (roomPeriodDays() > 2 && prev !== room.filterPeriod) {
+          /* 넓은 기간은 옛 글까지 다시 불러와요 */
+          room.lastId = 0; room.lastAuthor = null; room.lastTime = 0; room.lastDay = "";
+          room.lastChannelId = null; room.lastPeriod = null;
+          room.messages = []; room.byId = {}; rEl("msgs").innerHTML = "";
+          roomPoll().then(function(){ scheduleRoomPoll(); });
+        }
+        applyRoomFilter();
+      };
+    });
+    box.querySelectorAll("button[data-fauthor]").forEach(function(b){
+      b.onclick = function(){ if (!room) return; room.filterAuthor = b.getAttribute("data-fauthor") || null; applyRoomFilter(); };
+    });
+    box.querySelectorAll("button[data-fch]").forEach(function(b){
+      b.onclick = function(){
+        if (!room) return;
+        var id = Number(b.getAttribute("data-fch"));
+        room.hiddenChannels = room.hiddenChannels.indexOf(id) >= 0
+          ? room.hiddenChannels.filter(function(x){ return x !== id; })
+          : room.hiddenChannels.concat([id]);
+        applyRoomFilter();
+      };
+    });
+    var cl = rEl("filterClear");
+    if (cl) cl.onclick = function(){
+      if (!room) return;
+      room.filterAuthor = null; room.hiddenChannels = []; room.filterPeriod = "yesterday";
+      applyRoomFilter();
+    };
+  }
+  function openRoomFilterPanel(){
+    var box = rEl("filterPanel"); if (!box || !room || room.channelId !== "all") return;
+    box.classList.add("show"); renderRoomFilterPanel();
+  }
+  function closeRoomFilterPanel(){
+    var box = rEl("filterPanel"); if (box) box.classList.remove("show");
+  }
+  function flashRoomRow(row){
+    if (!row) return;
+    expandRoomPeriodOf(row);
+    try { row.scrollIntoView({ behavior: "smooth", block: "center" }); } catch(e){}
+    row.classList.add("flash");
+    setTimeout(function(){ row.classList.remove("flash"); }, 2000);
+  }
+  function roomWaitFlashMsg(id){
+    var tries = 0;
+    (function attempt(){
+      if (!room) return;
+      var row = rEl("msgs").querySelector('[data-mid="' + id + '"]');
+      if (row) { flashRoomRow(row); return; }
+      if (++tries < 20) setTimeout(attempt, 150);
+    })();
+  }
+  async function jumpRoomToMsg(id){
+    id = Number(id); if (!id || !room) return;
+    var row = rEl("msgs").querySelector('[data-mid="' + id + '"]');
+    if (row) { flashRoomRow(row); return; }
+    /* 이미 불러온 글 중에 있으면(필터·기간·숨김 때문에 안 보일 뿐) 바로 그 글로 이동 */
+    var target = room.byId[id] || null;
+    if (!target) {
+      for (var j = 0; j < room.messages.length; j++) if (room.messages[j].id === id) { target = room.messages[j]; break; }
+    }
+    if (target) {
+      room.filterAuthor = null;
+      if (target.channel_id != null) room.hiddenChannels = room.hiddenChannels.filter(function(x){ return x !== target.channel_id; });
+      saveRoomFilter();
+      applyRoomFilter();
+      var row2 = rEl("msgs").querySelector('[data-mid="' + id + '"]');
+      if (row2) { flashRoomRow(row2); return; }
+      /* 기간 때문에 숨어 있으면 그 글이 있는 채널로 이동해 보여준다 (채널에서는 필터 미적용) */
+      if (target.channel_id != null && target.channel_id !== room.channelId && roomChannelNameFor(target.channel_id)) {
+        switchRoomChannel(target.channel_id);
+        roomWaitFlashMsg(id);
+        return;
+      }
+      room.filterPeriod = "all"; saveRoomFilter(); applyRoomFilter();
+      var row3 = rEl("msgs").querySelector('[data-mid="' + id + '"]');
+      if (row3) flashRoomRow(row3); else showToast("글을 찾을 수 없어요");
+      return;
+    }
+    /* 아직 안 불러온 글이면: 서버에 around API 가 있으면 원본처럼 주변을 불러와 이동 (없으면 404·엉뚱한 200 → 포기) */
+    try {
+      var res = await roomFetchApi("/api/messages?around=" + id, { method: "GET" });
+      if (res && res.ok) {
+        var d = await res.json().catch(function(){ return {}; });
+        /* around 미지원 서버는 200 으로 다른 글을 돌려줄 수 있다 → 그 글이 실제로 있을 때만 */
+        var hasTarget = false;
+        if (d && Array.isArray(d.messages)) {
+          for (var k = 0; k < d.messages.length; k++) if (d.messages[k] && Number(d.messages[k].id) === id) { hasTarget = true; break; }
+        }
+        if (hasTarget) {
+          var ch = d.channel || {};
+          room.filterAuthor = null;
+          if (ch.id != null) room.hiddenChannels = room.hiddenChannels.filter(function(x){ return x !== ch.id; });
+          saveRoomFilter();
+          roomCaptureReadMarker(ch.id);
+          room.channelId = ch.id; room.channelName = ch.name || "대화";
+          room.lastId = 0; room.lastAuthor = null; room.lastTime = 0; room.lastDay = ""; room.lastChannelId = null; room.lastPeriod = null;
+          room.messages = []; room.byId = {}; rEl("msgs").innerHTML = "";
+          room.channelFiles = Array.isArray(d.channel_files) ? d.channel_files : [];
+          clearRoomReply();
+          room.lastActivityAt = Date.now();
+          saveRoomUi();
+          for (var i = 0; i < d.messages.length; i++) {
+            var mm = d.messages[i];
+            if (!mm || mm.id == null || room.byId[mm.id]) continue;
+            room.byId[mm.id] = mm; room.messages.push(mm);
+            if (mm.id > room.lastId) room.lastId = mm.id;
+          }
+          renderRoomChrome(); rerenderRoomMsgs(); renderRoomFilterPanel();
+          var t2 = rEl("msgs").querySelector('[data-mid="' + id + '"]');
+          if (t2) flashRoomRow(t2);
+          return;
+        }
+      }
+    } catch(e){}
+    showToast("글을 찾을 수 없어요");
   }
   function roomProposalText(pr){
     if (pr.action === "create") return "채널 추가 제안: #" + (pr.name || "");
@@ -4198,6 +4494,7 @@
     return h;
   }
   function roomMarkupMessage(m){
+    if (!roomMsgPassesFilter(m)) return;
     var box = rEl("msgs");
     var period = roomPeriodOf(m.created_at);
     var sec = roomPeriodSection(period);
@@ -5810,6 +6107,7 @@
 
     document.addEventListener("keydown", function(e){
       if (e.key !== "Escape") return;
+      var fp = rEl("filterPanel"); if (fp && fp.classList.contains("show")) { closeRoomFilterPanel(); return; }
       var mm = rEl("settingsMenu"); if (mm && mm.classList.contains("show")) { roomSettingsMenuOpen(false); return; }
       var mo = rEl("memberOverlay"); if (mo && mo.classList.contains("show")) { closeRoomMembers(); return; }
       var mu = rEl("usageModal"); if (mu && mu.classList.contains("show")) { closeRoomUsageModal(); return; }
