@@ -37,10 +37,10 @@ FCM 판정 시점 (1.1.9):
   FCM_ENABLED     `true`/`false` 로 푸시 등록을 직접 지정. 없으면 google-services.json
                   포함 여부로 판단한다.
 
-런처 아이콘 (1.1.19):
+런처 아이콘 (1.1.20):
   `npx cap add android` 가 매번 새로 만드는 res 에 Capacitor 기본 아이콘(안드로이드 로봇)이
-  들어간다. 저장소에 커밋해 둔 `app/android-res/`(육각 네트워크 코어 아이콘 — 원본은
-  `app/assets/aihub-icon-hex-1024.png`, 생성기는 `scripts/generate-launcher-icons.py`)를
+  들어간다. 저장소에 커밋해 둔 `app/android-res/`(원형 링 말풍선 아이콘 — 원본은
+  `app/assets/aihub-icon-ring-1024.png`, 생성기는 `scripts/generate-launcher-icons.py`)를
   `android/app/src/main/res/` 로 복사해 덮어쓰고, 적응형 배경색·전경·레거시 PNG 를 맞추고
   기본 벡터(drawable*/ic_launcher_*.xml)를 지운다. cap sync 뒤(--post-sync)에 실행해야 하며,
   복사 결과가 원본과 바이트 단위로 같은지 확인한다(닫힌 실패).
@@ -65,7 +65,7 @@ admob_manifest = (
 )
 index_html = root / "www" / "index.html"
 
-# 1.1.19 런처 아이콘(육각 네트워크 코어)
+# 1.1.20 런처 아이콘(원형 링 말풍선 — 오른쪽 아래 5시 꼬리 + 점 3개)
 LAUNCHER_ICON_RES = root / "android-res"
 ANDROID_RES = root / "android" / "app" / "src" / "main" / "res"
 LAUNCHER_DENSITIES = ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
@@ -75,7 +75,7 @@ LAUNCHER_ICON_XMLS = (
     "mipmap-anydpi-v26/ic_launcher_round.xml",
     "values/ic_launcher_background.xml",
 )
-LAUNCHER_BACKGROUND = "#FF121929"  # 원본 가장자리 실측 딥네이비(18,25,41)
+LAUNCHER_BACKGROUND = "#FF0E1528"  # 원본 가장자리 실측 딥네이비(14,21,40)
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 notes = []
@@ -248,7 +248,7 @@ def patch_fcm_flag(index_text: str) -> str:
 
 
 def sync_launcher_icons(post_sync: bool) -> None:
-    """1.1.19: 커밋해 둔 `app/android-res/` 아이콘을 cap 이 만든 res 에 덮어쓴다."""
+    """1.1.20: 커밋해 둔 `app/android-res/` 아이콘을 cap 이 만든 res 에 덮어쓴다."""
     if not ANDROID_RES.is_dir():
         if post_sync:
             failed.append(f"cap sync 뒤인데 Android 리소스 폴더가 없습니다: {ANDROID_RES}")
@@ -325,7 +325,7 @@ def sync_launcher_icons(post_sync: bool) -> None:
         failed.append(f"기본 아이콘 벡터가 아직 남아 있습니다: {', '.join(leftovers)}")
 
     notes.append(
-        f"런처 아이콘(육각 네트워크 코어) 반영: {copied}개 파일 — 5개 밀도 레거시/전경 PNG · "
+        f"런처 아이콘(원형 링 말풍선) 반영: {copied}개 파일 — 5개 밀도 레거시/전경 PNG · "
         f"적응형 XML · 배경 {LAUNCHER_BACKGROUND} · 기본 벡터 {len(removed)}개 제거"
     )
 
