@@ -1244,7 +1244,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.21"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.22"; // app/package.json version 과 함께 올린다
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -3831,6 +3831,35 @@
   // 고른 필터는 이 기기의 방별로 localStorage(hub.roomFilter.v1)에 저장되고,
   // 개별 채널에서는 적용되지 않다가 전체로 돌아오면 다시 적용된다.
   var KEY_ROOM_FILTER = "hub.roomFilter.v1";
+  // 1.1.22: 숨김 채널 id 는 저장·칩 표시·메시지 필터가 모두 같은 타입으로 비교해야 한다.
+  // 숫자 문자열은 Number 로 정규화하고, 숫자가 아닌 특수 문자 id 는 문자열 그대로 둔다.
+  function roomFilterId(v){
+    if (typeof v === "number") return isFinite(v) ? v : null;
+    if (typeof v === "string") {
+      var s = v.trim();
+      if (!s) return null;
+      var n = Number(s);
+      return isFinite(n) ? n : s;
+    }
+    return null;
+  }
+  function roomFilterIds(list){
+    if (!Array.isArray(list)) return [];
+    var out = [], seen = {};
+    for (var i = 0; i < list.length; i++) {
+      var id = roomFilterId(list[i]);
+      if (id === null) continue;
+      var k = (typeof id) + ":" + String(id);
+      if (seen[k]) continue;
+      seen[k] = 1; out.push(id);
+    }
+    return out;
+  }
+  function roomHiddenHas(id){
+    var nid = roomFilterId(id);
+    if (nid === null || !room) return false;
+    return roomFilterIds(room.hiddenChannels).indexOf(nid) >= 0;
+  }
   function loadRoomFilterFor(origin){
     var def = { author: null, hidden: [], period: "yesterday" };
     try {
@@ -3838,7 +3867,7 @@
       var f = (all && typeof all === "object") ? all[origin] : null;
       if (!f || typeof f !== "object") return def;
       if (f.author) def.author = String(f.author);
-      if (Array.isArray(f.hidden)) def.hidden = f.hidden.map(Number).filter(function(n){ return !isNaN(n); });
+      if (Array.isArray(f.hidden)) def.hidden = roomFilterIds(f.hidden);
       if (["today","yesterday","week","all"].indexOf(f.period) >= 0) def.period = f.period;
     } catch(e){}
     return def;
@@ -3846,9 +3875,10 @@
   function saveRoomFilter(){
     if (!room) return;
     try {
+      room.hiddenChannels = roomFilterIds(room.hiddenChannels);
       var all = JSON.parse(localStorage.getItem(KEY_ROOM_FILTER) || "{}");
       if (!all || typeof all !== "object" || Array.isArray(all)) all = {};
-      all[room.origin] = { author: room.filterAuthor || null, hidden: room.hiddenChannels || [], period: room.filterPeriod || "yesterday" };
+      all[room.origin] = { author: room.filterAuthor || null, hidden: room.hiddenChannels, period: room.filterPeriod || "yesterday" };
       localStorage.setItem(KEY_ROOM_FILTER, JSON.stringify(all));
     } catch(e){}
   }
@@ -3856,7 +3886,7 @@
     return { today: 2, yesterday: 2, week: 8, all: 3650 }[room.filterPeriod] || 2;
   }
   function roomFilterActive(){
-    return !!room.filterAuthor || (room.hiddenChannels && room.hiddenChannels.length > 0) || room.filterPeriod !== "yesterday";
+    return !!room.filterAuthor || roomFilterIds(room.hiddenChannels).length > 0 || room.filterPeriod !== "yesterday";
   }
   function roomMsgPassesFilter(m){
     if (!room || room.channelId !== "all") return true; /* 필터는 전체 채널에서만 적용 */
@@ -3865,7 +3895,7 @@
     if (room.filterPeriod === "yesterday" && p !== "오늘" && p !== "어제") return false;
     if (room.filterPeriod === "week" && p === "그 이전") return false;
     if (room.filterAuthor && m.author !== room.filterAuthor) return false;
-    if (room.hiddenChannels && room.hiddenChannels.indexOf(m.channel_id) >= 0) return false;
+    if (roomHiddenHas(m.channel_id)) return false;
     return true;
   }
   function rerenderRoomMsgs(){
@@ -3875,11 +3905,13 @@
     room.lastChannelId = null; room.lastPeriod = null;
     box.innerHTML = "";
     for (var i = 0; i < room.messages.length; i++) roomMarkupMessage(room.messages[i]);
+    if (!room.messages.length) renderRoomEmpty();
     var sc = rEl("scroll"); if (sc) sc.scrollTop = sc.scrollHeight;
     updateRoomToBottom();
   }
   function applyRoomFilter(){
     if (!room) return;
+    room.hiddenChannels = roomFilterIds(room.hiddenChannels);
     saveRoomFilter();
     renderRoomChannels();
     renderRoomFilterPanel();
@@ -3933,7 +3965,7 @@
       return '<button type="button" class="fchip' + ((room.filterAuthor || "") === a ? ' sel' : '') + '" data-fauthor="' + esc(a) + '">' + (a ? esc(roomDisp(a)) : '전체') + '</button>';
     }).join("") + '</div>';
     h += '<h4>전체 보기에서 숨길 채널</h4><div class="frow">' + (room.channels || []).map(function(c){
-      var hid = room.hiddenChannels.indexOf(c.id) >= 0;
+      var hid = roomHiddenHas(c.id);
       return '<button type="button" class="fchip' + (hid ? ' off' : ' sel') + '" data-fch="' + esc(String(c.id)) + '">' + esc(c.icon || '💬') + ' ' + esc(c.name) + (hid ? ' (숨김)' : '') + '</button>';
     }).join("") + '</div><p class="fnote">채널 숨기기는 전체 보기에서만 적용돼요. 채널 탭은 그대로예요.</p>';
     if (roomFilterActive()) h += '<button type="button" id="filterClear">필터 해제</button>';
@@ -3989,7 +4021,9 @@
     box.querySelectorAll("button[data-fch]").forEach(function(b){
       b.onclick = function(){
         if (!room) return;
-        var id = Number(b.getAttribute("data-fch"));
+        var id = roomFilterId(b.getAttribute("data-fch"));
+        if (id === null) return;
+        room.hiddenChannels = roomFilterIds(room.hiddenChannels);
         room.hiddenChannels = room.hiddenChannels.indexOf(id) >= 0
           ? room.hiddenChannels.filter(function(x){ return x !== id; })
           : room.hiddenChannels.concat([id]);
@@ -4037,7 +4071,7 @@
     }
     if (target) {
       room.filterAuthor = null;
-      if (target.channel_id != null) room.hiddenChannels = room.hiddenChannels.filter(function(x){ return x !== target.channel_id; });
+      if (target.channel_id != null) { var tcid = roomFilterId(target.channel_id); room.hiddenChannels = roomFilterIds(room.hiddenChannels).filter(function(x){ return x !== tcid; }); }
       saveRoomFilter();
       applyRoomFilter();
       var row2 = rEl("msgs").querySelector('[data-mid="' + id + '"]');
@@ -4066,7 +4100,7 @@
         if (hasTarget) {
           var ch = d.channel || {};
           room.filterAuthor = null;
-          if (ch.id != null) room.hiddenChannels = room.hiddenChannels.filter(function(x){ return x !== ch.id; });
+          if (ch.id != null) { var cid2 = roomFilterId(ch.id); room.hiddenChannels = roomFilterIds(room.hiddenChannels).filter(function(x){ return x !== cid2; }); }
           saveRoomFilter();
           roomCaptureReadMarker(ch.id);
           room.channelId = ch.id; room.channelName = ch.name || "대화";
@@ -4508,6 +4542,11 @@
   function roomMarkupMessage(m){
     if (!roomMsgPassesFilter(m)) return;
     var box = rEl("msgs");
+    if (box) {
+      // 1.1.22: 메시지가 그려지면 남아 있던 빈 안내를 전부 지운다(첫 보내기·폴링 포함).
+      var emptyNodes = box.querySelectorAll(".rm-empty");
+      for (var eni = 0; eni < emptyNodes.length; eni++) if (emptyNodes[eni].parentNode) emptyNodes[eni].parentNode.removeChild(emptyNodes[eni]);
+    }
     var period = roomPeriodOf(m.created_at);
     var sec = roomPeriodSection(period);
     sec.dataset.count = String((+sec.dataset.count || 0) + 1);
@@ -4574,9 +4613,20 @@
     if (anyImg) anyImg.onload = function(){ var sc = rEl("scroll"); if (sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 500) sc.scrollTop = sc.scrollHeight; };
   }
   function renderRoomEmpty(){
+    var box = rEl("msgs"); if (!box) return;
+    // 1.1.22: 폴링·채널 전환·재렌더가 겹쳐도 빈 안내는 항상 최대 1개만 남긴다.
+    var old = box.querySelectorAll(".rm-empty");
+    if (box.querySelector(".row")) {
+      for (var i = 0; i < old.length; i++) if (old[i].parentNode) old[i].parentNode.removeChild(old[i]);
+      return;
+    }
+    if (old.length) {
+      for (var j = 1; j < old.length; j++) if (old[j].parentNode) old[j].parentNode.removeChild(old[j]);
+      return;
+    }
     var e = document.createElement("div");
     e.className = "rm-empty"; e.textContent = t("roomEmpty");
-    var box = rEl("msgs"); if (box) box.appendChild(e);
+    box.appendChild(e);
   }
   function renderRoomMessages(){
     if (!room) return;
@@ -4598,8 +4648,6 @@
       room.byId[m.id] = m;
       room.messages.push(m);
       if (m.id > room.lastId) room.lastId = m.id;
-      var empty = rEl("msgs").querySelector(".rm-empty");
-      if (empty && empty.parentNode) empty.parentNode.removeChild(empty);
       roomMarkupMessage(m);
       added++;
     }
