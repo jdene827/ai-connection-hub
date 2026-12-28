@@ -34,13 +34,27 @@ CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들�
      `android:usesCleartextTraffic="false"` 를 넣고 두 xml 을 만든다.
      로컬 모드 API 키(localStorage)가 클라우드 백업으로 새지 않게 하고, http cleartext 도 막는다.
 
-3) targetSdk/compileSdk 36 (1.1.9)
+3) targetSdk/compileSdk 36 (1.1.9) · minSdk 23 (1.1.24)
    * `android/variables.gradle` 의 compileSdkVersion·targetSdkVersion 을 36 으로 바꾼다.
+   * 1.1.24: `user-messaging-platform:4.0.0` 이 minSdk 23 이상을 요구해 템플릿 기본
+     minSdkVersion 22 를 23 으로 올린다(그보다 높으면 그대로 둠).
 
 4) styles.xml 테마 배경 (1.1.10)
    * `android/app/src/main/res/values/styles.xml` 의 `AppTheme.NoActionBar` 에
      `android:windowBackground`·`android:statusBarColor`·`android:navigationBarColor` 를
      `#0b0e1a` 로 넣는다(DayNight 테마의 밝은 모드 흰 창 배경 방지).
+
+5) Google UMP 동의 (1.1.24)
+   * `android/app/build.gradle` 에 `implementation "com.google.android.ump:user-messaging-platform:4.0.0"`
+     를 넣고 `proguard-rules.pro` 에 keep 규칙을 추가한다(이미 있으면 건너뜀).
+   * MainActivity 에 UMP 브리지(`window.AIHubConsent`)를 넣는다:
+     `requestConsent()` → `UserMessagingPlatform` 동의 정보 갱신 + `loadAndShowConsentFormIfRequired`
+     (동의가 필요한 EEA·영국·스위스에서만 양식 표시), `getConsentState()` →
+     `{finished, canRequestAds, privacyOptionsRequired, privacyFormRunning, privacyFormDoneCount}`,
+     `showPrivacyOptions()` → `UserMessagingPlatform.showPrivacyOptionsForm`.
+     앱 셸 페이지에서만 동작하고, 광고 초기화·요청은 JS 가 canRequestAds === true 일 때만 한다.
+     (UMP 애드몹 플러그인 6.x 에는 canRequestAds·privacyOptionsRequired·showPrivacyOptionsForm 이
+     없어서 네이티브로 직접 연결한다. Java 소스는 익명 클래스만 쓴다.)
 
 동작:
   * `android/` 가 없으면 1 로 끝나 빌드를 멈춘다.
@@ -54,6 +68,9 @@ import sys
 MARKER = "// ==== AI Hub back/exit patch (auto-injected: app/scripts/patch_main_activity.py) ===="
 DEFAULT_APP_ID = "com.jdene.aiconnectionhub"
 TARGET_SDK = 36
+# 1.1.24: com.google.android.ump:user-messaging-platform:4.0.0 은 minSdk 23 이상이 필요하다
+# (Capacitor 6 템플릿 기본값은 22). 23 보다 낮을 때만 올린다.
+MIN_SDK_UMP = 23
 
 # Java 소스는 ASCII 로만 둔다(빌드 러너 로캘과 무관하게 javac 인코딩 문제를 없애기 위해).
 # 한국어 문구는 \\uXXXX 유니코드 이스케이프로 넣는다 — javac 가 토큰화 전에 풀어 준다.
@@ -64,6 +81,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -90,6 +108,11 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import com.google.android.ump.ConsentForm;
+import com.google.android.ump.ConsentInformation;
+import com.google.android.ump.ConsentRequestParameters;
+import com.google.android.ump.FormError;
+import com.google.android.ump.UserMessagingPlatform;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -98,6 +121,7 @@ import java.util.Locale;
 import java.util.Set;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 __MARKER__
 // The room (https://<room>.workers.dev) is opened as an external URL inside the WebView,
@@ -127,6 +151,20 @@ public class MainActivity extends BridgeActivity {
     private AlertDialog exitDialog;
     private final Set<String> allowedRoomOrigins = Collections.synchronizedSet(new HashSet<String>());
     private String shellOrigin = "";
+
+    // 1.1.24: Google UMP consent (EEA / UK / Switzerland). Ads are requested only after
+    // canRequestAds() is true. Marked volatile because the JS bridge thread reads the state
+    // while the UI thread updates it.
+    private static final String CONSENT_TAG = "AIHubConsent";
+    private volatile ConsentInformation consentInformation;
+    private final Object consentLock = new Object();
+    private boolean consentGathering = false;
+    private boolean consentAttempted = false;
+    private volatile boolean consentFinished = false;
+    private volatile boolean consentCanRequestAds = false;
+    private volatile boolean consentPrivacyOptionsRequired = false;
+    private volatile boolean privacyFormRunning = false;
+    private volatile int privacyFormDoneCount = 0;
 
     // 1.1.10 window insets (px). Updated by the OnApplyWindowInsetsListener on the root.
     private int statusBarTopPx = 0;
@@ -198,10 +236,138 @@ public class MainActivity extends BridgeActivity {
         String appUrl = bridge.getAppUrl();
         shellOrigin = originOf(Uri.parse(appUrl == null ? "" : appUrl));
         webView.addJavascriptInterface(new RoomOriginsInterface(webView), "AIHubNative");
+        webView.addJavascriptInterface(new ConsentInterface(webView), "AIHubConsent");
         BridgeWebViewClient existing = bridge.getWebViewClient();
         if (existing != null) {
             webView.setWebViewClient(new AllowedNavigationClient(existing, this));
         }
+    }
+
+    // ------------------------------------------------------------------
+    // 1.1.24 UMP consent: refresh consent info at start and show Google's official form only
+    // where consent is required (EEA / UK / Switzerland). Korea / US etc. finish right away with
+    // canRequestAds() = true and no form. The shell asks for this state through the AIHubConsent
+    // bridge before it initializes AdMob or requests any ad.
+    // ------------------------------------------------------------------
+    private ConsentInformation consentInfo() {
+        ConsentInformation info = consentInformation;
+        if (info == null) {
+            info = UserMessagingPlatform.getConsentInformation(getApplicationContext());
+            consentInformation = info;
+        }
+        return info;
+    }
+
+    private void refreshConsentState(ConsentInformation info) {
+        consentCanRequestAds = info.canRequestAds();
+        consentPrivacyOptionsRequired = info.getPrivacyOptionsRequirementStatus()
+                == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
+    }
+
+    // Only the app shell page may drive consent / privacy options; room pages loaded in the same
+    // WebView are ignored. Called on the UI thread.
+    private boolean isShellPage(WebView webView) {
+        if (webView == null || shellOrigin.isEmpty()) {
+            return false;
+        }
+        String current = webView.getUrl();
+        return current != null && shellOrigin.equals(originOf(Uri.parse(current)));
+    }
+
+    // Runs on the UI thread (the UMP SDK needs the foreground Activity).
+    private void startConsentFlow() {
+        synchronized (consentLock) {
+            if (consentGathering || consentAttempted) {
+                return;
+            }
+            consentGathering = true;
+            consentAttempted = true;
+            consentFinished = false;
+        }
+        final ConsentInformation info = consentInfo();
+        ConsentRequestParameters params = new ConsentRequestParameters.Builder().build();
+        info.requestConsentInfoUpdate(
+                this,
+                params,
+                new ConsentInformation.OnConsentInfoUpdateSuccessListener() {
+                    @Override
+                    public void onConsentInfoUpdateSuccess() {
+                        // Stored consent or a non-target region may already allow ads.
+                        refreshConsentState(info);
+                        UserMessagingPlatform.loadAndShowConsentFormIfRequired(
+                                MainActivity.this,
+                                new ConsentForm.OnConsentFormDismissedListener() {
+                                    @Override
+                                    public void onConsentFormDismissed(FormError formError) {
+                                        if (formError != null) {
+                                            Log.w(CONSENT_TAG, "Consent form failed: "
+                                                    + formError.getErrorCode() + " " + formError.getMessage());
+                                        }
+                                        refreshConsentState(info);
+                                        synchronized (consentLock) {
+                                            consentGathering = false;
+                                        }
+                                        consentFinished = true;
+                                    }
+                                });
+                    }
+                },
+                new ConsentInformation.OnConsentInfoUpdateFailureListener() {
+                    @Override
+                    public void onConsentInfoUpdateFailure(FormError requestError) {
+                        Log.w(CONSENT_TAG, "Consent info update failed: "
+                                + requestError.getErrorCode() + " " + requestError.getMessage());
+                        // Keep whatever the SDK stored from earlier sessions. Without a fresh answer
+                        // the privacy options requirement is unknown, so keep that entry hidden.
+                        refreshConsentState(info);
+                        consentPrivacyOptionsRequired = false;
+                        synchronized (consentLock) {
+                            consentGathering = false;
+                            consentAttempted = false; // allow a retry on the next request
+                        }
+                        consentFinished = true;
+                    }
+                });
+    }
+
+    // Settings -> "Privacy options": only offered when privacyOptionsRequired is true.
+    private void showPrivacyOptionsForm() {
+        synchronized (consentLock) {
+            if (privacyFormRunning) {
+                return;
+            }
+            privacyFormRunning = true;
+        }
+        final ConsentInformation info = consentInfo();
+        UserMessagingPlatform.showPrivacyOptionsForm(
+                this,
+                new ConsentForm.OnConsentFormDismissedListener() {
+                    @Override
+                    public void onConsentFormDismissed(FormError formError) {
+                        if (formError != null) {
+                            Log.w(CONSENT_TAG, "Privacy options form failed: "
+                                    + formError.getErrorCode() + " " + formError.getMessage());
+                        }
+                        refreshConsentState(info);
+                        consentFinished = true;
+                        privacyFormRunning = false;
+                        privacyFormDoneCount = privacyFormDoneCount + 1;
+                    }
+                });
+    }
+
+    private String consentStateJson() {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("finished", consentFinished);
+            out.put("canRequestAds", consentCanRequestAds);
+            out.put("privacyOptionsRequired", consentPrivacyOptionsRequired);
+            out.put("privacyFormRunning", privacyFormRunning);
+            out.put("privacyFormDoneCount", privacyFormDoneCount);
+        } catch (Exception ignored) {
+            // org.json on Android does not throw for these primitive values.
+        }
+        return out.toString();
     }
 
     private static String originOf(Uri uri) {
@@ -317,6 +483,47 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
             });
+        }
+    }
+
+    // JS bridge for UMP consent (1.1.24). requestConsent / showPrivacyOptions check the page
+    // origin on the UI thread; getConsentState is a read-only snapshot for the shell.
+    public final class ConsentInterface {
+        private final WebView webView;
+
+        ConsentInterface(WebView webView) {
+            this.webView = webView;
+        }
+
+        @JavascriptInterface
+        public void requestConsent() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isShellPage(webView)) {
+                        return;
+                    }
+                    startConsentFlow();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void showPrivacyOptions() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isShellPage(webView)) {
+                        return;
+                    }
+                    showPrivacyOptionsForm();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getConsentState() {
+            return consentStateJson();
         }
     }
 
@@ -611,6 +818,24 @@ REQUIRED_TOKENS = (
     "shouldOverrideUrlLoading",
     "openExternally",
     "allowedRoomOrigins",
+    # 1.1.24 UMP consent
+    "AIHubConsent",
+    "requestConsent",
+    "showPrivacyOptions",
+    "getConsentState",
+    "import com.google.android.ump.UserMessagingPlatform;",
+    "import com.google.android.ump.ConsentInformation;",
+    "import com.google.android.ump.ConsentRequestParameters;",
+    "import com.google.android.ump.ConsentForm;",
+    "import com.google.android.ump.FormError;",
+    "loadAndShowConsentFormIfRequired",
+    "showPrivacyOptionsForm",
+    "getPrivacyOptionsRequirementStatus",
+    "PrivacyOptionsRequirementStatus.REQUIRED",
+    "canRequestAds()",
+    "consentStateJson",
+    "privacyFormDoneCount",
+    "import org.json.JSONObject;",
 )
 
 # 화면에 보이는 한국어가 그대로(비ASCII) 들어가지 않았는지 확인한다.
@@ -723,12 +948,31 @@ def patch_android_sdk(app_root: pathlib.Path) -> bool:
     text = variables.read_text(encoding="utf-8")
     new_text, c1 = re.subn(r"(compileSdkVersion\s*=\s*)\d+", r"\g<1>" + str(TARGET_SDK), text)
     new_text, c2 = re.subn(r"(targetSdkVersion\s*=\s*)\d+", r"\g<1>" + str(TARGET_SDK), new_text)
+
+    # 1.1.24: UMP 4.0.0 은 minSdk 23 이상이다. 템플릿의 22 를 23 으로 올린다(그보다 높으면 그대로).
+    min_sdk_changed = [False]
+
+    def _raise_min_sdk(match: re.Match[str]) -> str:
+        if int(match.group(2)) < MIN_SDK_UMP:
+            min_sdk_changed[0] = True
+            return match.group(1) + str(MIN_SDK_UMP)
+        return match.group(0)
+
+    new_text = re.sub(r"(minSdkVersion\s*=\s*)(\d+)", _raise_min_sdk, new_text)
+    if min_sdk_changed[0]:
+        log(f"variables.gradle minSdkVersion → {MIN_SDK_UMP} (UMP 4.0.0 요구)")
+
     # Capacitor 템플릿이 rootProject.ext.* 변수 대신 직접 적은 경우(app/build.gradle)도 맞춘다.
     app_gradle = app_root / "android" / "app" / "build.gradle"
     if app_gradle.is_file():
         gtext = app_gradle.read_text(encoding="utf-8")
         gnew, g1 = re.subn(r"(compileSdk\s+)\d+", r"\g<1>" + str(TARGET_SDK), gtext)
         gnew, g2 = re.subn(r"(targetSdk\s+)\d+", r"\g<1>" + str(TARGET_SDK), gnew)
+        gnew = re.sub(
+            r"(minSdk\s+)(\d+)",
+            lambda m: m.group(1) + str(max(int(m.group(2)), MIN_SDK_UMP)),
+            gnew,
+        )
         if gnew != gtext:
             app_gradle.write_text(gnew, encoding="utf-8")
             log(f"app/build.gradle SDK 직접 값 보정 (compileSdk {g1}, targetSdk {g2})")
@@ -744,7 +988,11 @@ def patch_android_sdk(app_root: pathlib.Path) -> bool:
     if f"compileSdkVersion = {TARGET_SDK}" not in new_text or f"targetSdkVersion = {TARGET_SDK}" not in new_text:
         print("[patch-main-activity][실패] variables.gradle SDK 36 반영 확인 실패", file=sys.stderr)
         return False
-    log(f"Android SDK compileSdk/targetSdk = {TARGET_SDK} 적용")
+    min_match = re.search(r"minSdkVersion\s*=\s*(\d+)", new_text)
+    if min_match and int(min_match.group(1)) < MIN_SDK_UMP:
+        print("[patch-main-activity][실패] minSdkVersion 이 UMP 4.0.0 요구(23)보다 낮습니다.", file=sys.stderr)
+        return False
+    log(f"Android SDK compileSdk/targetSdk = {TARGET_SDK}, minSdkVersion >= {MIN_SDK_UMP} 적용")
     return True
 
 
@@ -787,8 +1035,49 @@ def patch_styles(app_root: pathlib.Path) -> bool:
     return True
 
 
+UMP_MARKER = "// ==== AIHub UMP consent (auto-injected: app/scripts/patch_main_activity.py) ===="
+UMP_DEPENDENCY = 'implementation "com.google.android.ump:user-messaging-platform:4.0.0"'
+UMP_PROGUARD_RULE = "-keep class com.google.android.ump.** { *; }  // AIHub UMP consent"
+
+
+def patch_ump_dependency(app_root: pathlib.Path) -> bool:
+    """1.1.24: UMP SDK(user-messaging-platform:4.0.0)를 app/build.gradle 의존성에 넣는다.
+
+    @capacitor-community/admob 6.x 에는 canRequestAds·privacyOptionsRequired·
+    showPrivacyOptionsForm API 가 없어 MainActivity 에서 UMP 를 직접 호출한다. AdMob 플러그인의
+    play-services-ads-lite 가 가져오는 UMP 3.0.0보다 높은 4.0.0이 선택되며, 4.0.0 에는 플러그
+    인이 쓰는 예전 API(getConsentStatus·isConsentFormAvailable·loadConsentForm)도 남아 있다.
+    """
+    gradle = app_root / "android" / "app" / "build.gradle"
+    if not gradle.is_file():
+        print(f"[patch-main-activity][실패] app/build.gradle 이 없습니다: {gradle}", file=sys.stderr)
+        return False
+    text = gradle.read_text(encoding="utf-8")
+    if "com.google.android.ump:user-messaging-platform" not in text:
+        match = re.search(r"dependencies\s*\{", text)
+        if not match:
+            print("[patch-main-activity][실패] app/build.gradle 에서 dependencies { 를 찾지 못했습니다.", file=sys.stderr)
+            return False
+        block = "\n    " + UMP_MARKER + "\n    " + UMP_DEPENDENCY
+        text = text[: match.end()] + block + text[match.end():]
+        gradle.write_text(text, encoding="utf-8")
+        log("app/build.gradle 에 UMP user-messaging-platform:4.0.0 의존성 추가")
+    written = gradle.read_text(encoding="utf-8")
+    if UMP_DEPENDENCY not in written:
+        print("[patch-main-activity][실패] UMP 의존성이 app/build.gradle 에 들어가지 않았습니다.", file=sys.stderr)
+        return False
+
+    proguard = app_root / "android" / "app" / "proguard-rules.pro"
+    if proguard.is_file():
+        ptext = proguard.read_text(encoding="utf-8")
+        if UMP_PROGUARD_RULE not in ptext:
+            proguard.write_text(ptext.rstrip("\n") + "\n" + UMP_PROGUARD_RULE + "\n", encoding="utf-8")
+            log("proguard-rules.pro 에 UMP keep 규칙 추가")
+    return True
+
+
 def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
-    """MainActivity·매니페스트·SDK 를 패치한다. 성공하면 0."""
+    """MainActivity·매니페스트·SDK·UMP 를 패치한다. 성공하면 0."""
     root = pathlib.Path(__file__).resolve().parent.parent  # app/
     app_root = app_root or root
 
@@ -841,13 +1130,15 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        log(f"MainActivity 뒤로가기·종료확인·내비게이션 가드·인셋 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
+        log(f"MainActivity 뒤로가기·종료확인·내비게이션 가드·인셋·UMP 동의 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
 
     if not patch_manifest_security(app_root):
         return 1
     if not patch_android_sdk(app_root):
         return 1
     if not patch_styles(app_root):
+        return 1
+    if not patch_ump_dependency(app_root):
         return 1
     return 0
 
