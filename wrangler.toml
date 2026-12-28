@@ -28,3 +28,10 @@ binding = "AI"
 #   방 비밀번호를 잊었을 때(복구): RESET_PASSWORD 에 새 비밀번호(6자 이상)를 넣으면 다음 요청 때
 #   한 번만 그 값으로 초기화된다(메시지·멤버·파일 유지). 로그인 후에는 RESET_PASSWORD 를 지운다.
 #   RESET_PASSWORD=reset 이면 비밀번호를 비워 다음 접속자가 첫 설정 화면에서 새로 정한다.
+#
+# 앱 푸시 중계(기본값으로 동작): 앱에서 알림을 켜면(등록된 FCM 기기 토큰이 있으면) 새 메시지 저장 시
+#   기본 무료 중계 Worker 로 "새 메시지" 신호만 보낸다 (본문·작성자 미전송).
+#   기본값: https://aihub-push-relay.lastgoose7.workers.dev/v1/notify
+#   끄려면 변수/시크릿 PUSH_RELAY_URL = "off" (또는 빈 문자열). 다른 중계 주소로 바꿀 수도 있다.
+#   (선택) PUSH_RELAY_KEY — 중계의 RELAY_APP_KEY 와 같은 값이면 X-Relay-Key 헤더로 보낸다.
+#   중계 서버 코드·배포 가이드: push-relay/README.md

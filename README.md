@@ -146,25 +146,27 @@ npx wrangler deploy
 
 ## 앱 푸시 알림 (FCM)
 
-안드로이드 앱 푸시는 **방 주인마다 자기 Firebase(무료)**를 쓰는 구조입니다. Firebase 프로젝트를
-만들어 Android 앱(패키지명 `com.jdene.aiconnectionhub`)을 추가하고, `google-services.json`을
-앱 빌드에 포함시킨 뒤, 서비스 계정 키 JSON을 방 🔔 알림 설정 > 앱 푸시(FCM)에 등록하면 됩니다.
-스토어 앱은 배포자가 빌드에 포함한 Firebase로만 푸시를 받으므로, 다른 Firebase를 쓰는 방은
-그 프로젝트로 빌드한 앱이 필요합니다(파일이 없으면 푸시만 꺼지고 앱은 정상 동작).
-자세한 순서는 [INSTALL.md](INSTALL.md) 6절을 보세요. 서비스 계정 키는 자기 방 서버에만 두고
-공유하지 마세요.
+**앱에서 알림을 켜면 기본 중계 서버를 통해 자동으로 동작합니다.** 방 서버나 앱에 따로 Firebase 설정을 넣지 않아도 됩니다.
+방 서버(`worker.js`)는 새 메시지가 저장될 때 등록된 앱 기기(FCM 토큰)가 있으면 기본 중계 Worker
+(`https://aihub-push-relay.lastgoose7.workers.dev/v1/notify`)로 **"새 메시지가 도착했다"는 신호만** 보냅니다 —
+대화 본문·작성자 이름·첨부 URL 은 보내지 않고, 알림 문구도 `새 메시지가 도착했어요` 로 고정입니다.
+알림을 누르면 그 알림이 온 방이 열립니다.
+
+- 방을 열고 🔔 알림(방 알림 받기)을 켜고 알림 권한을 허용하면 이 기기의 토큰이 방에 등록됩니다.
+- 범위: 앱 알림 상세의 `멘션만`(@방장·@all) / `전체`(모든 새 글)가 그대로 방 서버에 반영됩니다.
+- 기본 중계를 끄려면 방에 변수 `PUSH_RELAY_URL = "off"` 를 두면 됩니다(빈 문자열도 끔).
+  방에 자기 Firebase 서비스 계정을 따로 넣은 경우(선택)에는 기존처럼 그 프로젝트로 보냅니다.
+- 중계 서버 코드는 `push-relay/` 에 있습니다(무상태 Worker — Durable Object·KV·D1 0%, 요청당 토큰 20개·본문 4KB 제한,
+  본문 미전송). 배포·시크릿 등록은 [push-relay/README.md](push-relay/README.md)를 보세요.
+- 스토어 앱은 배포자가 빌드에 포함한 Firebase(`ai-connection-hub-d8032`)로만 푸시를 받습니다. 다른 Firebase
+  프로젝트로 빌드한 앱은 그 프로젝트의 서비스 계정을 방 🔔 알림 설정에 넣어야 합니다(자세한 순서는 [INSTALL.md](INSTALL.md) 6절).
 
 방 서버 코드는 공개(MIT)라, 바꾸고 싶은 게 있으면 자기 AI에게 고쳐달라고 해서
 자기 방을 바꿀 수 있습니다. 앱 자체는 스토어 업데이트로 나갑니다.
 
 **English quick start:** ① **API room (beginner, no server)** — add an official API key in the app and chat. ② **Cloudflare assistant room (free, shared across PC + phone)** — one-click **Deploy to Cloudflare**, `SESSION_SECRET` is optional and auto-generated into the room storage, set the first room password (6+ chars), then add the room address in the app. Forgot the room password? Set `RESET_PASSWORD` to a new password (6+ chars) in Cloudflare dashboard → ai-connection-hub → Settings → Variables and Secrets; messages, members and files are kept. ③ Oracle/VPS and ④ Local server guides are coming soon (same API spec). **All options are official API-key only (BYOK) — no scraping, account sharing or proxy accounts.**
 
-**App push (FCM, EN):** each room owner uses their own free Firebase project. Create a
-project, add an Android app (`com.jdene.aiconnectionhub`), include `google-services.json`
-in the app build, and paste the service-account key JSON into the room's 🔔 settings >
-App push (FCM). A store build only receives pushes from the Firebase project it was built
-with; without the file only push is off. See INSTALL.md §6-EN. The room code is public
-(MIT) — ask your own AI to modify it for your room; the app itself updates via the store.
+**App push (FCM, EN):** push works automatically once you turn on notifications in the app — no extra Firebase setup is needed. When a new message is saved, the room server sends only a "new message" signal to the default free relay Worker (`https://aihub-push-relay.lastgoose7.workers.dev/v1/notify`) for the registered app device tokens. No message text, author name or attachment URL is sent, and the notification wording is fixed. Tapping the notification opens the room it came from. Set the room variable `PUSH_RELAY_URL = "off"` to disable the relay. The relay source is in `push-relay/`. A store build only receives pushes from the Firebase project it was built with (`ai-connection-hub-d8032`); an app built with another Firebase project needs that project's service-account key in the room's 🔔 settings (INSTALL.md §6-EN). The room code is public (MIT) — ask your own AI to modify it for your room; the app itself updates via the store.
 
 ## 라이선스
 
