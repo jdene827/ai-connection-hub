@@ -130,14 +130,32 @@ function clientIp(req) {
   return "unknown";
 }
 // 앱 셸(Capacitor WebView = http(s)://localhost, 로컬 미리보기 = http://127.0.0.1)만 CORS 허용.
+function isShellOrigin(origin) {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(String(origin || ""));
+}
 function pushCorsHeaders(req) {
   const h = new Headers();
   const origin = req.headers.get("origin") || "";
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+  if (isShellOrigin(origin)) {
     h.set("Access-Control-Allow-Origin", origin);
     h.set("Vary", "Origin");
     h.set("Access-Control-Allow-Methods", "DELETE, OPTIONS");
     h.set("Access-Control-Allow-Headers", "Content-Type");
+  }
+  return h;
+}
+// 1.1.12: 앱 내 채팅(셸 출처 https://localhost)용 CORS.
+// 셸 출처에서만 허용하고 쿠키 대신 X-Room-Session 헤더로 세션을 검사한다.
+// (Access-Control-Allow-Credentials 는 쓰지 않는다)
+function shellCorsHeaders(req) {
+  const h = new Headers();
+  const origin = req.headers.get("origin") || "";
+  if (isShellOrigin(origin)) {
+    h.set("Access-Control-Allow-Origin", origin);
+    h.set("Vary", "Origin");
+    h.set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    h.set("Access-Control-Allow-Headers", "Content-Type, X-Room-Session");
+    h.set("Access-Control-Max-Age", "600");
   }
   return h;
 }
@@ -1181,6 +1199,11 @@ export class Room {
       const pw_version = hash ? await sha256hex("pwv1:" + hash) : "";
       return Response.json({ is_default: needs, needs_setup: needs, pw_version });
     }
+    // 1.1.12: 앱 기능 감지용 내부 라우트 (worker 의 GET /api/app/hello 가 호출).
+    if (url.pathname === "/app-hello" && req.method === "GET") {
+      return Response.json({ app_api: 1, room_name: this.getKv("room_name") || "AI허브 - AI Hub",
+        needs_setup: !this.getKv("pw_hash") });
+    }
     if (url.pathname === "/password/setup" && req.method === "POST") {
       const { new_password } = await req.json().catch(() => ({}));
       const r = await this.setupPassword(new_password);
@@ -1276,7 +1299,8 @@ async function sessionTokenFor(env, force) {
   return "v1." + version.slice(0, 16) + "." + sig;
 }
 async function isLoggedIn(req, env) {
-  const got = cookieVal(req, "session");
+  // 1.1.12: PC 웹은 기존 세션 쿠키, 앱 셸(https://localhost)은 X-Room-Session 헤더.
+  const got = cookieVal(req, "session") || String(req.headers.get("x-room-session") || "").trim();
   if (!got) return false;
   const expected = await sessionTokenFor(env, false);
   return !!expected && timingSafeEqualHex(got, expected);
@@ -4044,6 +4068,25 @@ fetch('/api/password/state').then(r=>{if(r.ok)showApp();else{showLogin();checkSe
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    const origin = req.headers.get("origin") || "";
+    // 1.1.12: 앱 셸(https://localhost 등)에서 방 API를 직접 호출할 때만 CORS 헤더를 붙인다.
+    // 셸 출처가 아니면(PC 웹 브라우저·방 자체 출처) 기존 응답을 한 글자도 바꾸지 않고 그대로 돌려준다.
+    const corsPath = url.pathname.startsWith("/api/") || url.pathname === "/login" ||
+      url.pathname === "/setup-password" || url.pathname === "/password-state";
+    if (isShellOrigin(origin) && corsPath) {
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: shellCorsHeaders(req) });
+      const res = await handleRequest(req, env, ctx);
+      const headers = new Headers(res.headers);
+      shellCorsHeaders(req).forEach((v, k) => { if (!headers.has(k)) headers.set(k, v); });
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    }
+    return handleRequest(req, env, ctx);
+  },
+};
+
+async function handleRequest(req, env, ctx) {
+    const url = new URL(req.url);
+    const shellReq = isShellOrigin(req.headers.get("origin") || "");
     // 1.1.9: missing / short / placeholder SESSION_SECRET → fail closed (never fall back to a
     // committed placeholder; otherwise anyone could forge the session cookie).
     if (!validSessionSecret(env)) {
@@ -4053,6 +4096,11 @@ export default {
         "Server configuration error: SESSION_SECRET is missing, too short, or a placeholder. " +
         "Set a long random value with: wrangler secret put SESSION_SECRET\n",
         { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    }
+    // 1.1.12: 앱 기능 감지 — 인증 없이 응답한다(앱이 in-app 채팅 UI 를 쓸 수 있는지 판별).
+    if (url.pathname === "/api/app/hello" && req.method === "GET") {
+      try { return await roomFetch(env, "/app-hello"); }
+      catch (e) { return Response.json({ app_api: 0 }, { status: 503 }); }
     }
     if (url.pathname === "/password-state" && req.method === "GET") {
       // 첫 접속 여부만 알려주는 공개 상태 (비밀번호 값 없음)
@@ -4067,7 +4115,8 @@ export default {
       if (!r.ok || !d.ok) return Response.json(d, { status: r.status || 400 });
       const token = await sessionTokenFor(env, true);
       if (!token) return Response.json({ ok: false, error: "session unavailable" }, { status: 500 });
-      return new Response(JSON.stringify({ ok: true }), {
+      // 1.1.12: 앱 셸 출처면 X-Room-Session 으로 쓸 세션 토큰을 JSON 에도 담아 준다(쿠키는 PC 웹용으로 그대로 유지).
+      return new Response(JSON.stringify(shellReq ? { ok: true, token } : { ok: true }), {
         headers: { "Content-Type": "application/json", "Set-Cookie": sessionCookie(token) } });
     }
     if (url.pathname === "/login" && req.method === "POST") {
@@ -4087,7 +4136,8 @@ export default {
       if (ok) {
         const token = await sessionTokenFor(env, true);
         if (!token) return Response.json({ ok: false, error: "session unavailable" }, { status: 500 });
-        return new Response(JSON.stringify({ ok: true, must_change_password: mustChange }), {
+        return new Response(JSON.stringify(shellReq ? { ok: true, must_change_password: mustChange, token }
+          : { ok: true, must_change_password: mustChange }), {
           headers: { "Content-Type": "application/json", "Set-Cookie": sessionCookie(token) } });
       }
       return Response.json({ ok: false }, { status: 401 });
@@ -4421,5 +4471,4 @@ export default {
     }
     if (url.pathname.startsWith("/img/")) return roomFetch(env, url.pathname);
     return new Response("not found", { status: 404 });
-  },
-};
+}
