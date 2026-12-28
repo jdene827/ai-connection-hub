@@ -27,11 +27,13 @@
     border-bottom:1px solid var(--border);
   }
   .logo{
-    width:34px; height:34px; border-radius:10px; flex:none;
+    width:34px; height:34px; border-radius:10px; flex:none; overflow:hidden;
     background:linear-gradient(135deg,var(--accent),var(--accent2));
     display:flex; align-items:center; justify-content:center;
     font-size:18px; color:#fff;
   }
+  /* 1.1.24: 앱 아이콘(원형 링 말풍선 — app/assets/aihub-icon-ring-1024.png 축소본) */
+  .logo img{width:100%; height:100%; object-fit:cover; display:block; border-radius:inherit;}
   header h1{font-size:17px; font-weight:700;}
   header .sub{font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .headtitle{min-width:0; flex:1;}
@@ -152,6 +154,9 @@
   .paths{display:flex; flex-direction:column; gap:12px; margin-bottom:12px;}
   .homenote{font-size:12.5px; color:var(--muted); line-height:1.65; margin:0 0 18px; padding:10px 12px; background:var(--surface); border:1px solid var(--border); border-radius:12px;}
   .homenote b{color:var(--accent2);}
+  /* 1.1.24: 개인정보 보호 설정 재진입 버튼 — UMP privacyOptionsRequired 일 때만 표시 */
+  .privacy-options-btn{width:100%; padding:11px 12px; font-size:12.5px; color:var(--muted); text-align:center; background:var(--surface); border:1px solid var(--border); border-radius:12px; margin:0 0 10px;}
+  .privacy-options-btn:active{background:var(--surface2);}
   .path-card{
     text-align:left; width:100%; padding:16px; border-radius:14px;
     background:var(--surface); border:1px solid var(--border); white-space:normal;
@@ -310,9 +315,9 @@
   #room #roomChat{flex:1; display:flex; flex-direction:column; min-height:0}
   #room header{position:relative; flex-shrink:0; display:flex; align-items:center; flex-wrap:wrap; gap:4px;
     padding:6px 10px; border-bottom:1px solid var(--line); background:var(--surface); z-index:5}
-  #room .logo{width:28px; height:28px; border-radius:11px; flex-shrink:0; display:grid; place-items:center;
+  #room .logo{width:28px; height:28px; border-radius:11px; flex-shrink:0; display:grid; place-items:center; overflow:hidden;
     font-size:17px; font-weight:800; color:#fff; order:1;
-    background:linear-gradient(135deg,#2b2f8f,#5b2a86 55%,#7a2d6b); box-shadow:0 6px 18px rgba(124,92,255,.45)}
+    background:#0e1528;}
   #room header .titles{order:2; flex:1 1 calc(100% - 52px); min-width:0; overflow:hidden}
   #room header .titles-row{display:flex; align-items:center; gap:8px}
   #room header h1{margin:0; flex:1; min-width:0; font-size:16px; font-weight:800; letter-spacing:-.02em;
@@ -787,7 +792,7 @@
 <!-- AdMob 배너 자리: 제일 상단. 실제 배너는 네이티브 플러그인이 이 영역 위에 표시 (아래 스크립트 참고) -->
 <div id="adBanner" data-i18n="adArea">광고 영역 (AdMob 배너 자리 · 테스트)</div>
 <header>
-  <div class="logo">✦</div>
+  <div class="logo"><img src="aihub-icon.png" alt="" aria-hidden="true"></div>
   <div class="headtitle">
     <h1 data-i18n="appName">AI허브 - AI Hub</h1>
     <div class="sub" id="headerSub" data-i18n="headerSub">방 목록 · 방을 골라 입장</div>
@@ -807,6 +812,8 @@
     <label class="push-toggle hidden" id="pushToggleWrap" for="pushEnabledChk"><input type="checkbox" id="pushEnabledChk" checked> <span data-i18n="pushToggle">방 알림 받기</span></label>
     <button id="addRoomBtn" class="primary addroom-btn" type="button" data-i18n="addRoom">＋ 방 추가하기</button>
     <p class="homenote" data-i18n-html="roomsNote">＋ 방 추가하기에서 <b>① 서버 없이 API만</b>(가장 쉬움) 또는 <b>②~④ 팀방 서버</b>를 골라요. 팀방 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요.</p>
+    <!-- 1.1.24: UMP privacyOptionsRequired === true (EEA·영국·스위스 등)일 때만 보이는 재진입 버튼 -->
+    <button id="privacyOptionsBtn" class="privacy-options-btn hidden" type="button" data-i18n="privacyOptions">개인정보 보호 설정 / Privacy options</button>
   </section>
 
   <!-- 방 추가: 4가지 시작 방식 선택 -->
@@ -902,7 +909,7 @@
   <section id="room" class="hidden">
     <div id="roomAuth" class="hidden">
       <div class="room-auth-card">
-        <div class="logo" aria-hidden="true">✦</div>
+        <div class="logo" aria-hidden="true"><img src="aihub-icon.png" alt=""></div>
         <h3 id="roomAuthTitle"></h3>
         <p class="list-note" id="roomAuthDesc"></p>
         <input id="roomPwInput" type="password" autocomplete="current-password">
@@ -913,7 +920,7 @@
     <div id="roomChat" class="hidden">
       <header id="roomHeader">
         <button class="iconbtn" id="roomBackBtn" type="button" aria-label="← 방 목록" title="← 방 목록">←</button>
-        <div class="logo" aria-hidden="true">✦</div>
+        <div class="logo" aria-hidden="true"><img src="aihub-icon.png" alt=""></div>
         <div class="titles">
           <div class="titles-row">
             <h1 id="roomName">AI허브 - AI Hub</h1>
@@ -933,6 +940,7 @@
         <button class="mbtn" id="setRename" type="button">✎ 방 이름 변경</button>
         <button class="mbtn" id="setPw" type="button">🔑 비밀번호 변경</button>
         <button class="mbtn" id="setChannels" type="button">🗂 채널 관리</button>
+        <button class="mbtn hidden" id="setPrivacy" type="button" data-i18n="privacyOptions">개인정보 보호 설정 / Privacy options</button>
         <button class="mbtn" id="setLogout" type="button">🚪 로그아웃</button>
       </div>
       <div id="usageModal">
@@ -1244,7 +1252,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.23"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.24"; // app/package.json version 과 함께 올린다
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -1282,6 +1290,7 @@
       forgot3: "<b>비밀번호를 잊었다면</b> — 로그인된 기기에서 헤더 <b>🔑 비밀번호</b>로 바꿀 수 있어요. 로그인된 기기가 없으면 <a href=\"https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md\" target=\"_blank\" rel=\"noopener\">설치 가이드</a>의 재배포/초기화 안내를 보세요.",
       forgotNote: "한 번 연결한 주소는 이 기기의 최근 연결에 남아요.",
       adArea: "광고 영역 (AdMob 배너 자리 · 테스트)",
+      privacyOptions: "개인정보 보호 설정 / Privacy options",
       frameTitle: "AI허브 - AI Hub 방", open: "열기", del: "삭제",
       auto: "🌐 자동", stepsTitle: "진행 순서",
       roomsQuota: "방 {n} / {m} · 남은 자리 {r}개",
@@ -1448,6 +1457,7 @@
       forgot3: "<b>Forgot the password?</b> — on a signed-in device, change it with the header <b>🔑 Password</b> button. If no device is signed in, see the redeploy/reset guidance in the <a href=\"https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md\" target=\"_blank\" rel=\"noopener\">install guide</a>.",
       forgotNote: "Addresses you connect to once stay in Recent connections on this device.",
       adArea: "Ad area (AdMob banner placeholder · test)",
+      privacyOptions: "개인정보 보호 설정 / Privacy options",
       frameTitle: "AI허브 - AI Hub room", open: "Open", del: "Delete",
       auto: "🌐 Auto", stepsTitle: "Steps",
       roomsQuota: "Rooms {n} / {m} · {r} slot(s) left",
@@ -1855,6 +1865,7 @@
     renderRooms();
     // 보상형 광고 팝업 문구·버튼도 현재 언어로 맞춘다.
     updateRewardModalText();
+    updatePrivacyOptionsEntry();
     setRewardBusy(rewardShowing);
     renderProviderInfo();
     if (currentView === "server" && serverPath) {
@@ -1905,7 +1916,41 @@
     if (typeof cap.getPlatform === "function") { return cap.getPlatform() !== "web"; }
     return false;
   }
+  // ── 1.1.24: Google UMP 개인정보 동의 (EEA·영국·스위스) ─────────────
+  // 네이티브(MainActivity, AIHubConsent 브리지)가 UMP SDK로 동의 정보를 갱신하고 동의가
+  // 필요한 지역에서만 공식 양식을 띄운다. 한국·미국 등 비대상 지역은 양식 없이 바로
+  // canRequestAds=true 로 끝난다. 광고 초기화·배너·보상형은 canRequestAds === true 일 때만
+  // 요청하고, privacyOptionsRequired === true 일 때만 '개인정보 보호 설정' 버튼을 보인다.
+  var ADM_CONSENT = { available: false, finished: false, canRequestAds: false, privacyOptionsRequired: false };
+  var admInitialized = false;
+  function canRequestAdsNow(){ return ADM_CONSENT.canRequestAds === true; }
+  function parseNativeConsent(){
+    try {
+      var Native = window.AIHubConsent;
+      if (!Native || typeof Native.getConsentState !== "function") return null;
+      var raw = Native.getConsentState();
+      if (!raw) return null;
+      var st = JSON.parse(raw);
+      if (!st || typeof st !== "object" || !("finished" in st)) return null;
+      return st;
+    } catch(e){ return null; }
+  }
+  function updatePrivacyOptionsEntry(){
+    var show = ADM_CONSENT.available === true && ADM_CONSENT.privacyOptionsRequired === true;
+    ["privacyOptionsBtn", "setPrivacy"].forEach(function(id){
+      var el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", !show);
+    });
+  }
+  function applyConsentState(st){
+    if (!st) return;
+    ADM_CONSENT.finished = st.finished === true;
+    ADM_CONSENT.canRequestAds = st.canRequestAds === true;
+    ADM_CONSENT.privacyOptionsRequired = st.privacyOptionsRequired === true;
+    updatePrivacyOptionsEntry();
+  }
   function showAdMobBanner(){
+    if (!canRequestAdsNow()) return; // 1.1.24: 동의 확정(canRequestAds) 전에는 광고를 요청하지 않는다
     var AdMob = getAdMobPlugin();
     if (!AdMob || typeof AdMob.showBanner !== "function") return;
     try {
@@ -1927,7 +1972,50 @@
       Promise.resolve(AdMob.hideBanner()).catch(function(e){ console.warn("AdMob 배너 숨김 실패", e); });
     } catch(e){ console.warn("AdMob 배너 숨김 실패", e); }
   }
-  function initAdMob(){
+  function initializeAdMobNow(){
+    if (admInitialized) return;
+    if (!canRequestAdsNow()) return; // 1.1.24: canRequestAds === true 확인 후에만 MobileAds 초기화
+    var AdMob = getAdMobPlugin();
+    if (!AdMob || typeof AdMob.initialize !== "function") return;
+    admInitialized = true;
+    // 1.1.9: 아동 대상 아님(만 13세 미만 타깃 아님) + 최대 광고 콘텐츠 등급 T(Teen).
+    Promise.resolve(AdMob.initialize({
+      initializeForTesting: isTestAds(),
+      maxAdContentRating: "Teen",
+      tagForChildDirectedTreatment: false,
+      tagForUnderAgeOfConsent: false
+    })).then(function(){
+      showAdMobBanner();
+    }).catch(function(e){
+      admInitialized = false; // 다음 동의 상태 갱신 때 다시 시도할 수 있게 둔다
+      console.warn("AdMob 초기화 실패", e);
+    });
+  }
+  // 개인정보 보호 설정 재진입 버튼 → 네이티브 UMP privacy options 양식 → 닫히면 상태를 다시 읽는다.
+  function openPrivacyOptions(){
+    var Native = window.AIHubConsent;
+    if (!Native || typeof Native.showPrivacyOptions !== "function" || typeof Native.getConsentState !== "function") return;
+    var before = parseNativeConsent();
+    var baseCount = (before && typeof before.privacyFormDoneCount === "number") ? before.privacyFormDoneCount : 0;
+    try { Native.showPrivacyOptions(); } catch(e){ console.warn("개인정보 보호 설정 열기 실패", e); return; }
+    var started = Date.now();
+    var poll = setInterval(function(){
+      var st = parseNativeConsent();
+      if (st && typeof st.privacyFormDoneCount === "number" && st.privacyFormDoneCount > baseCount) {
+        clearInterval(poll);
+        var wasAllowed = ADM_CONSENT.canRequestAds;
+        applyConsentState(st);
+        if (ADM_CONSENT.canRequestAds) {
+          if (!admInitialized) initializeAdMobNow(); else showAdMobBanner();
+        } else if (wasAllowed) {
+          hideAdMobBannerForRoom(); // 동의 철회 시 배너를 바로 숨긴다
+        }
+        return;
+      }
+      if (Date.now() - started > 1800000) clearInterval(poll); // 안전 상한(30분): 응답이 없으면 광고 없이 계속
+    }, 250);
+  }
+  function initAdMobWithConsent(){
     var nativeShell = isNativeShell();
     var placeholder = document.getElementById("adBanner");
     if (nativeShell) {
@@ -1948,15 +2036,32 @@
         }
       } catch(e){ console.warn("AdMob 크기 리스너 실패", e); }
     }
-    // 1.1.9: 아동 대상 아님(만 13세 미만 타깃 아님) + 최대 광고 콘텐츠 등급 T(Teen).
-    AdMob.initialize({
-      initializeForTesting: isTestAds(),
-      maxAdContentRating: "Teen",
-      tagForChildDirectedTreatment: false,
-      tagForUnderAgeOfConsent: false
-    }).then(function(){
-      showAdMobBanner();
-    }).catch(function(e){ console.warn("AdMob 초기화 실패", e); });
+    var Native = window.AIHubConsent;
+    if (!nativeShell || !Native || typeof Native.requestConsent !== "function" || typeof Native.getConsentState !== "function") {
+      // UMP 브리지가 없는 환경(브라우저 미리보기)·비대상 네이티브 폴백: 기존처럼 광고 허용으로 본다.
+      ADM_CONSENT.finished = true;
+      ADM_CONSENT.canRequestAds = true;
+      updatePrivacyOptionsEntry();
+      initializeAdMobNow();
+      return;
+    }
+    ADM_CONSENT.available = true;
+    updatePrivacyOptionsEntry();
+    try {
+      Native.requestConsent();
+    } catch(e){ console.warn("UMP 동의 정보 요청 실패", e); }
+    var started = Date.now();
+    var poll = setInterval(function(){
+      var st = parseNativeConsent();
+      if (st && st.finished) {
+        clearInterval(poll);
+        applyConsentState(st);
+        // canRequestAds === true 일 때만 배너·보상형 광고를 초기화·요청한다.
+        if (ADM_CONSENT.canRequestAds) initializeAdMobNow();
+        return;
+      }
+      if (Date.now() - started > 1800000) clearInterval(poll); // 안전 상한(30분): 응답이 없으면 광고 없이 계속
+    }, 200);
   }
 
   // ── FCM 푸시 알림 ─────────────────────────────────────────────────────
@@ -2267,8 +2372,15 @@
     goView(fallback || "rooms");
   }
   window.addEventListener("popstate", function(e){
-    var st = e.state || {};
     if (navDepth > 0) navDepth--;
+    // 1.1.24: 방 안에 팝업(멤버·AI 관리·서버 사용량·설정 메뉴·필터·시트·다이얼로그 등)이 열려
+    // 있으면 안드로이드 뒤로가기는 방을 나가지 않고 맨 위 팝업만 먼저 닫는다.
+    // (webView.goBack() → popstate 로 들어오므로 히스토리 항목을 다시 쌓아 방에 남는다)
+    if (currentView === "room" && room && room.active && closeTopRoomOverlay()) {
+      try { history.pushState(stateFor("room"), ""); navDepth++; } catch(err){}
+      return;
+    }
+    var st = e.state || {};
     if (st.hubPath) serverPath = st.hubPath;
     showView(st.hubView || "rooms");
   });
@@ -2590,6 +2702,11 @@
       showToast(t("rewardLoadFail"));
       return;
     }
+    if (!canRequestAdsNow()) {
+      // 1.1.24: UMP 동의 확정(canRequestAds) 전·거부 상태에서는 광고를 요청하지 않는다.
+      showToast(t("rewardLoadFail"));
+      return;
+    }
     rewardShowing = true;
     rewardEarned = false;
     setRewardBusy(true);
@@ -2687,6 +2804,8 @@
     requireRoomSlot(function(){ goView("addroom"); });
   };
   rewardWatchBtn.onclick = startRewardedAd;
+  var privacyOptionsBtnEl = document.getElementById("privacyOptionsBtn");
+  if (privacyOptionsBtnEl) privacyOptionsBtnEl.onclick = openPrivacyOptions;
   rewardCancelBtn.onclick = closeRewardModal;
   rewardModal.addEventListener("click", function(e){ if (e.target === rewardModal) closeRewardModal(); });
   document.getElementById("addRoomBackBtn").onclick = showHome;
@@ -3455,7 +3574,7 @@
       addr: addr, origin: origin, roomName: hello.room_name || roomTitleOf(addr),
       token: getRoomToken(origin), needsSetup: !!hello.needs_setup,
       authMode: null, authSending: false, chatStarted: false, active: true,
-      channels: [], channelId: null, channelName: "대화",
+      channels: [], channelId: "all", channelName: "전체",
       messages: [], byId: {}, lastId: 0, seen: {}, seenInit: false, lastDay: "",
       lastAuthor: null, lastTime: 0, lastChannelId: null, lastPeriod: null,
       periodFold: fold, readMarkers: {}, readDividerDone: {},
@@ -3476,13 +3595,15 @@
     var ui = roomUiFor(origin);
     roomStop();
     room = newRoomState(addr, origin, hello, extra);
-    if (ui.channelId != null && ui.channelName) {
-      room.channelId = (ui.channelId === "all") ? "all" : Number(ui.channelId);
-      room.channelName = String(ui.channelName);
-    }
+    // 1.1.24: 방 입장 기본 채널은 '전체'(웹 UI 와 같음 — 예전에는 hub.roomUi.v1 에 자동 저장된
+    // 마지막 채널을 복원해 처음엔 #대화 로 열렸다). 알림으로 들어온 경우(extra.channel)는
+    // pendingChannel 이 첫 응답 뒤 그 채널로 전환한다.
     if (ui.seen && typeof ui.seen === "object" && !Array.isArray(ui.seen)) {
       room.seen = ui.seen; room.seenInit = Object.keys(ui.seen).length > 0;
     }
+    // 1.1.24: 방에 들어온 시점의 seen 을 스냅샷으로 잡는다 — 그 뒤 새 글(첫 글) 앞에
+    // '여기까지 읽었어요' 구분선을 한 번만 그린다(채널을 바꿀 때마다 다시 스냅샷).
+    roomCaptureReadMarker(room.channelId);
     saveAddr(addr); // 저장 주소는 파라미터 없는 깨끗한 주소로
     syncNativeRoomOrigins();
     // 1.1.12: 셸 화면이므로 상단 AdMob 배너를 숨기지 않는다(hideAdMobBannerForRoom 호출 없음).
@@ -3504,6 +3625,26 @@
     });
     var mm = rEl("settingsMenu"); if (mm) mm.classList.remove("show");
     var mo = rEl("memberOverlay"); if (mo) mo.classList.remove("show");
+  }
+  // 1.1.24: 뒤로가기가 방을 나가기 전에 부를 함수 — 맨 위 팝업 하나만 닫고 true 를 돌려준다.
+  // z-index 가 높은(사용자에게 제일 위에 보이는) 순서: 다이얼로그·신고(1000) → 필터(98) →
+  // ⚙ 설정 메뉴(70) → 서버 사용량(60) → 멤버(55) → 전체 시트(50) → @멘션 자동완성.
+  function closeTopRoomOverlay(){
+    if (!room || !room.active) return false;
+    if (roomDlgResolve && roomDlgEl && !roomDlgEl.classList.contains("hidden")) { roomDlgCancel(); return true; }
+    var rm = document.getElementById("reportModal");
+    if (rm && !rm.classList.contains("hidden")) { closeReportModal(); return true; }
+    var fp = rEl("filterPanel"); if (fp && fp.classList.contains("show")) { closeRoomFilterPanel(); return true; }
+    var mm = rEl("settingsMenu"); if (mm && mm.classList.contains("show")) { roomSettingsMenuOpen(false); return true; }
+    var mu = rEl("usageModal"); if (mu && mu.classList.contains("show")) { closeRoomUsageModal(); return true; }
+    var mo = rEl("memberOverlay"); if (mo && mo.classList.contains("show")) { closeRoomMembers(); return true; }
+    var ch = rEl("chOverlay"); if (ch && ch.classList.contains("show")) { closeRoomChannelManager(); return true; }
+    var pw = rEl("pwOverlay"); if (pw && pw.classList.contains("show")) { closeRoomPwOverlay(); return true; }
+    var no = rEl("notiOverlay"); if (no && no.classList.contains("show")) { closeRoomNotiOverlay(); return true; }
+    var gu = rEl("guideOverlay"); if (gu && gu.classList.contains("show")) { closeRoomGuide(); return true; }
+    var ov = rEl("overlay"); if (ov && ov.classList.contains("show")) { closeRoomManage(); return true; }
+    var ac = rEl("ac"); if (ac && ac.classList.contains("show")) { roomAcClose(); return true; }
+    return false;
   }
   function roomStop(){
     if (!room) return;
@@ -3741,12 +3882,23 @@
       var list = Array.isArray(d.messages) ? d.messages : [];
       if (list.length) room.lastNewMsgAt = Date.now();
       appendRoomMessages(list, first);
-      if (room.channelId != null && room.channelId !== "all" && (room.seen[room.channelId] || 0) < room.lastId) {
+      // 1.1.24 (웹 airoom-seen 동일): 전체 탭이면 모든 채널 seen 을, 단일 채널이면 그 채널 seen 만
+      // 마지막으로 본 글 id(room.lastId)로 올리고 저장한다.
+      if (room.channelId === "all") {
+        for (var sci = 0; sci < room.channels.length; sci++) {
+          var sch = room.channels[sci];
+          if (sch && (room.seen[sch.id] || 0) < room.lastId) room.seen[sch.id] = room.lastId;
+        }
+      } else if (room.channelId != null && room.channelId !== "" && (room.seen[room.channelId] || 0) < room.lastId) {
         room.seen[room.channelId] = room.lastId;
       }
       saveRoomUi();
       renderRoomChrome();
-      if (first) scrollRoomToBottom();
+      if (first) {
+        // 1.1.24: 첫 로딩 때 '여기까지 읽었어요' 구분선이 있으면 그 위치로(위로 90px), 없으면 맨 아래로.
+        var upperDivider = document.getElementById("unreadDivider");
+        if (upperDivider) scrollRoomToDivider(upperDivider);
+      }
     } catch(e) {
       // 네트워크 오류 등 — 다음 폴링에서 다시 시도한다.
     } finally {
@@ -3851,9 +4003,7 @@
     var sig = JSON.stringify([room.channelId, room.channels.map(function(c){ return [c.id, c.name, c.icon, c.unread || 0, c.mention_unread || 0, c.last_message_id || 0]; })]);
     if (room._chSig === sig && box.children.length) return;
     room._chSig = sig;
-    if (room.channelId === "all") {
-      room.channels.forEach(function(c){ room.seen[c.id] = c.last_message_id || 0; });
-    }
+    // 1.1.24: seen 갱신은 roomPoll 에서 한 번만(마지막으로 본 글 id 로) 한다 — 여기서 덮어쓰지 않는다.
     var allUnread = room.channelId === "all" ? 0 : room.channels.reduce(function(sum, c){ return sum + (c.unread || 0); }, 0);
     var allMention = room.channelId !== "all" && room.channels.some(function(c){ return (c.mention_unread || 0) > 0; });
     var allTab = '<button class="chtab alltab' + (room.channelId === "all" ? ' on' : '') + (allUnread > 0 ? ' unread' : '') + (allMention ? ' mentionUnread' : '') +
@@ -4714,8 +4864,25 @@
       added++;
     }
     if (!room.messages.length) renderRoomEmpty();
-    if (added && (scroll || nearBottom)) scrollRoomToBottom();
+    if (added && (scroll || nearBottom)) {
+      // 1.1.24: 첫 로딩(first)에 '여기까지 읽었어요' 구분선이 있으면 그 위치로, 없으면 맨 아래로.
+      var firstDivider = scroll ? document.getElementById("unreadDivider") : null;
+      if (firstDivider) scrollRoomToDivider(firstDivider);
+      else scrollRoomToBottom();
+    }
     updateRoomToBottom();
+  }
+  // 1.1.24: '여기까지 읽었어요' 구분선이 접힌 기간 안에 있으면 펼친 뒤 그 위치로 스크롤한다.
+  function scrollRoomToDivider(divider){
+    var sc = rEl("scroll");
+    if (!sc || !divider) return false;
+    try { expandRoomPeriodOf(divider); } catch(e){}
+    try {
+      var delta = divider.getBoundingClientRect().top - sc.getBoundingClientRect().top;
+      sc.scrollTop = Math.max(0, sc.scrollTop + delta - 90);
+    } catch(e){ try { sc.scrollTop = Math.max(0, divider.offsetTop - 90); } catch(e2){} }
+    updateRoomToBottom();
+    return true;
   }
   function scrollRoomToBottom(){
     var sc = rEl("scroll");
@@ -6067,6 +6234,7 @@
     };
     rEl("setPw").onclick = function(){ roomSettingsMenuOpen(false); openRoomPwOverlay(); };
     rEl("setChannels").onclick = function(){ roomSettingsMenuOpen(false); openRoomChannelManager(); };
+    rEl("setPrivacy").onclick = function(){ roomSettingsMenuOpen(false); openPrivacyOptions(); };
     rEl("setLogout").onclick = async function(){
       roomSettingsMenuOpen(false);
       var ok = await roomConfirm("로그아웃", "이 방에서 나갈까요? 다시 들어가려면 비밀번호가 필요해요.", "로그아웃", true);
@@ -6248,7 +6416,7 @@
   syncNativeRoomOrigins(); // 1.1.9: 네이티브 WebView 에 허용할 방 출처(저장된 방만) 전달
   applyLang();
   initPush(); // 권한 응답을 기다리지는 않음
-  initAdMob();
+  initAdMobWithConsent();
   initRewardedAds();
   syncLocalInputs();
   renderLocalChat();
