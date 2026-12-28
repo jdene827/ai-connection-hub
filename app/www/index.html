@@ -213,9 +213,9 @@
   #roomFrame{flex:1; width:100%; border:0; background:var(--bg);}
   /* AdMob 배너 자리 — 제일 위(헤더 위). 네이티브 플러그인이 이 영역 위에 배너를 띄운다.
      높이는 bannerAdSizeChanged 이벤트가 주는 실제 배너 높이(dp=CSS px)로 맞추고,
-     이벤트가 오기 전에는 50px 로 둔다(1.1.13부터 320×50dp 고정 BANNER). */
+     이벤트가 오기 전에는 56px 로 둔다(적응형 배너는 보통 50~60dp). */
   #adBanner{
-    height:calc(var(--adHeight,50px) + env(safe-area-inset-top));
+    height:calc(var(--adHeight,56px) + env(safe-area-inset-top));
     flex:none; display:flex; align-items:center; justify-content:center;
     background:var(--surface); border-bottom:1px solid var(--border);
     color:var(--muted); font-size:12px; text-align:center; padding:env(safe-area-inset-top) 10px 0;
@@ -525,7 +525,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.13"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.14"; // app/package.json version 과 함께 올린다
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -1039,7 +1039,7 @@
   function isTestAds(){ return !ADMOB_USE_PROD; }
   function admobBannerId(){ return ADMOB_USE_PROD ? ADMOB_BANNER_PROD_ID : ADMOB_BANNER_TEST_ID; }
   function admobRewardedId(){ return ADMOB_USE_PROD ? ADMOB_REWARDED_PROD_ID : ADMOB_REWARDED_TEST_ID; }
-  var AD_TOP_FALLBACK = 50; // CSS px(=dp). 1.1.13부터 320×50dp 고정 BANNER
+  var AD_TOP_FALLBACK = 56; // CSS px(=dp). 적응형 앵커드 배너는 보통 50~60dp
   // 배너가 실제로 차지하는 높이만큼 웹 화면 위쪽을 비워 헤더·방 목록이 가려지지 않게 한다.
   // bannerAdSizeChanged 는 AdView.adSize 의 width/height(dp)를 그대로 준다 — CSS px 과 같다.
   function setAdTopSpace(cssPx){
@@ -1050,7 +1050,7 @@
   // 1.1.7: 안드로이드 네이티브(MainActivity)가 상단 AdMob 배너의 실제 높이만큼 WebView 의
   // topMargin 을 내려 주므로(방 화면 외부 URL 까지 같은 여백), 네이티브 셸에서는 로컬
   // 자리표시자(#adBanner)를 숨겨 여백이 두 번 생기지 않게 한다.
-  // 브라우저 미리보기에서만 자리표시자(50px)를 유지한다.
+  // 브라우저 미리보기에서만 자리표시자(56px)를 유지한다.
   function isNativeShell(){
     var cap = window.Capacitor;
     if (!cap) { return false; }
@@ -1064,7 +1064,7 @@
     try {
       Promise.resolve(AdMob.showBanner({
         adId: admobBannerId(),
-        adSize: "BANNER", // 1.1.13: 320×50dp 고정 배너(적응형 대신 더 작은 높이)
+        adSize: "ADAPTIVE_BANNER",
         position: "TOP_CENTER",
         margin: 0,
         isTesting: isTestAds()
