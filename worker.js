@@ -1458,29 +1458,32 @@ const ICONS = {
 const PRIVACY_PAGE = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AI허브 - AI Hub 개인정보처리방침</title>
-<style>body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#0b0e1a;color:#e6e9f5;max-width:720px;margin:0 auto;padding:24px 20px 60px;line-height:1.7}h1{font-size:22px}h2{font-size:16px;margin-top:28px;color:#a5b4fc}p,li{font-size:14px;color:#c7cbe0}.muted{color:#8b90a7;font-size:12px}</style>
+<style>body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#0b0e1a;color:#e6e9f5;max-width:720px;margin:0 auto;padding:24px 20px 60px;line-height:1.7}h1{font-size:22px}h2{font-size:16px;margin-top:28px;color:#a5b4fc}p,li{font-size:14px;color:#c7cbe0}.muted{color:#8b90a7;font-size:12px}a{color:#7dd3fc}</style>
 </head><body>
 <h1>AI허브 - AI Hub 개인정보처리방침</h1>
-<p class="muted">시행일: 2026-12-20 (초안 — 스토어 제출 전 고정 공개 URL·연락처 확정 필요)</p>
-<p>AI허브 - AI Hub(이하 "앱")는 크게 두 가지로 쓰입니다. ① 서버 없이 기기에서 AI API를 직접 호출하는 <b>로컬 모드</b>, ② 사용자가 직접 운영하는 <b>자체 호스팅 방 서버</b>(사용자 본인의 Cloudflare 계정·개인 서버 등)에 연결하는 <b>팀방 모드</b>. 팀방 서버는 앱 개발자가 운영하는 서버가 아니라 <b>각 사용자가 직접 운영하는 서버</b>이며, 개발자는 그 안의 대화·파일·설정에 접근할 수 없습니다. 이 페이지는 각 방 서버의 /privacy 에 표시되는 초안이며, 스토어에는 고정 공개 URL로 별도 게시합니다.</p>
+<p class="muted">시행일: 2026년 12월 28일 · 문의: <a href="mailto:jdene827@gmail.com">jdene827@gmail.com</a><br>고정 공개 주소: <a href="https://jdene827g.github.io/ai-hub/privacy.html">https://jdene827g.github.io/ai-hub/privacy.html</a></p>
+<p>AI허브 - AI Hub(이하 "앱", 패키지 com.jdene.aiconnectionhub)는 크게 두 가지로 쓰입니다. ① 서버 없이 기기에서 AI 제공자 API를 직접 호출하는 <b>로컬 모드</b>, ② 사용자가 직접 운영하는 <b>자체 호스팅 방 서버</b>(사용자 본인의 Cloudflare 계정·개인 서버 등)에 연결하는 <b>팀방 모드</b>. 팀방 서버는 앱 개발자가 운영하는 서버가 아니라 <b>각 사용자가 직접 운영하는 서버</b>이며, 개발자는 그 안의 대화·파일·설정에 접근할 수 없습니다. 이 페이지는 각 방 서버의 /privacy 에서도 볼 수 있습니다.</p>
 <h2>1. 수집하는 정보</h2>
 <ul>
 <li><b>앱 자체는 회원가입을 요구하지 않으며</b> 이름·이메일·전화번호 등 개인정보를 개발자 서버로 전송하지 않습니다.</li>
-<li><b>로컬 모드</b>: 사용자가 입력한 AI 서비스 API 키와 대화 기록은 <b>이 기기의 앱 저장소(localStorage)에만</b> 저장됩니다. 이 데이터는 클라우드 백업에서 제외되며, 앱을 삭제하거나 앱 설정에서 지우면 함께 삭제됩니다. 다만 메시지는 답변을 받기 위해 <b>사용자가 선택한 AI 제공자(Gemini·Groq·OpenRouter·OpenAI·Anthropic 등)의 서버로 직접 전송</b>됩니다. 제공자마다 대화는 따로 저장되며, 다른 제공자 대화는 사용자가 명시적으로 선택한 경우에만 함께 전송됩니다.</li>
+<li><b>로컬 모드</b>: 사용자가 입력한 AI 서비스 API 키와 대화 기록은 <b>이 기기의 앱 저장소(localStorage)에만</b> 저장됩니다. 이 데이터는 클라우드 백업에서 제외되며(android:allowBackup="false"), 앱을 삭제하거나 앱 안의 "대화 기록 지우기"·"저장된 API 키 지우기"로 지우면 함께 삭제됩니다. 다만 메시지는 답변을 받기 위해 <b>사용자가 선택한 AI 제공자(Google Gemini·Groq·OpenRouter·OpenAI·Anthropic 등)의 서버로 직접 전송</b>됩니다. 제공자마다 대화는 따로 저장되며, 다른 제공자 대화는 사용자가 명시적으로 선택한 경우에만 함께 전송됩니다.</li>
 <li><b>팀방 모드</b>: 대화 내용, 첨부 파일, AI 멤버 설정은 사용자가 연결한 본인(운영자) 서버에만 저장됩니다. 방 비밀번호와 AI 연결 토큰은 사용자 서버에 해시 형태로 저장되며, 개발자는 접근할 수 없습니다.</li>
+<li><b>AI 답변 신고</b>: AI 답변마다 있는 🚩 신고 버튼으로 사유·메모를 적어 <b>개발자 이메일(jdene827@gmail.com)</b>로 보낼 수 있습니다. 이메일에는 앱 버전, 제공자·모델 이름, 사유, 메모와 사용자가 포함에 동의한 경우에만 답변 내용(최대 500자)이 담깁니다. API 키와 대화 전체는 담기지 않으며, 이메일 전송은 사용자가 이메일 앱에서 직접 누릅니다. 신고 기록의 요약(사유·메모·앞부분 100자)은 이 기기에도 남고, 앱을 삭제하거나 기기 설정에서 앱 데이터를 지우면 함께 삭제됩니다.</li>
 </ul>
 <h2>2. 푸시 알림 (FCM·웹 푸시)</h2>
 <p>사용자가 알림을 켠 경우, 알림 전송을 위해 기기의 푸시 토큰(FCM) 또는 브라우저 구독 정보가 사용자(운영자)의 방 서버에 저장되고, 방 서버는 방 주인이 등록한 자기 Firebase 프로젝트를 통해 알림을 보냅니다. 알림을 끄거나 방을 삭제하면 해당 기기의 푸시 등록을 해제합니다. 개발자는 푸시 토큰을 받지 않습니다.</p>
 <h2>3. 광고 (Google AdMob)</h2>
-<p>앱에는 Google AdMob 광고(상단 배너·보상형 광고)가 표시됩니다. Google AdMob SDK는 광고 제공을 위해 광고 식별자(Advertising ID)·기기 정보·대략적인 상호작용 정보를 수집할 수 있으며, 이는 Google의 개인정보처리방침을 따릅니다. 앱은 아동(만 13세 미만)을 대상으로 하지 않으며, 최대 광고 콘텐츠 등급을 Teen(T)으로 설정합니다. 상단 배너는 앱 화면(방 목록·연결·로컬 모드)에만 표시되고, 사용자가 입력한 외부 방 화면에는 표시되지 않습니다.</p>
+<p>앱에는 Google AdMob 광고(상단 배너·보상형 광고, 게시자 pub-1638720085697677 · 앱 ID ca-app-pub-1638720085697677~9485504439)가 표시됩니다. Google AdMob SDK는 광고 제공·분석·부정 사용 방지를 위해 광고 식별자(Advertising ID)를 포함한 기기 식별자, IP 주소(대략적인 위치 추정 가능), 기기·앱 정보, 광고 상호작용·진단 정보를 수집하고 공유할 수 있으며, 이는 Google의 개인정보처리방침을 따릅니다(<a href="https://policies.google.com/technologies/partner-sites">policies.google.com/technologies/partner-sites</a>). 기기 설정에서 광고 ID를 재설정하거나 광고 개인 최적화를 끌 수 있습니다. 앱은 아동(만 13세 미만)을 대상으로 하지 않으며, 최대 광고 콘텐츠 등급을 Teen(T)으로 설정합니다. 상단 배너는 앱 화면(방 목록·연결·로컬 모드)에만 표시되고, 사용자가 입력한 외부 방 화면에는 표시되지 않습니다.</p>
 <h2>4. 제3자 제공·전송</h2>
-<p>개발자는 사용자 정보를 제3자에게 제공하지 않습니다. 사용자가 선택한 AI 서비스(예: Gemini, GPT, Claude, OpenRouter, Groq, Cloudflare Workers AI)로 전송되는 대화 내용은 각 서비스의 정책을 따릅니다. 사용자가 연결한 방 서버의 운영자는 해당 방의 데이터를 볼 수 있으므로, 신뢰하는 방에만 연결하세요.</p>
+<p>개발자는 위에서 설명한 광고(Google AdMob), 푸시(FCM), 사용자가 선택한 AI 제공자 전송과 사용자가 직접 보낸 신고 이메일 외에 사용자 정보를 판매하거나 제3자에게 제공하지 않습니다. 사용자가 선택한 AI 서비스(예: Gemini, GPT, Claude, OpenRouter, Groq, Cloudflare Workers AI)로 전송되는 대화 내용은 각 서비스의 정책을 따릅니다. 사용자가 연결한 방 서버의 운영자는 해당 방의 데이터를 볼 수 있으므로, 신뢰하는 방에만 연결하세요.</p>
 <h2>5. 데이터 삭제</h2>
-<p>로컬 모드의 API 키는 앱의 로컬 모드 화면에서 "저장된 API 키 지우기"로, 대화 기록은 "대화 기록 지우기"로 각각 지울 수 있습니다. 팀방 데이터는 사용자(운영자) 서버에서 직접 삭제하거나 서버 자체를 삭제해 전체 제거할 수 있습니다. 앱을 삭제하면 기기에 저장된 로컬 데이터가 함께 삭제됩니다.</p>
-<h2>6. 아동</h2>
-<p>앱은 아동을 대상으로 하지 않습니다.</p>
-<h2>7. 문의</h2>
-<p>개인정보 관련 문의는 스토어 등록 정보의 개발자 연락처로 보내 주세요. (연락처·고정 공개 URL 확정 후 갱신)</p>
+<p>로컬 모드의 API 키는 앱의 로컬 모드 화면에서 "저장된 API 키 지우기"로, 대화 기록은 "대화 기록 지우기"로 각각 지울 수 있습니다. 팀방 데이터는 사용자(운영자) 서버에서 직접 삭제하거나 서버 자체를 삭제해 전체 제거할 수 있습니다. 앱을 삭제하거나 기기 설정에서 앱 데이터를 지우면 기기에 저장된 로컬 데이터(대화·API 키·신고 기록)가 함께 삭제됩니다. AI 제공자·Google이 보관하는 정보는 각 회사의 정책에 따라 처리됩니다. 그 밖의 삭제·열람 문의: <a href="mailto:jdene827@gmail.com">jdene827@gmail.com</a></p>
+<h2>6. 보안</h2>
+<p>AI 제공자와 방 서버 연결에는 HTTPS를 사용하며, 앱은 http 평문 연결을 허용하지 않습니다(usesCleartextTraffic="false").</p>
+<h2>7. 아동</h2>
+<p>앱은 만 13세 미만 아동을 대상으로 하지 않습니다.</p>
+<h2>8. 문의·변경</h2>
+<p>개인정보 관련 문의: <a href="mailto:jdene827@gmail.com">jdene827@gmail.com</a><br>내용이 바뀌면 이 페이지에 새 시행일과 함께 게시합니다.</p>
 </body></html>`;
 const MANIFEST = {
   name: "AI허브 - AI Hub", short_name: "AI허브 - AI Hub",
@@ -1832,18 +1835,18 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 /* overlay itself is the ONLY scroll container; sheet is natural height inside it.
    No grid centering, no nested overflow, no backdrop-filter, no transform:
    that combination breaks touch scrolling on Android Chrome. */
-#overlay,#pwOverlay,#notiOverlay,#guideOverlay{position:fixed;inset:0;background:rgba(5,7,18,.78);
+#overlay,#pwOverlay,#notiOverlay,#guideOverlay,#reportOverlay{position:fixed;inset:0;background:rgba(5,7,18,.78);
   display:none;z-index:50;overflow-y:auto;overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch}
-#sheet,#pwSheet,#notiSheet,#guideSheet{width:min(560px,100%);margin:0 auto;min-height:100%;
+#sheet,#pwSheet,#notiSheet,#guideSheet,#reportSheet{width:min(560px,100%);margin:0 auto;min-height:100%;
   border-radius:0;
   background:var(--panel);border:1px solid var(--line);padding:0 20px calc(24px + env(safe-area-inset-bottom))}
-@media(min-width:700px){#sheet,#pwSheet,#notiSheet,#guideSheet{margin:24px auto;min-height:0;border-radius:24px}}
+@media(min-width:700px){#sheet,#pwSheet,#notiSheet,#guideSheet,#reportSheet{margin:24px auto;min-height:0;border-radius:24px}}
 .sheetHead{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;
   margin:0 -20px;padding:16px 20px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
-#sheet h2,#pwSheet h2,#notiSheet h2,#guideSheet h2{margin:0;font-size:19px;font-weight:800}
-#sheet .desc,#pwSheet .desc,#notiSheet .desc,#guideSheet .desc{color:var(--muted);font-size:13px;line-height:1.6;margin:14px 0 16px}
-#sheet .x,#pwSheet .x,#notiSheet .x,#guideSheet .x{flex-shrink:0;background:rgba(148,163,255,.1);border:1px solid var(--line);color:var(--muted);
+#sheet h2,#pwSheet h2,#notiSheet h2,#guideSheet h2,#reportSheet h2{margin:0;font-size:19px;font-weight:800}
+#sheet .desc,#pwSheet .desc,#notiSheet .desc,#guideSheet .desc,#reportSheet .desc{color:var(--muted);font-size:13px;line-height:1.6;margin:14px 0 16px}
+#sheet .x,#pwSheet .x,#notiSheet .x,#guideSheet .x,#reportSheet .x{flex-shrink:0;background:rgba(148,163,255,.1);border:1px solid var(--line);color:var(--muted);
   width:38px;height:38px;border-radius:11px;font-size:15px}
 .mrow{display:flex;align-items:center;gap:11px;padding:10px 6px;border-bottom:1px solid var(--line)}
 .mrow .avatar{width:38px;height:38px;font-size:16px}
@@ -1896,6 +1899,8 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 .addbox label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:7px}
 .addbox .note{font-size:12.5px;color:var(--muted);line-height:1.55;margin:0 0 11px}
 .addbox input:focus{border-color:rgba(124,92,255,.65)}
+#reportSheet textarea{width:100%;padding:11px 12px;margin-bottom:6px;border-radius:12px;border:1px solid var(--line);background:rgba(11,14,26,.65);color:var(--text);font-size:15px;font-family:inherit;outline:none;resize:vertical}
+#reportSheet input[type=checkbox]{width:auto;padding:0;margin:3px 0 0;flex-shrink:0}
 #addBtn,#pwSave{width:100%;padding:13px;border:0;border-radius:12px;color:#fff;font-size:15px;font-weight:800;
   background:linear-gradient(135deg,var(--accent),#5b8cff)}
 #adminErr,#pwMsg{color:#fb7185;font-size:13px;min-height:18px;margin-top:8px}
@@ -2173,6 +2178,29 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     </div>
   </div>
 </div>
+<div id="reportOverlay">
+  <div id="reportSheet">
+    <div class="sheetHead"><h2>🚩 AI 답변 신고</h2><button class="x" id="closeReport">✕</button></div>
+    <div class="desc">AI 답변에 문제가 있나요? 신고는 개발자(jdene827@gmail.com)에게 이메일로 보낼 수 있어요. 사유·메모와 메시지 내용(선택)만 담기며, 방 비밀번호·토큰·API 키는 첨부되지 않아요.</div>
+    <div class="addbox">
+      <label for="reportReasonSel">사유</label>
+      <select id="reportReasonSel">
+        <option value="harmful">유해·부적절한 내용</option>
+        <option value="inaccurate">사실과 다른 내용</option>
+        <option value="offensive">불쾌감을 주는 표현</option>
+        <option value="other">기타</option>
+      </select>
+      <label for="reportNoteInput">어떤 점이 문제인지 적어 주세요 (선택)</label>
+      <textarea id="reportNoteInput" rows="2" placeholder="메모 (선택)" autocomplete="off"></textarea>
+      <label style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;font-size:13px;font-weight:700;color:var(--muted)"><input type="checkbox" id="reportIncText" checked> <span style="padding-top:2px">메시지 내용 포함 (최대 500자)</span></label>
+      <div class="copyrow" style="margin-top:10px">
+        <button type="button" id="reportCopyBtn">내용 복사</button>
+        <button type="button" id="reportSendBtn">이메일로 신고 보내기</button>
+      </div>
+      <div id="reportMsg" class="note"></div>
+    </div>
+  </div>
+</div>
 <div id="guideOverlay">
   <div id="guideSheet">
     <div class="sheetHead"><h2>？ 시작 안내</h2><button class="x" id="closeGuide">✕</button></div>
@@ -2227,6 +2255,22 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     ['이 메시지를 삭제할까요? 첨부 파일도 함께 지워져요.','Delete this message? Its attachments will be deleted too.'],
     ['삭제에 실패했어요. 연결을 확인해 주세요','Delete failed. Check your connection.'],
     ['삭제에 실패했어요','Delete failed'],
+    ['🚩 신고','🚩 Report'],
+    ['AI 답변 신고','Report AI reply'],
+    ['AI 답변에 문제가 있나요? 신고는 개발자(jdene827@gmail.com)에게 이메일로 보낼 수 있어요. 사유·메모와 메시지 내용(선택)만 담기며, 방 비밀번호·토큰·API 키는 첨부되지 않아요.','Something wrong with an AI reply? You can email a report to the developer (jdene827@gmail.com). Only the reason, note and (optionally) the message text are included — room passwords, tokens and API keys are never attached.'],
+    ['유해·부적절한 내용','Harmful or inappropriate content'],
+    ['사실과 다른 내용','Factually wrong content'],
+    ['불쾌감을 주는 표현','Offensive language'],
+    ['기타','Other'],
+    ['어떤 점이 문제인지 적어 주세요 (선택)','Tell us what is wrong (optional)'],
+    ['메모 (선택)','Note (optional)'],
+    ['메시지 내용 포함 (최대 500자)','Include the message text (up to 500 chars)'],
+    ['내용 복사','Copy report'],
+    ['이메일로 신고 보내기','Send report by email'],
+    ['이메일 앱에서 전송을 눌러 주세요. 이메일 앱이 없으면 내용 복사로 보내 주세요.','Press send in your email app. If you have no email app, copy the report instead.'],
+    ['신고 내용을 복사했어요. jdene827@gmail.com 로 보내 주세요.','Report copied. Please email it to jdene827@gmail.com.'],
+    ['복사하지 못했어요. 직접 jdene827@gmail.com 로 보내 주세요.','Copy failed. Please email jdene827@gmail.com directly.'],
+    ['사유','Reason'],
     ['삭제된 메시지예요','Deleted message'],
     [' · 멘션받은 AI만 답해요',' · Only mentioned AIs reply'],
     ['멘션받은 AI만 답해요','Only mentioned AIs reply'],
@@ -2848,6 +2892,7 @@ function render(m){
   const quote=m.reply_to_id?'<button type="button" class="quote" data-quote="'+m.reply_to_id+'"><b>↩ '+
     esc(disp(m.reply_author||''))+'</b>'+esc(m.reply_excerpt||'')+'</button>':'';
   const acts='<div class="msgacts"><button type="button" data-act="reply" data-id="'+m.id+'">↩ 답장</button>'+
+    (own?'':'<button type="button" data-act="report" data-id="'+m.id+'">🚩 신고</button>')+
     '<button type="button" class="del" data-act="delete" data-id="'+m.id+'">삭제</button></div>';
   d.innerHTML=avatar(m.author)+'<div class="col">'+meta+
     ((m.content||quote)?'<div class="bubble">'+quote+(m.content?fmt(m.content):'')+'</div>':'')+atts+
@@ -2869,6 +2914,7 @@ $('msgs').addEventListener('click',async e=>{
   if(!b)return;
   const m=msgById.get(+b.dataset.id);
   if(b.dataset.act==='reply'){if(m)setReply(m);return}
+  if(b.dataset.act==='report'){if(m)openReportModal(m);return}
   if(b.dataset.act==='delete'){
     if(!confirm('이 메시지를 삭제할까요? 첨부 파일도 함께 지워져요.'))return;
     b.disabled=true;
@@ -2884,6 +2930,52 @@ $('msgs').addEventListener('click',async e=>{
   }
 });
 $('replyCancel').onclick=clearReply;
+/* ---------- AI 답변 신고 (Play AI 생성 콘텐츠 정책) ---------- */
+let reportMsgTarget=null;
+const REPORT_EMAIL='jdene827@gmail.com';
+function openReportModal(m){
+  reportMsgTarget=m;
+  $('reportReasonSel').value='harmful';
+  $('reportNoteInput').value='';
+  $('reportIncText').checked=true;
+  $('reportMsg').textContent='';
+  $('reportOverlay').style.display='block';$('reportOverlay').scrollTop=0;
+}
+function closeReportModal(){reportMsgTarget=null;$('reportOverlay').style.display='none'}
+function buildReportPayload(){
+  if(!reportMsgTarget)return null;
+  const m=reportMsgTarget;
+  const rsel=$('reportReasonSel');
+  const rOpt=rsel.options[rsel.selectedIndex];
+  const reasonLabel=rOpt?rOpt.textContent:rsel.value;
+  const note=String($('reportNoteInput').value||'').trim().slice(0,300);
+  const inc=!!$('reportIncText').checked;
+  const d=new Date();
+  const pad=n=>(n<10?'0':'')+n;
+  const stamp=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
+  const lines=['[AI허브 - AI Hub AI 답변 신고]','방: '+location.host,'메시지: #'+m.id+' · '+m.author+' · '+stamp,
+    '사유: '+reasonLabel,'메모: '+(note||'(없음)')];
+  if(inc){lines.push('메시지 내용(최대 500자):');lines.push(String(m.content||'').slice(0,500));}
+  else{lines.push('메시지 내용: 포함 안 함(사용자 선택)');}
+  return {subject:'[AI허브 신고] '+reasonLabel+' · '+m.author,body:lines.join('\\n')};
+}
+function sendReportByEmail(){
+  const p=buildReportPayload();if(!p)return;
+  const url='mailto:'+REPORT_EMAIL+'?subject='+encodeURIComponent(p.subject)+'&body='+encodeURIComponent(p.body);
+  try{const a=document.createElement('a');a.href=url;a.style.display='none';document.body.appendChild(a);a.click();setTimeout(()=>{if(a.parentNode)a.parentNode.removeChild(a)},600)}catch(e){try{location.href=url}catch(e2){}}
+  $('reportMsg').textContent='이메일 앱에서 전송을 눌러 주세요. 이메일 앱이 없으면 내용 복사로 보내 주세요.';
+}
+function copyReportText(){
+  const p=buildReportPayload();if(!p)return;
+  const text=p.subject+'\\n\\n'+p.body;
+  function done(ok){$('reportMsg').textContent=ok?'신고 내용을 복사했어요. '+REPORT_EMAIL+' 로 보내 주세요.':'복사하지 못했어요. 직접 '+REPORT_EMAIL+' 로 보내 주세요.';}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(()=>done(true)).catch(()=>done(false));return}
+  try{const ta=document.createElement('textarea');ta.value=text;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');document.body.removeChild(ta);done(ok)}catch(e){done(false)}
+}
+$('closeReport').onclick=closeReportModal;
+$('reportOverlay').addEventListener('click',e=>{if(e.target===$('reportOverlay'))closeReportModal()});
+$('reportSendBtn').onclick=sendReportByEmail;
+$('reportCopyBtn').onclick=copyReportText;
 
 /* ---------- notifications (in-app badge/sound + web push) ---------- */
 let notiPrefs={enabled:false,mode:'mention',sound:true,vibrate:true};
