@@ -295,6 +295,30 @@ async function fcmServiceAccountJwt(sa, nowSec) {
 // ---- end app push ----
 // ---- end web push ----
 
+// ---- push relay (기본 무료 중계 Worker — push-relay/) ----
+// 앱에서 알림을 켜면(등록된 FCM 기기 토큰이 있으면) 방 서버는 공용 중계 Worker 로
+// "새 메시지가 도착했다"는 신호만 보낸다. 대화 본문·작성자 이름·첨부 URL 은 보내지 않는다.
+// 별도 Firebase 서비스 계정을 방에 넣지 않아도 기본으로 동작한다.
+//   env.PUSH_RELAY_URL 이 비어 있으면 DEFAULT_PUSH_RELAY_URL 사용.
+//   env.PUSH_RELAY_URL = "off" 또는 "" 이면 중계를 끈다.
+//   (선택) env.PUSH_RELAY_KEY — 중계의 RELAY_APP_KEY 와 같은 값이면 X-Relay-Key 헤더로 보낸다.
+// 방에 자기 Firebase 서비스 계정(fcm_service_account)이 등록돼 있으면 지금처럼 그 프로젝트로 보낸다.
+const DEFAULT_PUSH_RELAY_URL = "https://aihub-push-relay.lastgoose7.workers.dev/v1/notify";
+const PUSH_RELAY_MAX_TOKENS = 20;
+function pushRelayUrl(env) {
+  const raw = env ? env.PUSH_RELAY_URL : undefined;
+  if (raw === undefined || raw === null) return DEFAULT_PUSH_RELAY_URL; // 별도 설정 없음 → 기본 중계
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (s === "" || s.toLowerCase() === "off") return ""; // 명시적 비활성화
+  return /^https:\/\//.test(s) ? s : "";
+}
+// 중계에는 방 주소 대신 해시 앞 16자만 보낸다(방 구분용). 앱의 roomHintForOrigin 과 같은 규칙이다.
+async function pushRelayRoomHint(roomOrigin) {
+  const s = String(roomOrigin || "").trim().replace(/\/+$/, "");
+  if (!/^https:\/\//.test(s)) return "";
+  return (await sha256hex(s)).slice(0, 16);
+}
+
 export class Room {
   constructor(state, env) {
     this.state = state;
@@ -473,6 +497,8 @@ export class Room {
       reply_to_id: reply ? reply.id : null, reply_author: reply ? reply.author : null,
       reply_excerpt: reply ? reply.excerpt : null };
     try { this.state.waitUntil(this.notifyPush(msg)); } catch (e) { /* push never blocks posting */ }
+    // 무료 푸시 중계(선택 연동): 신호만 비동기로 보낸다 — 실패해도 메시지 저장엔 영향 없음.
+    try { this.state.waitUntil(this.notifyPushRelay(msg)); } catch (e) { /* push never blocks posting */ }
     return { ...msg, attachments: files.map(f => this.fileMeta({ ...f, message_id: id })) };
   }
   async ensureVapid() {
@@ -596,6 +622,65 @@ export class Room {
       } catch (e) { /* one bad token must not stop the rest */ }
     }
     return { sent, total };
+  }
+  pushRelayEnabled() { return !!pushRelayUrl(this.env); }
+  pushRelayKey() {
+    return this.env && typeof this.env.PUSH_RELAY_KEY === "string" ? this.env.PUSH_RELAY_KEY.trim() : "";
+  }
+  // 중계 Worker 로 토큰 목록 + 방 힌트만 보낸다(본문·작성자·첨부 미전송, best-effort).
+  // 요청당 최대 20개 토큰이라 그보다 많으면 나눠 보낸다. 실패해도 던지지 않는다.
+  async sendPushRelayTokens(tokens, roomHint) {
+    const url = pushRelayUrl(this.env);
+    const list = [...new Set((tokens || []).map(t => String(t || "").trim()).filter(Boolean))];
+    if (!url || !list.length) return { sent: 0, failed: 0, total: 0, skipped: true };
+    const key = this.pushRelayKey();
+    const invalid = [];
+    let sent = 0, failed = 0;
+    for (let i = 0; i < list.length; i += PUSH_RELAY_MAX_TOKENS) {
+      const chunk = list.slice(i, i + PUSH_RELAY_MAX_TOKENS);
+      const body = { tokens: chunk, count: 1 };
+      if (roomHint) body.room_hint = roomHint;
+      const headers = { "Content-Type": "application/json" };
+      if (key) headers["X-Relay-Key"] = key;
+      try {
+        const r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => null);
+        if (r.ok && d && d.ok) {
+          const bad = Array.isArray(d.invalid_tokens) ? d.invalid_tokens : [];
+          for (const t of bad) {
+            if (chunk.indexOf(t) >= 0) {
+              invalid.push(t);
+              this.sql.exec("DELETE FROM fcm_tokens WHERE token=?", t);
+            }
+          }
+          const chunkSent = Math.max(0, Math.min(chunk.length, Number(d.sent) || 0));
+          sent += chunkSent;
+          failed += chunk.length - chunkSent;
+          for (const t of chunk) {
+            if (invalid.indexOf(t) < 0) this.sql.exec("UPDATE fcm_tokens SET last_ok_at=? WHERE token=?", Date.now(), t);
+          }
+        } else {
+          failed += chunk.length;
+        }
+      } catch (e) { failed += chunk.length; }
+    }
+    return { sent, failed, total: list.length, invalid };
+  }
+  // 새 메시지가 저장되면 호출된다(add 의 waitUntil). 등록된 FCM 기기가 없으면 HTTP 호출 0건.
+  async notifyPushRelay(msg) {
+    try {
+      if (!msg || !this.pushRelayEnabled()) return;
+      if (this.fcmServiceAccount()) return; // 방 전용 Firebase 가 있으면 기존 sendFcm 이 보낸다
+      const owner = this.ownerName();
+      if (msg.author === owner) return; // 방장 자기 글은 알리지 않는다
+      const mention = isOwnerMention(msg.content, owner);
+      const rows = [...this.sql.exec("SELECT token,mode FROM fcm_tokens")];
+      const tokens = rows.filter(t => t.mode === "all" || mention)
+        .map(t => String(t.token || "").trim()).filter(Boolean);
+      if (!tokens.length) return; // 등록된 기기 토큰이 없으면 호출하지 않는다
+      const hint = await pushRelayRoomHint(this.getKv("room_origin") || "");
+      await this.sendPushRelayTokens(tokens, hint);
+    } catch (e) { /* push is best-effort */ }
   }
 
   setKv(k, v) { this.sql.exec("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", k, v); }
@@ -1234,7 +1319,16 @@ export class Room {
           } catch (e) { results.push(0); }
         }
       }
-      const fcm = await this.sendFcm(fcmTokens, payload).catch(() => ({ sent: 0, total: fcmTokens.length }));
+      let fcm;
+      if (fcmTokens.length && !this.fcmServiceAccount() && this.pushRelayEnabled()) {
+        // 방 전용 Firebase 가 없으면 기본 무료 중계로 테스트 알림(고정 문구)을 보낸다.
+        const hint = await pushRelayRoomHint(this.getKv("room_origin") || "");
+        const rr = await this.sendPushRelayTokens(fcmTokens.map(t => t.token), hint)
+          .catch(() => ({ sent: 0, total: 0 }));
+        fcm = { sent: Number(rr.sent) || 0, total: fcmTokens.length };
+      } else {
+        fcm = await this.sendFcm(fcmTokens, payload).catch(() => ({ sent: 0, total: fcmTokens.length }));
+      }
       return Response.json({ ok: sent > 0 || fcm.sent > 0, sent, total: subs.length,
         fcm_sent: fcm.sent, fcm_total: fcm.total, results });
     }
@@ -3138,7 +3232,7 @@ function initCapacitorPush(){
       PN.addListener('pushNotificationActionPerformed',a=>{
         try{
           const d=(a&&a.notification&&a.notification.data)||{};
-          location.href='/?channel='+(d.channel_id||'');
+          location.href = d.channel_id ? ('/?channel=' + encodeURIComponent(d.channel_id)) : '/';
         }catch(e){}
       });
     }

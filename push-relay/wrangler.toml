@@ -1,0 +1,11 @@
+# AI허브 무료 푸시 중계 Worker — aihub-push-relay
+# 무상태(stateless): Durable Object · KV · D1 바인딩이 하나도 없다.
+# (방 저장소(DO) 사용량 0%. Cloudflare Workers 무료 한도 하루 10만 요청 안에서 동작한다.)
+name = "aihub-push-relay"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# 시크릿은 여기에 평문으로 두지 않는다. 배포 전에 `npx wrangler secret put` 으로 등록한다:
+#   FCM_SERVICE_ACCOUNT_JSON  (필수) Firebase 프로젝트 ai-connection-hub-d8032 의 서비스 계정 키 JSON
+#   RELAY_APP_KEY             (선택) 방 서버가 X-Relay-Key 헤더로 보내는 공유 키 (설정하면 헤더 없는 요청은 401)

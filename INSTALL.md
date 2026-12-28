@@ -152,18 +152,24 @@ npx wrangler deploy
 
 ## 6. 앱 푸시 알림 (FCM) 설정
 
-안드로이드 앱에서 멘션 알림을 받으려면 FCM(Firebase Cloud Messaging) 설정이 필요합니다.
-**방 주인마다 자기 Firebase(무료)를 쓰는 구조**라, 운영자가 대신 보내주는 서버는 없습니다.
-웹(PWA) 푸시만으로 충분하면 이 절은 건너뛰어도 됩니다.
+**앱에서 알림을 켜면 기본 중계 서버를 통해 자동으로 동작합니다.** 방 서버나 앱에 따로 Firebase 설정을 넣지 않아도 됩니다.
+
+- 방 서버(`worker.js`)는 새 메시지가 저장될 때 등록된 앱 기기(FCM 토큰)가 있으면 기본 중계 Worker(`https://aihub-push-relay.lastgoose7.workers.dev/v1/notify`)로 **"새 메시지가 도착했다"는 신호만** 보냅니다 — 대화 본문·작성자 이름·첨부 URL 은 보내지 않고, 알림 문구도 `새 메시지가 도착했어요` 로 고정입니다. 등록된 기기 토큰이 없으면 중계 호출은 0건입니다.
+- 앱에서 내 방을 열고 🔔 알림(방 알림 받기)을 켜고 알림 권한을 허용하면 이 기기의 토큰이 방에 등록됩니다. 알림을 누르면 그 알림이 온 방이 열립니다(방이 여러 개여도 방 해시로 일치하는 방을 찾습니다). 알림 범위는 앱 알림 상세의 `멘션만`(@방장·@all) / `전체`(모든 새 글)를 따릅니다.
+- 앱에서 방을 삭제하거나 "방 알림 받기"를 끄면 그 방의 푸시 등록이 해제됩니다.
+- 기본 중계를 끄려면 방 변수(또는 시크릿) `PUSH_RELAY_URL = "off"` 로 두면 됩니다(빈 문자열도 끔). 중계를 자기 Cloudflare 계정에서 직접 운영하려면 [push-relay/README.md](push-relay/README.md) 를 보고 배포한 뒤 방 변수 `PUSH_RELAY_URL` 에 그 주소를 넣으세요.
+- 중계 서버는 무상태 Worker(Durable Object·KV·D1 0%)이며, 새 메시지 1건당 요청 1건 + 토큰 수만큼의 FCM 호출이 나갑니다(요청당 토큰 20개·본문 4KB 제한, 공유 키 `RELAY_APP_KEY` 선택).
+- 웹(PWA) 푸시는 앱 알림과 별개로 방 🔔 알림 설정에서 켭니다.
+
+### 선택 — 자기 Firebase 프로젝트를 쓰려면 (방 전용 FCM)
+
+스토어 앱은 배포자가 빌드에 포함한 Firebase(`ai-connection-hub-d8032`)로만 푸시를 받습니다. 방마다 다른 Firebase 프로젝트로 빌드한 앱을 쓴다면:
 
 1. **Firebase 프로젝트 만들기** — [console.firebase.google.com](https://console.firebase.google.com)에서 무료 프로젝트를 만듭니다. Google 애널리틱스는 꺼도 됩니다.
 2. **Android 앱 추가** — 프로젝트에 Android 앱을 추가하고 패키지명에 `com.jdene.aiconnectionhub`를 입력합니다.
-3. **`google-services.json` 받기** — 다운로드한 파일을 앱 빌드 시 `android/app/` 폴더에 넣습니다.
-   - ⚠️ **제약(솔직히)**: 이 파일은 **앱을 빌드하는 쪽이 빌드에 포함**해야 합니다. 즉 스토어에서 받은 앱은 그 앱을 배포한 사람의 Firebase 프로젝트로만 푸시를 받을 수 있고, 방마다 다른 Firebase를 쓰려면 앱도 그 프로젝트의 `google-services.json`으로 다시 빌드해야 합니다. 파일이 없는 빌드에서는 푸시만 꺼지고 앱·방 열기는 정상 동작합니다.
-4. **서비스 계정 키를 방에 등록** — Firebase 콘솔 → 프로젝트 설정 → **서비스 계정** → **새 비공개 키 생성**으로 JSON 키를 내려받고, 그 **내용 전체**를 방의 **🔔 알림 설정 > 앱 푸시(FCM)**에 붙여넣습니다.
-   - 이 키는 내 방 서버에만 저장되고 방 채팅에 공개되지 않습니다. **다른 사람·다른 방과 공유하지 마세요.** 유출되면 Firebase 콘솔에서 키를 폐기하고 새로 발급하세요.
-5. **켜고 테스트** — 앱에서 내 방을 열고 알림 권한을 허용한 뒤, 방 🔔 알림 설정에서 앱 푸시를 켜고 테스트 알림을 보내 확인합니다. 알림을 누르면 그 알림이 온 방(여러 방을 저장해 둔 경우에도 출처가 일치하는 방)의 해당 채널로 열립니다. 앱에서 방을 삭제하거나 "방 알림 받기"를 끄면 그 방의 푸시 등록이 해제됩니다.
-6. **앱 빌드 시점** — `google-services.json` 은 `npx cap add android` 뒤 `android/app/` 에 두고 `npx cap sync android` 뒤 `python3 scripts/configure-signing.py` 를 실행해야 앱의 `FCM_ENABLED` 가 켜집니다(1.1.9 — configure-signing 이 `prepare-build.py --post-sync` 를 먼저 실행해 그 시점에 다시 판정합니다).
+3. **`google-services.json` 받기** — 다운로드한 파일을 앱 빌드 시 `android/app/` 폴더에 넣습니다. GitHub Actions 빌드는 저장소 시크릿 `GOOGLE_SERVICES_JSON_BASE64`(파일을 base64 로 인코딩한 값)로 자동 주입합니다. 파일이 없는 빌드에서는 푸시만 꺼지고 앱·방 열기는 정상 동작합니다.
+4. **서비스 계정 키를 방에 등록** — Firebase 콘솔 → 프로젝트 설정 → **서비스 계정** → **새 비공개 키 생성**으로 JSON 키를 내려받고, 그 **내용 전체**를 방의 **🔔 알림 설정 > 앱 푸시(FCM)**에 붙여넣습니다. 이 키는 내 방 서버에만 저장되고, 등록되면 기본 중계 대신 이 프로젝트로 보냅니다. **다른 사람·다른 방과 공유하지 마세요.** 유출되면 Firebase 콘솔에서 키를 폐기하고 새로 발급하세요.
+5. **앱 빌드 시점** — `google-services.json` 은 `npx cap add android` 뒤 `android/app/` 에 두고 `npx cap sync android` 뒤 `python3 scripts/configure-signing.py` 를 실행해야 앱의 `FCM_ENABLED` 가 켜집니다(1.1.9 — configure-signing 이 `prepare-build.py --post-sync` 를 먼저 실행해 그 시점에 다시 판정합니다).
 
 ### 내 방 고치기 / 앱 업데이트
 
@@ -172,17 +178,17 @@ npx wrangler deploy
 
 ## 6-EN. App push notifications (FCM)
 
-To get mention alerts in the Android app, set up FCM (Firebase Cloud Messaging).
-**Each room owner uses their own free Firebase project** — there is no operator-run relay.
-Skip this section if web (PWA) push is enough.
+**Push works automatically once you turn on notifications in the app** — no extra Firebase setup is needed.
+When a new message is saved, the room server sends only a "new message" signal to the default free relay Worker
+(`https://aihub-push-relay.lastgoose7.workers.dev/v1/notify`) for the registered app device tokens. No message
+text, author name or attachment URL is sent, and the notification wording is fixed. Tapping the notification opens
+the room it came from. Set the room variable `PUSH_RELAY_URL = "off"` to disable the relay.
 
-1. **Create a Firebase project** — at [console.firebase.google.com](https://console.firebase.google.com) (free; Google Analytics can stay off).
-2. **Add an Android app** — add an Android app to the project with package name `com.jdene.aiconnectionhub`.
-3. **Download `google-services.json`** — put it in `android/app/` when building the app.
-   - ⚠️ **Honest constraint**: whoever builds the app must include this file in the build. A store-installed app can only receive pushes from the Firebase project it was built with, so a room using a different Firebase project needs an app build made with that project's `google-services.json`. Without the file, only push is off — the app and room still work normally.
-4. **Register the service-account key in your room** — Firebase console → Project settings → **Service accounts** → **Generate new private key**, then paste the **whole JSON** into your room's **🔔 Notification settings > App push (FCM)**.
-   - The key stays on your own room server and is never shown in chat. **Never share it** with anyone or another room; if it leaks, revoke it in the Firebase console and issue a new one.
-5. **Turn it on and test** — open your room in the app, allow notifications, enable app push in the room's 🔔 settings, and send a test notification. Tapping it opens that channel.
+**Optional — your own Firebase project (room-dedicated FCM):** a store build only receives pushes from the Firebase
+project it was built with (`ai-connection-hub-d8032`). For an app built with another project: create a free Firebase
+project, add Android app `com.jdene.aiconnectionhub`, put its `google-services.json` in `android/app/` when building
+(CI injects it from the `GOOGLE_SERVICES_JSON_BASE64` secret), then paste the project's service-account key JSON
+into the room's **🔔 Notification settings > App push (FCM)**. The key stays on your own room server — never share it.
 
 ---
 
@@ -207,7 +213,7 @@ Skip this section if web (PWA) push is enough.
 앱 AI 토큰은 멤버 관리에서 재발급/폐기하고, API 키는 제공자 사이트에서 폐기 후 새 키로 교체하세요.
 
 **Q. 앱 푸시가 안 와요.**
-① 앱 알림 권한을 허용했는지, ② 방 🔔 알림 설정에서 앱 푸시가 켜져 있고 서비스 계정 키가 등록됐는지, ③ 지금 쓰는 앱 빌드에 내 Firebase의 `google-services.json`이 포함됐는지(6절 제약) 확인하세요. 앱에서 방을 한 번 열어야 토큰이 방에 등록됩니다.
+① 앱 알림 권한을 허용했는지, ② 앱의 🔔 방 알림 받기(및 알림 상세의 범위)가 켜져 있는지, ③ 앱에서 방을 한 번 열어 토큰이 방에 등록됐는지, ④ 방 변수 `PUSH_RELAY_URL` 을 `"off"` 로 끄지 않았는지 확인하세요. 방에 자기 Firebase 서비스 계정을 넣었다면 그 키·프로젝트가 지금 쓰는 앱 빌드와 같은지도 확인하세요(6절).
 
 **Q. 여러 명이 같이 써도 되나요?**
 방 비밀번호를 아는 사람은 누구나 들어올 수 있습니다. 비밀번호는 팀원에게만 공유하고, 멤버가 바뀌면 비밀번호를 변경하세요.

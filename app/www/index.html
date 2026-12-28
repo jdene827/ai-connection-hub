@@ -1244,7 +1244,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.22"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.23"; // app/package.json version 과 함께 올린다
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -1969,6 +1969,11 @@
   function pushEnabled(){
     try { return localStorage.getItem(KEY_PUSH_ENABLED) !== "0"; } catch(e){ return true; }
   }
+  // 1.1.23: 앱의 알림 범위(멘션만/전체). 방 서버 /api/push/register 의 mode 로 보낸다.
+  // (전에는 화면 표시만 바뀌고 서버 등록에는 반영되지 않았다)
+  function roomNotiMode(){
+    try { return localStorage.getItem("hub.roomNotiMode.v1") === "all" ? "all" : "mention"; } catch(e){ return "mention"; }
+  }
   function updatePushToggle(){
     var wrap = document.getElementById("pushToggleWrap");
     var chk = document.getElementById("pushEnabledChk");
@@ -2034,23 +2039,80 @@
       listen("pushNotificationActionPerformed", function(action){
         try {
           var data = (action && action.notification && action.notification.data) || {};
-          // 1.1.9: 알림이 온 방(payload.room = 방 서버 origin)을 저장된 방 목록에서 찾아 연다.
-          // KEY_LAST(마지막으로 연 방)로 가면 다른 방 알림이 엉뚱한 방을 연다. 지운 방 알림은 무시한다.
-          var list = loadAddrs();
-          var roomOrigin = String(data.room || "").trim().replace(/\/$/, "");
-          var match = null;
-          if (roomOrigin) {
-            match = list.filter(function(a){ return originOfAddr(a) === roomOrigin; })[0] || null;
-          } else if (list.length === 1) {
-            match = list[0]; // 예전 방 서버(room 없음): 저장된 방이 하나일 때만 그 방으로
-          }
-          if (!match) return;
-          if (data.channel_id) openRoomEntry(match, { channel: data.channel_id });
-          else openRoomEntry(match);
+          handlePushTap(data);
         } catch(e){ console.warn("푸시 탭 처리 실패", e); }
       });
       if (pushEnabled()) requestPushRegistration();
     } catch(e){ console.warn("FCM 초기화 실패 (푸시 꺼짐)", e); }
+  }
+  // ── 1.1.23 푸시 알림 탭 → 그 방 열기 ─────────────────────────────────
+  // 기본 무료 중계(push-relay) 알림은 { type: "new_message", room_hint } 만 온다.
+  // room_hint = 방 주소(origin) 의 SHA-256 hex 앞 16자 — 방 서버(worker.js)의 pushRelayRoomHint 와 같은 규칙.
+  // 저장된 방 주소들의 origin 으로 같은 해시를 계산해 일치하는 방을 연다.
+  function sha256Hex(text){
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(text || ""))).then(function(buf){
+      var out = "";
+      var bytes = new Uint8Array(buf);
+      for (var i = 0; i < bytes.length; i++) out += ("0" + bytes[i].toString(16)).slice(-2);
+      return out;
+    });
+  }
+  function roomHintForOrigin(origin){
+    try {
+      if (!origin || !window.crypto || !crypto.subtle) return Promise.resolve("");
+      return sha256Hex(origin).then(function(h){ return h.slice(0, 16); }).catch(function(){ return ""; });
+    } catch(e){ return Promise.resolve(""); }
+  }
+  function openPushTarget(addr, data){
+    try {
+      var origin = originOfAddr(addr);
+      // 이미 그 방의 앱 내 채팅을 보고 있으면 다시 열지 않고 새 글만 받아 온다.
+      // (채널 지정이 있으면 그 채널로 열어야 하므로 아래 openRoomEntry 경로를 쓴다)
+      if (room && room.active && currentView === "room" && origin && room.origin === origin && !(data && data.channel_id)) {
+        try { roomCloseOverlays(); } catch(e){}
+        try { roomWakePoll(); } catch(e){}
+        return;
+      }
+    } catch(e){}
+    if (data && data.channel_id) openRoomEntry(addr, { channel: data.channel_id });
+    else openRoomEntry(addr);
+  }
+  function fallbackOpenPushRoom(list, data){
+    // 방을 특정할 정보가 없을 때: 저장된 방이 하나면 그 방,
+    // 여러 개면 마지막으로 열었던 방(KEY_LAST). 저장된 방이 없으면 아무것도 안 한다.
+    var match = null;
+    if (list.length === 1) match = list[0];
+    else if (list.length > 1) {
+      var last = null;
+      try { last = localStorage.getItem(KEY_LAST); } catch(e){}
+      if (last) match = list.filter(function(a){ return a === last; })[0] || null;
+    }
+    if (match) openPushTarget(match, data);
+  }
+  function handlePushTap(data){
+    var list = loadAddrs();
+    if (!list.length) return;
+    // 1) 방 전용 서버 알림: data.room = 방 서버 origin — 그 방만 정확히 연다(지운 방 알림은 무시).
+    var roomOrigin = String(data.room || "").trim().replace(/\/$/, "");
+    if (roomOrigin) {
+      var byOrigin = list.filter(function(a){ return originOfAddr(a) === roomOrigin; })[0] || null;
+      if (byOrigin) openPushTarget(byOrigin, data);
+      return;
+    }
+    // 2) 기본 중계 알림: data.type === "new_message" + data.room_hint (해시) 로 방을 찾는다.
+    var hint = String(data.room_hint || "").trim();
+    if (hint) {
+      Promise.all(list.map(function(a){
+        return roomHintForOrigin(originOfAddr(a)).then(function(h){ return { addr: a, hint: h }; });
+      })).then(function(items){
+        var hit = items.filter(function(it){ return it.hint && it.hint === hint; })[0] || null;
+        if (hit) openPushTarget(hit.addr, data);
+        else fallbackOpenPushRoom(list, data);
+      }).catch(function(){ fallbackOpenPushRoom(list, data); });
+      return;
+    }
+    // 3) 방 정보 없는 예전 알림: 저장된 방 하나 / 마지막 방으로.
+    fallbackOpenPushRoom(list, data);
   }
 
   // ── 주소 저장 ─────────────────────────────────────────────────────────
@@ -3551,7 +3613,7 @@
     try {
       roomFetchApi("/api/push/register", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: token, platform: "android" })
+        body: JSON.stringify({ token: token, platform: "android", mode: roomNotiMode() })
       }).catch(function(e){ console.warn("방 푸시 등록 실패", e); });
     } catch(e){ console.warn("방 푸시 등록 실패", e); }
   }
@@ -5212,8 +5274,7 @@
     finally { if (btn) btn.disabled = false; }
   }
   function renderRoomNotiOverlay(){
-    var mode = "mention";
-    try { mode = localStorage.getItem("hub.roomNotiMode.v1") || "mention"; } catch(e){}
+    var mode = roomNotiMode();
     var a = rEl("notiModeMention"), b = rEl("notiModeAll");
     if (a) a.classList.toggle("sel", mode !== "all");
     if (b) b.classList.toggle("sel", mode === "all");
@@ -6063,8 +6124,8 @@
     rEl("closeNoti").onclick = closeRoomNotiOverlay;
     rEl("notiOverlay").addEventListener("click", function(e){ if (e.target === rEl("notiOverlay")) closeRoomNotiOverlay(); });
     rEl("notiToggle").onclick = roomTogglePush;
-    rEl("notiModeMention").onclick = function(){ try { localStorage.setItem("hub.roomNotiMode.v1", "mention"); } catch(e){} renderRoomNotiOverlay(); };
-    rEl("notiModeAll").onclick = function(){ try { localStorage.setItem("hub.roomNotiMode.v1", "all"); } catch(e){} renderRoomNotiOverlay(); };
+    rEl("notiModeMention").onclick = function(){ try { localStorage.setItem("hub.roomNotiMode.v1", "mention"); } catch(e){} renderRoomNotiOverlay(); registerPushToRoom(); };
+    rEl("notiModeAll").onclick = function(){ try { localStorage.setItem("hub.roomNotiMode.v1", "all"); } catch(e){} renderRoomNotiOverlay(); registerPushToRoom(); };
     rEl("closeCh").onclick = closeRoomChannelManager;
     rEl("chOverlay").addEventListener("click", function(e){ if (e.target === rEl("chOverlay")) closeRoomChannelManager(); });
 

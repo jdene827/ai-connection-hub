@@ -1,0 +1,10 @@
+{
+  "name": "aihub-push-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI허브 - AI Hub 무료 푸시 중계 Cloudflare Worker (무상태 · DB 0% · 본문 미전송)",
+  "scripts": {
+    "test": "node --test test/"
+  }
+}
