@@ -33,6 +33,15 @@ export const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 export const DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token";
 export const DEFAULT_FCM_ENDPOINT = "https://fcm.googleapis.com/v1";
 
+// ── [1.1.31 · 교차검토] 남용 방어 ─────────────────────────────────────────────────
+// 무상태 Worker 라 저장소 없이, Worker 인스턴스 메모리에서 IP 별 1분 30회로 제한한다(느끼는 한도).
+// RELAY_APP_KEY 가 비어 있으면(운영 초기) 열린 모드로 두되 (1) 요청 횟수 제한 · 2) 경고 로그를 남긴다.
+// RELAY_APP_KEY 미설정을 503 으로 막으려면 RELAY_REQUIRE_AUTH=1 을 함께 설정한다(초석).
+export const RATE_LIMIT_WINDOW_MS = 60000;
+export const RATE_LIMIT_MAX = 30;
+const rateHits = new Map();
+let warnedOpenMode = false;
+
 /** 요청 바디에서 허용하는 키는 이 세 개뿐이다. 그 밖의 키(본문·작성자·첨부 URL 등)는 400 으로 거부한다. */
 export const ALLOWED_KEYS = Object.freeze(["tokens", "room_hint", "count"]);
 
@@ -48,6 +57,8 @@ let cachedAccessToken = null; // { cacheKey, token, exp }
 export function resetRelayCaches() {
   cachedSigner = null;
   cachedAccessToken = null;
+  rateHits.clear();
+  warnedOpenMode = false;
 }
 
 export function parseServiceAccount(env) {
@@ -279,11 +290,73 @@ function timingSafeEqual(a, b) {
 
 /** env.RELAY_APP_KEY 가 있으면 X-Relay-Key 헤더가 같아야 통과. 없으면 열려 있다(선택 기능). */
 export function checkAppKey(request, env) {
-  const expected = env && typeof env.RELAY_APP_KEY === "string" ? env.RELAY_APP_KEY.trim() : "";
-  if (!expected) return true;
+  const st = appKeyState(request, env);
+  return st === "ok" || st === "open";
+}
+
+function relayAppKey(env) {
+  return env && typeof env.RELAY_APP_KEY === "string" ? env.RELAY_APP_KEY.trim() : "";
+}
+
+function requireRelayAuth(env) {
+  const v = env && env.RELAY_REQUIRE_AUTH !== undefined && env.RELAY_REQUIRE_AUTH !== null
+    ? String(env.RELAY_REQUIRE_AUTH).trim().toLowerCase() : "";
+  return v === "1" || v === "true" || v === "on" || v === "yes";
+}
+
+/**
+ * 공유 키 상태: "ok" | "unauthorized" | "open"(키 품선택) | "not_configured"(RELAY_REQUIRE_AUTH=1 인데 키 없음).
+ * 운영 중인 중계 Worker 는 RELAY_APP_KEY 없이 먼저 배포됐기 때문에 "open" 은 계속 허용하되,
+ * 요청 횟수 제한과 경고 로그로 오남용을 줄인다.
+ */
+export function appKeyState(request, env) {
+  const expected = relayAppKey(env);
+  if (!expected) return requireRelayAuth(env) ? "not_configured" : "open";
   const got = String(request.headers.get("x-relay-key") || "").trim();
-  if (!got) return false;
-  return timingSafeEqual(got, expected);
+  if (!got) return "unauthorized";
+  return timingSafeEqual(got, expected) ? "ok" : "unauthorized";
+}
+
+function clientIpOf(request) {
+  const direct = request.headers.get("cf-connecting-ip") || "";
+  const fwd = request.headers.get("x-forwarded-for") || "";
+  const ip = String(direct || fwd.split(",")[0] || "unknown").trim();
+  return ip.slice(0, 64) || "unknown";
+}
+
+/** IP 별 1분 슬라이딩 창. { allowed:true } 또는 { allowed:false, retry_after } 반환. */
+export function checkRateLimit(request, now = Date.now()) {
+  const key = clientIpOf(request);
+  const hits = (rateHits.get(key) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  if (hits.length >= RATE_LIMIT_MAX) {
+    rateHits.set(key, hits);
+    const retry = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (now - hits[0])) / 1000));
+    return { allowed: false, retry_after: retry };
+  }
+  hits.push(now);
+  rateHits.set(key, hits);
+  // 인스턴스 메모리 무한 증가 방지: 오래된 항목을 정리한다.
+  if (rateHits.size > 5000) {
+    for (const [k, v] of rateHits) {
+      const fresh = v.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+      if (!fresh.length) rateHits.delete(k); else rateHits.set(k, fresh);
+    }
+  }
+  return { allowed: true };
+}
+
+function warnOpenModeOnce(request) {
+  if (warnedOpenMode) return;
+  warnedOpenMode = true;
+  try {
+    console.warn(
+      "[aihub-push-relay] RELAY_APP_KEY is not set — /v1/notify is running in OPEN (unauthenticated) mode. " +
+        "Set the RELAY_APP_KEY secret on this Worker and the same value as PUSH_RELAY_KEY on the room server, " +
+        "or set RELAY_REQUIRE_AUTH=1 to fail closed (503) until then. ip=" + clientIpOf(request),
+    );
+  } catch {
+    /* logging must never break delivery */
+  }
 }
 
 function jsonResponse(status, body, headers) {
@@ -332,7 +405,21 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
   if (url.pathname === "/v1/notify") {
     if (request.method === "OPTIONS") return preflightResponse();
     if (request.method !== "POST") return methodNotAllowed("POST, OPTIONS");
-    if (!checkAppKey(request, env)) return jsonResponse(401, { ok: false, error: "unauthorized" });
+
+    // [1.1.31] 공유 키 검사 전에 IP 별 요청 횟수 제한을 둔다(키 대입·FCM 비용 남용 방지).
+    const rl = checkRateLimit(request);
+    if (!rl.allowed) {
+      return jsonResponse(429, { ok: false, error: "rate_limited", retry_after: rl.retry_after }, {
+        "Retry-After": String(rl.retry_after),
+      });
+    }
+    const keyState = appKeyState(request, env);
+    if (keyState === "not_configured") {
+      console.error("[aihub-push-relay] RELAY_REQUIRE_AUTH is on but RELAY_APP_KEY is missing — refusing /v1/notify (503).");
+      return jsonResponse(503, { ok: false, error: "relay_auth_not_configured" });
+    }
+    if (keyState === "unauthorized") return jsonResponse(401, { ok: false, error: "unauthorized" });
+    if (keyState === "open") warnOpenModeOnce(request);
 
     const ct = String(request.headers.get("content-type") || "").toLowerCase();
     if (ct && !ct.startsWith("application/json")) {

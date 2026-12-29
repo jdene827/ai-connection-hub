@@ -358,9 +358,9 @@
   #room .chtab.unread .ubadge{display:inline-block}
   #room .chtab.mentionUnread .ubadge{background:linear-gradient(135deg,#f59e0b,#fb7185); box-shadow:0 0 0 2px rgba(251,191,36,.45)}
   #room .chtab.on .ubadge,#room .chtab.on .udot{display:none}
-  #room .chtab .dragHandle{width:18px; height:22px; margin-left:-7px; font-size:13px}
-  #room .dragHandle{display:grid; place-items:center; width:26px; height:38px; color:var(--faint); cursor:grab;
-    touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; font-size:15px}
+  #room .chtab .dragHandle{width:32px; height:32px; margin:-4px -6px -4px -9px; font-size:14px}
+  #room .dragHandle{display:grid; place-items:center; width:36px; height:44px; color:var(--faint); cursor:grab;
+    touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; font-size:16px}
   #room .dragHandle:active{cursor:grabbing; color:var(--text)}
   #room .dragging{opacity:.9; z-index:40; position:relative; border-color:var(--accent)!important; box-shadow:0 12px 30px rgba(0,0,0,.5)}
   #room .mrow{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
@@ -647,7 +647,7 @@
   #room .chip{flex:1 1 100%; width:100%; box-sizing:border-box; height:auto; padding:10px 14px; border-radius:16px; gap:8px;
     flex-wrap:wrap; white-space:normal; line-height:1.35; display:inline-flex; align-items:center; align-content:center;
     background:rgba(148,163,255,.09); border:1px solid var(--line); font-size:12.5px; color:var(--muted); user-select:none}
-  #room .chip .dragHandle{width:16px; height:24px; margin-left:-3px; font-size:12px}
+  #room .chip .dragHandle{width:36px; height:40px; margin:-4px -4px -4px -6px; font-size:15px}
   #room .chip .avatar{width:34px; height:34px; font-size:15px}
   #room .chip b{color:var(--text); font-size:15px; line-height:1.2}
   #room .chip .duty{color:var(--muted); font-size:12.5px; max-width:100%; white-space:normal; line-height:1.35}
@@ -678,12 +678,12 @@
   #room .sheetHead .x{flex-shrink:0; background:rgba(148,163,255,.1); border:1px solid var(--line); color:var(--muted);
     width:38px; height:38px; border-radius:11px; font-size:15px; padding:0}
   #room #sheet .desc,#room #pwSheet .desc,#room #notiSheet .desc,#room #guideSheet .desc{color:var(--muted); font-size:13px; line-height:1.6; margin:14px 0 16px; overflow-wrap:anywhere}
-  #room .mrow{display:grid; grid-template-columns:26px 38px minmax(0,1fr); align-items:center; gap:0 11px; padding:10px 6px; border-bottom:1px solid var(--line)}
+  #room .mrow{display:grid; grid-template-columns:36px 38px minmax(0,1fr); align-items:center; gap:0 11px; padding:10px 6px; border-bottom:1px solid var(--line)}
   #room .mrow .avatar{width:38px; height:38px; font-size:16px}
   #room .mrow .info{flex:1; min-width:0}
   #room .mrow .nm{font-weight:800; font-size:15px; display:flex; align-items:center; gap:6px; min-width:0; min-height:22px; flex-wrap:wrap; line-height:22px; white-space:normal}
   #room .mrow .rl{font-size:12px; color:var(--muted); line-height:1.45; margin-top:2px; word-break:break-word}
-  #room .mrow .btns{grid-column:1/-1; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-start; margin:6px 0 2px 75px}
+  #room .mrow .btns{grid-column:1/-1; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-start; margin:6px 0 2px 85px}
   #room .mrow .btns .mbtn{padding:8px 12px; font-size:13px}
   #room .badge{font-size:11px; font-weight:700; border-radius:99px; padding:2px 8px; background:rgba(148,163,255,.14); color:var(--muted);
     display:inline-flex; align-items:center; height:20px; line-height:1; vertical-align:middle; flex-shrink:0; white-space:nowrap}
@@ -1284,8 +1284,8 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.30"; // app/package.json version 과 함께 올린다
-  var EXPECTED_SERVER_VERSION = "1.1.29"; // [1.1.29] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
+  var APP_VERSION = "1.1.31"; // app/package.json version 과 함께 올린다
+  var EXPECTED_SERVER_VERSION = "1.1.31"; // [1.1.31] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -2013,7 +2013,11 @@
     if (!st) return;
     ADM_CONSENT.finished = st.finished === true;
     ADM_CONSENT.canRequestAds = st.canRequestAds === true;
-    ADM_CONSENT.privacyOptionsRequired = st.privacyOptionsRequired === true;
+    // [1.1.31 · 교차검토] 동의 정보 갱신 실패 등으로 privacyOptionsRequired 값이 빠져 있어도
+    // 직전 상태를 false 로 덮어쓰지 않는다(유럽 Privacy options 진입 버튼이 사라지지 않게).
+    if (typeof st.privacyOptionsRequired === "boolean") {
+      ADM_CONSENT.privacyOptionsRequired = st.privacyOptionsRequired;
+    }
     updatePrivacyOptionsEntry();
   }
   function showAdMobBanner(){

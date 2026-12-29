@@ -340,10 +340,11 @@ public class MainActivity extends BridgeActivity {
                     public void onConsentInfoUpdateFailure(FormError requestError) {
                         Log.w(CONSENT_TAG, "Consent info update failed: "
                                 + requestError.getErrorCode() + " " + requestError.getMessage());
-                        // Keep whatever the SDK stored from earlier sessions. Without a fresh answer
-                        // the privacy options requirement is unknown, so keep that entry hidden.
-                        refreshConsentState(info);
-                        consentPrivacyOptionsRequired = false;
+                        // [1.1.31] Keep the last known state. A failed refresh does not mean consent is not
+                        // required: do NOT overwrite consentPrivacyOptionsRequired with false, otherwise the
+                        // Privacy options entry disappears for EEA/UK/Switzerland users. Only the SDK's stored
+                        // canRequestAds() answer is refreshed from the earlier session.
+                        consentCanRequestAds = info.canRequestAds();
                         synchronized (consentLock) {
                             consentGathering = false;
                             consentAttempted = false; // allow a retry on the next request
