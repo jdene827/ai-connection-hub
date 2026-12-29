@@ -361,6 +361,9 @@
   #room .chtab .dragHandle{width:18px; height:22px; margin-left:-7px; font-size:13px}
   #room .dragHandle{display:grid; place-items:center; width:26px; height:38px; color:var(--faint); cursor:grab;
     touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; font-size:15px}
+  #room .dragHandle:active{cursor:grabbing; color:var(--text)}
+  #room .dragging{opacity:.9; z-index:40; position:relative; border-color:var(--accent)!important; box-shadow:0 12px 30px rgba(0,0,0,.5)}
+  #room .mrow{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
   #room .chEdit{flex-shrink:0; background:none; border:0; color:var(--faint); font-size:13px; padding:6px 2px}
   #room .chtab{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
   #room #channelProposals{flex-shrink:0; display:none; flex-direction:column; gap:7px; padding:0 14px 10px}
@@ -1281,7 +1284,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.29"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.30"; // app/package.json version 과 함께 올린다
   var EXPECTED_SERVER_VERSION = "1.1.29"; // [1.1.29] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
@@ -1467,7 +1470,7 @@
       admRulesDesc: "방 규칙은 공통 규칙 하나예요. 규칙 수정은 방장과 팀장만 할 수 있어요.", admRules: "방 규칙 내용", admRulesSaved: "규칙을 저장했어요.", admRulesEmpty: "규칙 내용을 입력해 주세요.", admRulesLeader: "현재 팀장: ★ {name}",
       admSetDesc: "방 이름·비밀번호·채널·운영 로그를 관리해요.", admRoomName: "방 이름", admRoomNameSaved: "방 이름을 바꿨어요.", admRoomNameEmpty: "방 이름을 입력해 주세요.",
       admPwChange: "방 비밀번호 변경", admPwCur: "현재 비밀번호", admPwNew: "새 비밀번호 (6자 이상)", admPwNew2: "새 비밀번호 확인", admPwSave: "비밀번호 변경", admPwCurEmpty: "현재 비밀번호를 입력해 주세요.", admPwShort: "새 비밀번호는 6자 이상으로 해 주세요.", admPwMismatch: "새 비밀번호 확인이 일치하지 않아요.", admPwDone: "비밀번호를 바꿨어요. 다음 입장부터 새 비밀번호를 쓰세요. (지금 기기는 다시 로그인해야 할 수 있어요.)",
-      admChannels: "채널 관리", admChAdd: "새 채널 이름", admChAddPh: "예: 일정", admChAddBtn: "추가", admChNote: "채널 추가·이름 변경·삭제는 팀장 제안 → 방장 승인이거나, 방장 로그인 상태면 바로 적용돼요.", admChAdded: "채널을 추가했어요.", admChAddEmpty: "채널 이름을 입력해 주세요.", admChRename: "채널 이름 변경", admChRenamed: "채널 이름을 바꿨어요.", admChDelConfirm: "#{name} 채널을 삭제할까요? 채널 안 메시지와 파일도 함께 지워져요.", admChDefaultDeny: "기본 채널은 삭제할 수 없어요.", admChDeleted: "채널을 삭제했어요.", admChOrderDone: "채널 순서를 저장했어요.", admChBase: "기본",
+      admChannels: "채널 관리", admChAdd: "새 채널 이름", admChAddPh: "예: 일정", admChAddBtn: "추가", admChNote: "채널 추가·이름 변경·삭제는 팀장 제안 → 방장 승인이거나, 방장 로그인 상태면 바로 적용돼요.", admChAdded: "채널을 추가했어요.", admChAddEmpty: "채널 이름을 입력해 주세요.", admChRename: "채널 이름 변경", admChRenamed: "채널 이름을 바꿨어요.", admChDelConfirm: "#{name} 채널을 삭제할까요? 채널 안 메시지와 파일도 함께 지워져요.", admChDefaultDeny: "기본 채널은 삭제할 수 없어요.", admChDeleted: "채널을 삭제했어요.", admChOrderDone: "채널 순서를 저장했어요.", admMemberOrderDone: "멤버 순서를 저장했어요.", admChBase: "기본",
       admProposals: "채널 제안 (승인 대기)", admProposalApprove: "승인", admProposalReject: "거절", admProposalDone: "처리했어요.", admProposalCreate: "채널 추가 제안: #{name}", admProposalRename: "이름 변경 제안: #{name} → #{new}", admProposalDelete: "삭제 제안: #{name}", admProposer: "제안자",
       admOpsLog: "운영 로그", admOpsAuto: "자동 작업 이력 (최근 20건)", admDelLog: "채널 삭제 기록 (최근 10건)", admOpsEmpty: "아직 기록이 없어요.", admDelLogCh: "채널 삭제", admDelLogProp: "제안", admDelLogCount: "글 {m}개 · 파일 {f}개", admProposalSent: "팀장 제안으로 접수됐어요. 방장 승인 후 적용돼요."
     },
@@ -1651,7 +1654,7 @@
       admRulesDesc: "Room rules are one shared ruleset. Only owner and leader can edit.", admRules: "Room rules", admRulesSaved: "Rules saved.", admRulesEmpty: "Enter the rules text.", admRulesLeader: "Current leader: ★ {name}",
       admSetDesc: "Room name, password, channels and ops log.", admRoomName: "Room name", admRoomNameSaved: "Room name saved.", admRoomNameEmpty: "Enter the room name.",
       admPwChange: "Change room password", admPwCur: "Current password", admPwNew: "New password (6+ characters)", admPwNew2: "Confirm new password", admPwSave: "Change password", admPwCurEmpty: "Enter the current password.", admPwShort: "Use at least 6 characters.", admPwMismatch: "The new passwords don't match.", admPwDone: "Password changed. Use the new one at next sign-in. (This device may need to sign in again.)",
-      admChannels: "Channels", admChAdd: "New channel name", admChAddPh: "e.g. Schedule", admChAddBtn: "Add", admChNote: "Add/rename/delete is a leader proposal approved by the owner — or applied directly when signed in as owner.", admChAdded: "Channel added.", admChAddEmpty: "Enter a channel name.", admChRename: "Rename channel", admChRenamed: "Channel renamed.", admChDelConfirm: "Delete #{name}? Its messages and files are deleted too.", admChDefaultDeny: "The default channel can't be deleted.", admChDeleted: "Channel deleted.", admChOrderDone: "Channel order saved.", admChBase: "default",
+      admChannels: "Channels", admChAdd: "New channel name", admChAddPh: "e.g. Schedule", admChAddBtn: "Add", admChNote: "Add/rename/delete is a leader proposal approved by the owner — or applied directly when signed in as owner.", admChAdded: "Channel added.", admChAddEmpty: "Enter a channel name.", admChRename: "Rename channel", admChRenamed: "Channel renamed.", admChDelConfirm: "Delete #{name}? Its messages and files are deleted too.", admChDefaultDeny: "The default channel can't be deleted.", admChDeleted: "Channel deleted.", admChOrderDone: "Channel order saved.", admMemberOrderDone: "Member order saved.", admChBase: "default",
       admProposals: "Channel proposals (pending)", admProposalApprove: "Approve", admProposalReject: "Reject", admProposalDone: "Done.", admProposalCreate: "Add channel: #{name}", admProposalRename: "Rename: #{name} → #{new}", admProposalDelete: "Delete: #{name}", admProposer: "by",
       admOpsLog: "Ops log", admOpsAuto: "Automated job history (last 20)", admDelLog: "Channel deletions (last 10)", admOpsEmpty: "No records yet.", admDelLogCh: "deleted", admDelLogProp: "proposed by", admDelLogCount: "{m} msgs · {f} files", admProposalSent: "Submitted as a leader proposal. Applied after owner approval."
     }
@@ -4100,7 +4103,7 @@
     return '--chc:' + p.c + ';--chc2:' + p.c2 + ';--chbg:' + p.bg + ';--chbd:' + p.bd + ';';
   }
   function renderRoomChannels(){
-    if (!room) return;
+    if (!room || dragState) return;
     var box = rEl("channels"); if (!box) return;
     var sig = JSON.stringify([room.channelId, room.channels.map(function(c){ return [c.id, c.name, c.icon, c.unread || 0, c.mention_unread || 0, c.last_message_id || 0]; })]);
     if (room._chSig === sig && box.children.length) return;
@@ -4127,6 +4130,7 @@
         : '');
     box.querySelectorAll("button[data-ch]").forEach(function(b){
       b.onclick = function(){
+        if (Date.now() < roomDragSuppressClickUntil) return; // [1.1.30] 드래그 직후 클릭은 채널 전환으로 치지 않는다
         var v = b.getAttribute("data-ch");
         if (v === "all") { /* 첫 탭은 전체 목록으로 이동만, 전체에서 다시 누르면 필터 팝업 */
           if (room.channelId !== "all") { switchRoomChannel("all"); return; }
@@ -4135,9 +4139,160 @@
         switchRoomChannel(Number(v));
       };
     });
+    attachRoomDrag(box, ".chtab[data-drag-key]", ".dragHandle", "x", saveRoomChannelOrder);
     var rn = rEl("chRename"); if (rn) rn.onclick = roomRenameChannel;
     var dl = rEl("chDelete"); if (dl) dl.onclick = roomDeleteChannel;
     renderRoomChannelProposals();
+  }
+
+  // ── [1.1.30] 멤버·채널 드래그 순서 변경 — 웹(worker.js) attachDrag·saveMemberOrder·saveChannelOrder 이식 ──
+  // ⠿ 손잡이에서만 Pointer Events(터치·마우스 공통)로 끌고, 방장 세션(X-Room-Session)으로 순서를 저장한다.
+  var dragState = null, roomDragSuppressClickUntil = 0;
+  document.addEventListener("touchmove", function(e){ if (dragState) e.preventDefault(); }, { passive: false });
+  async function saveRoomMemberOrder(order){
+    if (!room) return;
+    (room.members || []).forEach(function(m){ m.sort = order.indexOf(m.name); m.order_custom = true; });
+    renderRoomAdminList(); renderRoomModelList(); renderRoomMembersOverlay(); renderRoomChrome();
+    var r = await roomApiJson("/api/members/reorder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: order }) });
+    if (!room) return;
+    if (!r.ok) {
+      showToast(roomApiErr(r));
+      await roomReloadMembers();
+      renderRoomAdminList(); renderRoomModelList();
+      return;
+    }
+    if (Array.isArray(r.data.members)) room.members = r.data.members;
+    showToast(t("admMemberOrderDone"));
+    renderRoomAdminList(); renderRoomModelList(); renderRoomMembersOverlay(); renderRoomChrome();
+  }
+  async function saveRoomChannelOrder(order){
+    if (!room) return;
+    var ids = order.map(Number);
+    room.channels = (room.channels || []).slice().sort(function(a, b){ return ids.indexOf(a.id) - ids.indexOf(b.id); });
+    renderRoomChrome();
+    var r = await roomApiJson("/api/channels/reorder", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: ids }) });
+    if (!room) return;
+    if (!r.ok) {
+      showToast(roomApiErr(r));
+      var rc = await roomApiJson("/api/channels");
+      if (room && rc.ok && Array.isArray(rc.data.channels)) room.channels = rc.data.channels;
+      renderRoomChrome(); renderRoomChannelManager();
+      return;
+    }
+    if (Array.isArray(r.data.channels)) room.channels = r.data.channels;
+    showToast(t("admChOrderDone"));
+    renderRoomChrome(); renderRoomChannelManager();
+  }
+  function attachRoomDrag(container, itemSel, handleSel, axis, onDrop){
+    if (!container) return;
+    container.querySelectorAll(itemSel).forEach(function(el){
+      if (el.dataset.dragBound) return;
+      el.dataset.dragBound = "1";
+      var handle = handleSel ? el.querySelector(handleSel) : el;
+      if (!handle) return;
+      handle.addEventListener("pointerdown", function(e){
+        if (dragState) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        var startX = e.clientX, startY = e.clientY, lastX = startX, lastY = startY;
+        var started = false, timer = null, scrollTimer = null;
+        function items(){ return Array.prototype.slice.call(container.querySelectorAll(itemSel)); }
+        function begin(){
+          started = true;
+          var r = el.getBoundingClientRect();
+          dragState = { el: el, container: container, origOrder: items().map(function(x){ return x.dataset.dragKey; }),
+            grabDX: lastX - r.left, grabDY: lastY - r.top, onDrop: onDrop };
+          el.classList.add("dragging");
+          container.classList.add("dragActive");
+          if (navigator.vibrate) { try { navigator.vibrate(15); } catch(_){} }
+          scrollTimer = setInterval(function(){ doMove(lastX, lastY); }, 60);
+          doMove(lastX, lastY);
+        }
+        function doMove(x, y){
+          if (!started || !dragState) return;
+          /* 가장 가까운 스크롤 영역(채널 가로 스크롤 · 멤버/관리 세로 스크롤)의 가장자리면 자동 스크롤 */
+          var sc = container;
+          while (sc && sc !== document.body) {
+            var canX = axis === "x" && sc.scrollWidth > sc.clientWidth + 4;
+            var canY = axis !== "x" && sc.scrollHeight > sc.clientHeight + 4;
+            if (canX || canY) break;
+            sc = sc.parentElement;
+          }
+          if (sc && sc !== document.body) {
+            var sr = sc.getBoundingClientRect(), EDGE = 52, STEP = 14;
+            if (axis === "x") {
+              if (x < sr.left + EDGE) sc.scrollLeft -= STEP;
+              else if (x > sr.right - EDGE) sc.scrollLeft += STEP;
+            } else {
+              if (y < sr.top + EDGE) sc.scrollTop -= STEP;
+              else if (y > sr.bottom - EDGE) sc.scrollTop += STEP;
+            }
+          }
+          /* 실시간 재배치: 포인터가 지나간 첫 항목 앞에 끼워 넣는다 */
+          var target = null;
+          items().forEach(function(o){
+            if (target || o === el) return;
+            var r = o.getBoundingClientRect();
+            var before;
+            if (axis === "x") before = x < r.left + r.width / 2;
+            else if (axis === "y") before = y < r.top + r.height / 2;
+            else before = (y < r.top) || (y <= r.bottom && x < r.left + r.width / 2);
+            if (before) target = o;
+          });
+          var ref = target;
+          if (!ref) {
+            var list = items();
+            var last = list[list.length - 1];
+            ref = last === el ? el.nextSibling : last.nextSibling;
+          }
+          if (ref !== el && ref !== el.nextSibling) container.insertBefore(el, ref);
+          el.style.transform = "";
+          var rr = el.getBoundingClientRect();
+          var dx = x - dragState.grabDX - rr.left;
+          var dy = y - dragState.grabDY - rr.top;
+          if (axis === "x") dy = 0;
+          if (axis === "y") dx = 0;
+          el.style.transform = "translate(" + dx + "px," + dy + "px)";
+        }
+        function cleanup(){
+          if (timer) clearTimeout(timer);
+          if (scrollTimer) clearInterval(scrollTimer);
+          document.removeEventListener("pointermove", move);
+          document.removeEventListener("pointerup", up);
+          document.removeEventListener("pointercancel", cancel);
+        }
+        function finish(save){
+          cleanup();
+          if (!started) return;
+          roomDragSuppressClickUntil = Date.now() + 400;
+          el.classList.remove("dragging");
+          container.classList.remove("dragActive");
+          el.style.transform = "";
+          var order = items().map(function(x){ return x.dataset.dragKey; });
+          var changed = JSON.stringify(order) !== JSON.stringify(dragState.origOrder);
+          var cb = dragState.onDrop;
+          dragState = null;
+          if (save && changed) { cb(order); return; }
+          /* 취소·순서 그대로면 서버 상태 기준으로 DOM 원복 */
+          renderRoomChannels(); renderRoomMembersOverlay(); renderRoomAdminList();
+        }
+        function move(ev){
+          lastX = ev.clientX; lastY = ev.clientY;
+          if (!started) {
+            if (Math.hypot(lastX - startX, lastY - startY) < 6) return;
+            begin();
+            return;
+          }
+          ev.preventDefault();
+          doMove(lastX, lastY);
+        }
+        function up(){ finish(true); }
+        function cancel(){ finish(false); }
+        document.addEventListener("pointermove", move, { passive: false });
+        document.addEventListener("pointerup", up);
+        document.addEventListener("pointercancel", cancel);
+        e.preventDefault();
+      });
+    });
   }
 
   // ── 1.1.18: 채팅 필터 패널 — 라이브 웹 #filterPanel 그대로 이식 ──────
@@ -5637,13 +5792,15 @@
 
   // ── [멤버] 전체 화면 목록 (스크린샷 #2) ─────────────────────────────
   function renderRoomMembersOverlay(){
-    var box = rEl("memberList"); if (!box || !room) return;
+    var box = rEl("memberList"); if (!box || !room || dragState) return;
     box.innerHTML = roomSortedMembers(room.members || []).map(function(m){
       return '<span class="chip" data-drag-key="' + esc(m.name) + '"><span class="dragHandle" title="드래그해서 순서 변경">⠿</span>' +
         roomAvatarHtml(m.name) + '<b>' + esc(roomDisp(m.name)) + '</b>' + roomLeaderBadgeHtml(m) + roomFixedBadgeHtml(m) +
         (roomDutyOf(m) ? '<span class="duty">' + esc(roomDutyOf(m)) + '</span>' : '') +
         roomPresenceHtml(m) + roomLastSeenHtml(m) + '</span>';
     }).join("");
+    /* #memberList 는 display:contents — .chip 들의 실제 부모라 insertBefore/querySelectorAll 이 그대로 먹는다(닫기 버튼은 형제라 안 건드림) */
+    attachRoomDrag(box, ".chip[data-drag-key]", ".dragHandle", "y", saveRoomMemberOrder);
   }
   function openRoomMembers(){
     if (!room) return;
@@ -5893,7 +6050,7 @@
     return r;
   }
   function renderRoomAdminList(){
-    var box = rEl("adminList"); if (!box || !room) return;
+    var box = rEl("adminList"); if (!box || !room || dragState) return;
     box.innerHTML = roomSortedMembers(room.members || []).map(function(m){
       var btns = "";
       var fixed = roomIsFixed(m);
@@ -5922,6 +6079,7 @@
         '<div class="info"><div class="nm" style="color:' + esc(m.color || "#eef0ff") + '">' + esc(roomDisp(m.name)) + roomLeaderBadgeHtml(m) + roomFixedBadgeHtml(m) + roomBadgeHtml(m) + '</div>' +
         '<div class="rl">담당: ' + esc(roomDutyOf(m) || "미지정") + extra + (fixedNote ? ' · 팀장 지정/담당 변경/삭제 불가' : '') + ' · ' + esc(roomLastSeenText(m)) + '</div></div>' + btns + '</div>';
     }).join("");
+    attachRoomDrag(box, ".mrow[data-drag-key]", ".dragHandle", "y", saveRoomMemberOrder);
   }
   function roomModelApiList(){
     if (!room) return [];
