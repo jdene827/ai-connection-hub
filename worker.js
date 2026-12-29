@@ -320,7 +320,7 @@ async function pushRelayRoomHint(roomOrigin) {
   return (await sha256hex(str)).slice(0, 16);
 }
 
-export class Room {
+export class Room103 {
   constructor(state, env) {
     this.state = state;
     this.env = env;
