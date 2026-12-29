@@ -627,7 +627,7 @@ public class MainActivity extends BridgeActivity {
             if (c < 32 || c == 127) {
                 continue;
             }
-            if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') {
+            if (c == '/' || c == '\\\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') {
                 c = '_';
             }
             sb.append(c);
