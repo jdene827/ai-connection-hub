@@ -56,6 +56,15 @@ CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들�
      (UMP 애드몹 플러그인 6.x 에는 canRequestAds·privacyOptionsRequired·showPrivacyOptionsForm 이
      없어서 네이티브로 직접 연결한다. Java 소스는 익명 클래스만 쓴다.)
 
+6) 파일 저장·열기 브리지 (1.1.28)
+   * 앱 내 채팅(셸 출처 https://localhost)이 방 파일을 X-Room-Session 헤더로 fetch → blob 받은 뒤
+     base64 로 넘기면, `window.AIHubNative.saveFile(base64, filename, mime)` 이 기기에 저장한다.
+     Android 10(API 29)+ 는 `MediaStore.Downloads` 로 `Download/AIHub/<파일명>` 에 저장(권한 없음,
+     `IS_PENDING` 사용), Android 9 이하는 앱 전용 외부 Downloads 폴더에 저장한다.
+   * `window.AIHubNative.openFile(uri, mime)` 은 저장된 파일을 `ACTION_VIEW` +
+     `FLAG_GRANT_READ_URI_PERMISSION` 으로 연다(미리보기를 지원하지 않는 HTML·PDF 등을 바로 열기).
+   * 두 메서드 모두 앱 셸 페이지(webView URL = shellOrigin)에서만 동작한다.
+
 동작:
   * `android/` 가 없으면 1 로 끝나 빌드를 멈춘다.
   * 여러 번 실행해도 같은 결과다(이미 같으면 다시 쓰지 않는다).
@@ -76,11 +85,19 @@ MIN_SDK_UMP = 23
 # 한국어 문구는 \\uXXXX 유니코드 이스케이프로 넣는다 — javac 가 토큰화 전에 풀어 준다.
 JAVA_TEMPLATE = """package __PACKAGE__;
 
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.os.Looper;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -97,6 +114,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AlertDialog;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
@@ -114,11 +132,16 @@ import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.FormError;
 import com.google.android.ump.UserMessagingPlatform;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -484,6 +507,199 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+
+        // ---- 1.1.28: file save/open bridge for the in-app room (AIHubNative.saveFile/openFile) ----
+        // The shell page fetches a room file with the X-Room-Session header and hands the bytes
+        // here as base64. Android 10+ writes to Download/AIHub via MediaStore (no storage
+        // permission); older versions fall back to the app's own external Downloads folder.
+        private boolean isShellPageBlocking(final WebView target) {
+            if (target == null) {
+                return false;
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                return isShellPage(target);
+            }
+            final boolean[] result = new boolean[] { false };
+            final CountDownLatch latch = new CountDownLatch(1);
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        result[0] = isShellPage(target);
+                    } catch (Exception ignored) {
+                    }
+                    latch.countDown();
+                }
+            });
+            try {
+                latch.await(3, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+            }
+            return result[0];
+        }
+
+        @JavascriptInterface
+        public String saveFile(final String base64, final String filename, final String mimeType) {
+            if (!isShellPageBlocking(webView)) {
+                return jsonError("not shell");
+            }
+            try {
+                if (base64 == null || base64.isEmpty()) {
+                    return jsonError("empty");
+                }
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                if (bytes == null || bytes.length == 0) {
+                    return jsonError("empty");
+                }
+                String name = sanitizeFileName(filename);
+                String mime = sanitizeMime(mimeType);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    return DownloadsSaver.save(MainActivity.this, bytes, name, mime);
+                }
+                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (dir == null) {
+                    dir = new File(getFilesDir(), "downloads");
+                }
+                File sub = new File(dir, "AIHub");
+                if (!sub.isDirectory() && !sub.mkdirs()) {
+                    return jsonError("mkdir failed");
+                }
+                File dest = new File(sub, name);
+                FileOutputStream fos = null;
+                try {
+                    fos = new FileOutputStream(dest);
+                    fos.write(bytes);
+                    fos.flush();
+                } finally {
+                    if (fos != null) {
+                        try { fos.close(); } catch (Exception ignored) {}
+                    }
+                }
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                out.put("path", dest.getAbsolutePath());
+                out.put("uri", Uri.fromFile(dest).toString());
+                out.put("api", Build.VERSION.SDK_INT);
+                return out.toString();
+            } catch (Exception e) {
+                return jsonError(String.valueOf(e.getMessage()));
+            }
+        }
+
+        @JavascriptInterface
+        public String openFile(final String uriString, final String mimeType) {
+            if (!isShellPageBlocking(webView)) {
+                return jsonError("not shell");
+            }
+            try {
+                if (uriString == null || uriString.isEmpty()) {
+                    return jsonError("empty");
+                }
+                Uri uri = Uri.parse(uriString);
+                Intent intent = new Intent(Intent.ACTION_VIEW);
+                intent.setDataAndType(uri, sanitizeMime(mimeType));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(intent);
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                return out.toString();
+            } catch (Exception e) {
+                return jsonError("no app");
+            }
+        }
+    }
+
+    private static String jsonError(String message) {
+        JSONObject o = new JSONObject();
+        try {
+            o.put("ok", false);
+            o.put("error", message == null ? "" : message);
+        } catch (Exception ignored) {
+        }
+        return o.toString();
+    }
+
+    private static String sanitizeFileName(String raw) {
+        String name = raw == null ? "" : raw;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c < 32 || c == 127) {
+                continue;
+            }
+            if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') {
+                c = '_';
+            }
+            sb.append(c);
+        }
+        name = sb.toString().trim();
+        while (name.startsWith(".")) {
+            name = name.substring(1);
+        }
+        if (name.isEmpty()) {
+            name = "file";
+        }
+        if (name.length() > 100) {
+            int dot = name.lastIndexOf('.');
+            String ext = (dot > 0 && name.length() - dot <= 12) ? name.substring(dot) : "";
+            name = name.substring(0, 100 - ext.length()) + ext;
+        }
+        return name;
+    }
+
+    private static String sanitizeMime(String raw) {
+        String mime = raw == null ? "" : raw.trim();
+        if (mime.isEmpty() || mime.length() > 100 || mime.indexOf('/') <= 0 || mime.indexOf(' ') >= 0) {
+            return "application/octet-stream";
+        }
+        return mime;
+    }
+
+    // API 29+ MediaStore.Downloads writer, isolated in its own class so older Android
+    // versions never resolve MediaStore.Downloads while verifying MainActivity.
+    @RequiresApi(29)
+    private static final class DownloadsSaver {
+        static String save(Context ctx, byte[] bytes, String name, String mime) {
+            JSONObject out = new JSONObject();
+            try {
+                ContentResolver resolver = ctx.getContentResolver();
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/AIHub");
+                values.put(MediaStore.Downloads.IS_PENDING, 1);
+                Uri item = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                if (item == null) {
+                    return jsonError("insert failed");
+                }
+                OutputStream os = null;
+                try {
+                    os = resolver.openOutputStream(item);
+                    if (os == null) {
+                        throw new java.io.IOException("no output stream");
+                    }
+                    os.write(bytes);
+                    os.flush();
+                } catch (Exception we) {
+                    try { resolver.delete(item, null, null); } catch (Exception ignored) {}
+                    return jsonError("write failed");
+                } finally {
+                    if (os != null) {
+                        try { os.close(); } catch (Exception ignored) {}
+                    }
+                }
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(item, done, null, null);
+                out.put("ok", true);
+                out.put("path", Environment.DIRECTORY_DOWNLOADS + "/AIHub/" + name);
+                out.put("uri", item.toString());
+                out.put("api", Build.VERSION.SDK_INT);
+                return out.toString();
+            } catch (Exception e) {
+                return jsonError(String.valueOf(e.getMessage()));
+            }
+        }
     }
 
     // JS bridge for UMP consent (1.1.24). requestConsent / showPrivacyOptions check the page
@@ -836,6 +1052,19 @@ REQUIRED_TOKENS = (
     "consentStateJson",
     "privacyFormDoneCount",
     "import org.json.JSONObject;",
+    # 1.1.28 file save/open bridge (AIHubNative)
+    "saveFile",
+    "openFile",
+    "DownloadsSaver",
+    "MediaStore.Downloads",
+    "IS_PENDING",
+    "FLAG_GRANT_READ_URI_PERMISSION",
+    "Base64.decode",
+    "isShellPageBlocking",
+    "RequiresApi(29)",
+    "sanitizeFileName",
+    "sanitizeMime",
+    "jsonError",
 )
 
 # 화면에 보이는 한국어가 그대로(비ASCII) 들어가지 않았는지 확인한다.

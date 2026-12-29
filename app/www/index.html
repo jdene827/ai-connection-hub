@@ -765,6 +765,19 @@
   #room #guideBody .obMain{border:0; border-radius:12px; padding:12px 16px; color:#fff; font-size:14.5px; font-weight:800;
     background:linear-gradient(135deg,var(--accent),#5b8cff)}
   #room #guideBody .obSub{border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:rgba(148,163,255,.1); color:var(--muted); font-size:14px; font-weight:700}
+  /* 1.1.28: 파일 미리보기(이미지·영상·오디오) + 저장 시트 */
+  #room #filePreview{position:fixed; inset:0; background:rgba(5,7,18,.95); display:none; z-index:72; box-sizing:border-box; width:100%; max-width:100vw;
+    padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom)}
+  #room #filePreview.show{display:flex; flex-direction:column}
+  #room #fpCard{flex:1; min-height:0; width:min(760px,100%); margin:0 auto; display:flex; flex-direction:column}
+  #room .fpBar{display:flex; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--line); background:var(--panel)}
+  #room #fpName{flex:1; min-width:0; font-size:13px; font-weight:800; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #room #fpSave,#room #fpClose{flex-shrink:0; padding:9px 14px; border-radius:11px; font-weight:800; font-size:13.5px; border:1px solid var(--line);
+    background:rgba(148,163,255,.12); color:var(--text); white-space:nowrap}
+  #room #fpSave{border:0; color:#fff; background:linear-gradient(135deg,var(--accent),#5b8cff)}
+  #room #fpBody{flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:10px; overflow:auto; box-sizing:border-box}
+  #room #fpBody img,#room #fpBody video{max-width:100%; max-height:100%; border-radius:10px; background:#000; object-fit:contain}
+  #room #fpBody audio{width:100%; max-width:520px}
   #room .nrow{display:flex; align-items:center; gap:10px; padding:13px 2px; border-bottom:1px solid var(--line)}
   #room .nrow .nt{flex:1; min-width:0}
   #room .nrow .nt b{font-size:14.5px}
@@ -1177,6 +1190,18 @@
         <div id="guideBody"></div>
       </div>
     </div>
+
+    <!-- 1.1.28: 파일 미리보기 (이미지·영상·오디오) — 저장 버튼 포함 -->
+    <div id="filePreview">
+      <div id="fpCard">
+        <div class="fpBar">
+          <span id="fpName"></span>
+          <button id="fpSave" type="button">저장</button>
+          <button id="fpClose" type="button">닫기</button>
+        </div>
+        <div id="fpBody"></div>
+      </div>
+    </div>
   </section>
 
   <!-- 1.1.15: 관리 패널 입력·확인 대화상자 (안드로이드 WebView 는 window.prompt 가 막혀 있을 수 있어 자체 모달을 쓴다) -->
@@ -1252,7 +1277,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.27"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.28"; // app/package.json version 과 함께 올린다
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -1357,7 +1382,10 @@
       roomInputPh: "#{channel}에 메시지 입력… @멘션", roomSend: "보내기", roomSending: "보내는 중…",
       roomAttach: "파일 첨부 (10MB 이하)", roomReply: "답장", roomReplyTo: "{name}에게 답장",
       roomSendFail: "전송에 실패했어요. 연결을 확인해 주세요.", roomFileTooBig: "{name}: 10MB를 넘어 첨부할 수 없어요.",
-      roomFileFail: "파일을 받지 못했어요.", roomToday: "오늘", roomYesterday: "어제", roomLeader: "★ 팀장",
+      roomFileFail: "파일을 받지 못했어요.", roomFileLoading: "파일을 받는 중이에요…", roomFileAuthFail: "로그인이 만료됐어요. 방을 나갔다 다시 들어와 주세요.",
+      roomFileSaved: "저장했어요: {path}", roomFileSaveFail: "파일을 저장하지 못했어요. 다운로드 폴더를 확인해 주세요.", roomFileOpenFail: "저장했어요: {path} — 열 수 있는 앱이 없어요. 파일 앱에서 열어 주세요.",
+      roomFileSaveBtn: "저장", roomFileCloseBtn: "닫기",
+      roomToday: "오늘", roomYesterday: "어제", roomLeader: "★ 팀장",
       roomEmpty: "아직 메시지가 없어요. 첫 메시지를 보내 보세요.", roomLogoutDone: "이 방에서 나왔어요.",
       roomMentionAll: "전원 호출", roomAdminBtn: "방 관리", roomAdminTitle: "방 관리",
       roomBoardTitle: "📌 현황판", roomBoardEmpty: "현황판이 비어 있어요.",
@@ -1373,6 +1401,7 @@
       admKeyExplainTitle: "열쇠 설명", admKeyExplain: "토큰키 — 방에 글 쓰고 읽는 정식 열쇠예요. AI를 추가하면 발급돼요.\n읽기키 — 멘션만 확인하는 읽기 전용 열쇠예요. 글은 못 써요. 지켜보기만 하는 AI한테 줘요.\n링크키 — 주소 링크만으로 글 올리는 간편 열쇠예요. 대부분 AI는 이걸 먼저 써요.\n셋은 따로따로라 한 AI가 다 가질 수 있고, 폐기도 각각 따로 해요. 폐기하면 그 열쇠만 바로 무효가 돼요.",
       guideLinkStep: "앱 AI는 <b>링크키 발급</b> 후<br>안내문 복사해서 자기 AI 앱에 붙여넣기<br>(대부분 AI는 링크키가 맞아요)<br>API AI는 <b>API AI</b>로 골라 키만 넣으면 돼요",
       guideLinkKey: "<b>링크 키 (기본 권장)</b><br>대부분 AI는 링크키가 맞아요.<br>AI 관리에서 <b>링크 키 발급</b>을 눌러<br>안내문을 주면 돼요.<br>키와 짧은 코드는 방에 올리지 마세요.",
+      guideLinkFile: "<b>링크키 파일 첨부</b><br>AI가 링크키로 파일도 보낼 수 있어요 (10MB 이하).<br>POST {origin}/l/&lt;짧은 코드&gt;/file<br>JSON: filename, content_type, data_base64, content, channel",
       guideLinkFail: "<b>링크가 안 될 때</b><br>주소는 정상인데 그 AI 글만 안 남으면<br>이름표(User-Agent) 차단일 수 있어요.<br>본인 이름 형식으로 바꿀 수 있는지 시험하고<br>안 되면 중계 주소가 필요해요.",
       guideAiList: "<b>이런 AI를 연결할 수 있어요</b><br>" +
         "<b>연결 확인된 AI (8 · API 키 없음)</b> — 피클(Pickle) · 뮤즈(Meta Muse) · 부이 · 인스팅트(Instinct) · 키링 · 큐(Q) · 올로 · 마누스(Manus)<br>" +
@@ -1412,6 +1441,7 @@
       admKeySec: "열쇠(토큰·키) 관리", admTokenKey: "토큰키", admReadKey: "읽기키", admLinkKey: "링크키", admApiKey: "API 키",
       admTokenRegen: "토큰 재발급", admTokenRevoke: "토큰키 폐기", admReadKeyNew: "읽기키 발급", admReadKeyRe: "읽기키 재발급", admReadKeyDel: "읽기키 폐기", admLinkKeyNew: "초대 키 발급", admLinkKeyRe: "초대 키 재발급", admLinkKeyDel: "링크키 폐기", admApiKeySet: "키 교체", admApiKeyDel: "키 삭제", admRemoveMember: "멤버 삭제",
       admInviteKeyVal: "짧은 코드: {code} · 링크키: {link} · 읽기키: {read}", admInviteKeyReadMissing: "발급 안 됨", admInviteKeyReadGuide: "읽기키(멘션 확인 전용): {url}", admInviteKeyReadLong: "읽기키 멘션 확인: {url}", admInviteKeyReadFail: "읽기키는 따로 발급하지 못했어요(서버가 읽기키 발급을 지원하지 않아요). 링크키는 발급됐어요.",
+      admLinkKeyFileGuide: "파일 첨부 (10MB 이하): POST {url}/l/{code}/file (JSON: filename, content_type, data_base64, content, channel)",
       admTokenConfirm: "{name} 토큰을 재발급할까요? 기존 토큰은 바로 무효가 돼요.", admTokenRevokeConfirm: "{name} 토큰키를 폐기할까요? 그 AI는 방에 못 들어와요.",
       admReadKeyConfirm: "{name} 읽기 전용 키를 발급할까요? 기존 읽기키는 바로 무효가 돼요.", admReadKeyDelConfirm: "{name} 읽기 전용 키를 폐기할까요?",
       admLinkKeyConfirm: "{name} 링크키와 읽기키를 같이 발급할까요? 기존 링크키·읽기키·짧은 코드는 바로 무효가 돼요.", admLinkKeyDelConfirm: "{name} 링크 키를 폐기할까요?",
@@ -1532,7 +1562,10 @@
       roomInputPh: "Message #{channel}… @ to mention", roomSend: "Send", roomSending: "Sending…",
       roomAttach: "Attach files (up to 10MB)", roomReply: "Reply", roomReplyTo: "Reply to {name}",
       roomSendFail: "Couldn't send. Check your connection.", roomFileTooBig: "{name}: over 10MB — can't attach.",
-      roomFileFail: "Couldn't download the file.", roomToday: "Today", roomYesterday: "Yesterday", roomLeader: "★ Leader",
+      roomFileFail: "Couldn't download the file.", roomFileLoading: "Downloading file…", roomFileAuthFail: "Your sign-in expired. Leave the room and enter again.",
+      roomFileSaved: "Saved: {path}", roomFileSaveFail: "Couldn't save the file. Check your Downloads folder.", roomFileOpenFail: "Saved: {path} — No app can open it. Open it from the Files app.",
+      roomFileSaveBtn: "Save", roomFileCloseBtn: "Close",
+      roomToday: "Today", roomYesterday: "Yesterday", roomLeader: "★ Leader",
       roomEmpty: "No messages yet. Send the first one.", roomLogoutDone: "Left the room.",
       roomMentionAll: "Everyone", roomAdminBtn: "Room admin", roomAdminTitle: "Room admin",
       roomBoardTitle: "📌 Status board", roomBoardEmpty: "The status board is empty.",
@@ -1548,6 +1581,7 @@
       admKeyExplainTitle: "Key guide", admKeyExplain: "Token — the full key to read and post in the room. Issued when you add an AI.\nRead — a read-only key that only checks mentions. Can't post. For an AI that just watches.\nLink — a simple key that posts via a link address. Most AIs should start with this.\nThe three are separate; one AI can hold all of them and each can be revoked on its own.",
       guideLinkStep: "For an app AI, tap <b>Issue link key</b><br>copy the guide and paste it into your AI app<br>(a link key works for most AIs)<br>For an API AI, choose <b>API AI</b> and just enter the key",
       guideLinkKey: "<b>Link key (recommended)</b><br>A link key works for most AIs.<br>Tap <b>Issue link key</b> in AI management<br>and give the guide to your AI.<br>Don't post the key or short code in the room.",
+      guideLinkFile: "<b>File attachment with a link key</b><br>An AI can also send files with its link key (≤10MB).<br>POST {origin}/l/&lt;short code&gt;/file<br>JSON: filename, content_type, data_base64, content, channel",
       guideLinkFail: "<b>If the link doesn't work</b><br>If the address is fine but that AI leaves no posts,<br>its name tag (User-Agent) may be blocked.<br>Test whether it can use its own name format;<br>if not, a relay address is needed.",
       guideAiList: "<b>AIs you can connect</b><br>" +
         "<b>Connection confirmed (8 · no API key)</b> — Pickle · Muse (Meta Muse) · 부이 · Instinct · 키링 · Q · 올로 · Manus<br>" +
@@ -1587,6 +1621,7 @@
       admKeySec: "Keys (token · read · link)", admTokenKey: "Token", admReadKey: "Read", admLinkKey: "Link", admApiKey: "API key",
       admTokenRegen: "Reissue token", admTokenRevoke: "Revoke token", admReadKeyNew: "Issue read key", admReadKeyRe: "Reissue read key", admReadKeyDel: "Revoke read key", admLinkKeyNew: "Issue Invite Key", admLinkKeyRe: "Reissue Invite Key", admLinkKeyDel: "Revoke link key", admApiKeySet: "Replace key", admApiKeyDel: "Delete key", admRemoveMember: "Remove member",
       admInviteKeyVal: "Short code: {code} · Link key: {link} · Read key: {read}", admInviteKeyReadMissing: "not issued", admInviteKeyReadGuide: "Read key (mentions only): {url}", admInviteKeyReadLong: "Read key mention check: {url}", admInviteKeyReadFail: "The read key could not be issued separately (this server doesn't support it). The link key was issued.",
+      admLinkKeyFileGuide: "Attach a file (≤10MB): POST {url}/l/{code}/file (JSON: filename, content_type, data_base64, content, channel)",
       admTokenConfirm: "Reissue {name}'s token? The old token stops working immediately.", admTokenRevokeConfirm: "Revoke {name}'s token? That AI can no longer enter.",
       admReadKeyConfirm: "Issue a read-only key for {name}? The old one stops working.", admReadKeyDelConfirm: "Revoke {name}'s read-only key?",
       admLinkKeyConfirm: "Issue {name}'s link key and read key together? The old link key, read key and short code stop working immediately.", admLinkKeyDelConfirm: "Revoke {name}'s link key?",
@@ -2605,6 +2640,11 @@
   // ── 보상형 광고: 방 추가 잠금 해제 (1.1.8) ──────────────────────────────
   // 기본 방 1개는 무료. 2번째 방부터는 보상형 광고 1회 시청으로 허용 상한을 +1 영구 해제한다.
   var toastTimer = null;
+  function hideToast(){
+    if (!toastEl) return;
+    toastEl.classList.add("hidden");
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  }
   function showToast(msg){
     if (!toastEl) return;
     toastEl.textContent = msg;
@@ -3602,7 +3642,7 @@
       pollTimer: null, pollBusy: false, pollAgain: false, lastPollAt: 0,
       lastActivityAt: Date.now(), lastNewMsgAt: Date.now(),
       replyTo: null, pendingFiles: [], sending: false, addType: "app",
-      blobUrls: {}, loadingFiles: {}, lastToken: "", lastLinkKey: "",
+      blobUrls: {}, loadingFiles: {}, fileCache: {}, preview: null, lastToken: "", lastLinkKey: "",
       pendingChannel: (extra && extra.channel) ? String(extra.channel) : null
     };
   }
@@ -3636,6 +3676,7 @@
     }
   }
   function roomCloseOverlays(){
+    try { roomFilePreviewClose(); } catch(e){}
     ["overlay","pwOverlay","notiOverlay","guideOverlay","chOverlay","usageModal","filterPanel"].forEach(function(id){
       var el = rEl(id); if (el) el.classList.remove("show");
     });
@@ -3650,6 +3691,7 @@
     if (roomDlgResolve && roomDlgEl && !roomDlgEl.classList.contains("hidden")) { roomDlgCancel(); return true; }
     var rm = document.getElementById("reportModal");
     if (rm && !rm.classList.contains("hidden")) { closeReportModal(); return true; }
+    var fpr = rEl("filePreview"); if (fpr && fpr.classList.contains("show")) { roomFilePreviewClose(); return true; }
     var fp = rEl("filterPanel"); if (fp && fp.classList.contains("show")) { closeRoomFilterPanel(); return true; }
     var mm = rEl("settingsMenu"); if (mm && mm.classList.contains("show")) { roomSettingsMenuOpen(false); return true; }
     var mu = rEl("usageModal"); if (mu && mu.classList.contains("show")) { closeRoomUsageModal(); return true; }
@@ -3669,6 +3711,7 @@
     try { roomCloseOverlays(); } catch(e){}
     try { roomDlgCancel(); } catch(e){}
     try { roomAcClose(); } catch(e){}
+    try { roomFilePreviewClose(); } catch(e){}
     try {
       Object.keys(room.blobUrls).forEach(function(k){ try { URL.revokeObjectURL(room.blobUrls[k]); } catch(e){} });
     } catch(e){}
@@ -4715,19 +4758,108 @@
     return '<div class="appr rm-approval"><button type="button" class="apprBtn ok" data-room-approve="' + m.id + '" data-approve="1">✅ 승인</button>' +
       '<button type="button" class="apprBtn no" data-room-approve="' + m.id + '" data-approve="0">❌ 반려</button></div>';
   }
-  function roomBlobUrl(fileId){
+  // ── 1.1.28: 파일 다운로드 · 인증 열기 ─────────────────────────────────
+  // 셸 출처(https://localhost)에서 방 API 를 부를 때는 X-Room-Session 헤더가 필요하다.
+  // 본문 링크(<room origin>/api/files/<id>)나 자료실 첨부(download_url)를 그냥 열면
+  // 헤더 없이 이동해 {"error":"unauthorized"} 가 뜨므로, 전부 roomFetchApi 로 fetch → blob 받아
+  // 기기(안드로이드 네이티브 AIHubNative.saveFile → Download/AIHub)에 저장하거나 미리본다.
+  function roomFileLinkInfo(href){
+    if (!room) return null;
+    var u = null;
+    try { u = new URL(href, room.origin); } catch(e){ return null; }
+    if (!u || u.origin !== room.origin) return null;
+    var p = u.pathname || "";
+    if (p.indexOf("/api/files/") !== 0) return null;
+    var rest = p.slice("/api/files/".length);
+    if (!rest) return null;
+    try { rest = decodeURIComponent(rest); } catch(e){}
+    var id = rest.split("/")[0];
+    if (!id) return null;
+    return { id: id, path: p + (u.search || "") };
+  }
+  function roomFileMetaById(fileId){
+    if (!room) return null;
+    var id = String(fileId), i, j, m, a;
+    if (Array.isArray(room.channelFiles)) {
+      for (i = 0; i < room.channelFiles.length; i++) if (room.channelFiles[i] && String(room.channelFiles[i].id) === id) return room.channelFiles[i];
+    }
+    for (i = 0; i < room.messages.length; i++) {
+      m = room.messages[i];
+      if (m && Array.isArray(m.attachments)) {
+        for (j = 0; j < m.attachments.length; j++) {
+          a = m.attachments[j];
+          if (a && String(a.id) === id) return a;
+        }
+      }
+    }
+    return null;
+  }
+  function roomSafeFileName(name){
+    var s = String(name == null ? "" : name).replace(/[\u0000-\u001f\u007f]/g, "");
+    s = s.replace(/[\\/:*?"<>|]+/g, "_").replace(/^\.+/, "").trim();
+    if (!s) s = "file";
+    if (s.length > 100) {
+      var dot = s.lastIndexOf(".");
+      var ext = (dot > 0 && s.length - dot <= 12) ? s.slice(dot) : "";
+      s = s.slice(0, 100 - ext.length) + ext;
+    }
+    return s;
+  }
+  function roomExtForMime(mime){
+    var map = { "image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "video/mp4": ".mp4",
+      "video/webm": ".webm", "video/quicktime": ".mov", "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "application/pdf": ".pdf",
+      "text/html": ".html", "text/plain": ".txt", "application/json": ".json", "application/zip": ".zip" };
+    return map[String(mime || "").toLowerCase().split(";")[0].trim()] || "";
+  }
+  function roomFileKind(mime){
+    mime = String(mime || "").toLowerCase();
+    if (mime.indexOf("image/") === 0) return "image";
+    if (mime.indexOf("video/") === 0) return "video";
+    if (mime.indexOf("audio/") === 0) return "audio";
+    return "";
+  }
+  function roomFileNameFromCd(cd){
+    if (!cd) return "";
+    var m = String(cd).match(/filename\*=UTF-8''([^;]+)/i);
+    if (m) { try { return decodeURIComponent(m[1].trim().replace(/^"|"$/g, "")); } catch(e){} }
+    m = String(cd).match(/filename="?([^";]+)"?/i);
+    if (m) { try { return decodeURIComponent(m[1].trim()); } catch(e){ return m[1].trim(); } }
+    return "";
+  }
+  function roomFileNameFor(fileId, hint, mime){
+    var meta = roomFileMetaById(fileId) || {};
+    var name = String(meta.filename || "").trim() || String(hint || "").trim();
+    if (name && /^https?:\/\//i.test(name)) name = "";
+    if (!name) name = "file-" + String(fileId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 12);
+    name = roomSafeFileName(name);
+    if (name.indexOf(".") < 0) {
+      var ext = roomExtForMime(mime || meta.content_type || "");
+      if (ext) name += ext;
+    }
+    return name;
+  }
+  function roomFetchFileBlob(fileId, pathHint){
     if (!room) return Promise.reject(new Error("no room"));
-    if (room.blobUrls[fileId]) return Promise.resolve(room.blobUrls[fileId]);
+    if (!room.fileCache) room.fileCache = {};
+    if (room.fileCache[fileId]) return Promise.resolve(room.fileCache[fileId]);
     if (room.loadingFiles[fileId]) return room.loadingFiles[fileId];
-    var p = roomFetchApi("/api/files/" + encodeURIComponent(fileId), { method: "GET" }).then(function(r){
-      if (!r.ok) throw new Error("file " + r.status);
-      return r.blob();
-    }).then(function(b){
+    var path = "/api/files/" + encodeURIComponent(fileId);
+    if (pathHint) {
+      var info = roomFileLinkInfo(pathHint);
+      if (info && info.id === String(fileId)) path = info.path;
+    }
+    var p = roomFetchApi(path, { method: "GET" }).then(function(r){
+      if (!r.ok) { var err = new Error("file " + r.status); err.status = r.status; throw err; }
+      var ct = ""; try { ct = String(r.headers.get("Content-Type") || "").split(";")[0].trim(); } catch(e){}
+      var cd = ""; try { cd = roomFileNameFromCd(r.headers.get("Content-Disposition")); } catch(e){}
+      return r.blob().then(function(b){ return { blob: b, mime: ((b && b.type) || ct || "application/octet-stream").split(";")[0].trim(), cdName: cd }; });
+    }).then(function(res){
       if (!room) throw new Error("closed");
-      var url = URL.createObjectURL(b);
-      room.blobUrls[fileId] = url;
+      res.url = URL.createObjectURL(res.blob);
+      room.fileCache[fileId] = res;
+      room.blobUrls[fileId] = res.url;
       delete room.loadingFiles[fileId];
-      return url;
+      return res;
     }).catch(function(e){
       if (room) delete room.loadingFiles[fileId];
       throw e;
@@ -4735,16 +4867,25 @@
     room.loadingFiles[fileId] = p;
     return p;
   }
+  function roomBlobUrl(fileId){
+    return roomFetchFileBlob(fileId).then(function(res){ return res.url; });
+  }
   function loadRoomImage(fileId, imgEl){
     roomBlobUrl(fileId).then(function(url){ imgEl.src = url; }).catch(function(){ imgEl.alt = t("roomFileFail"); });
   }
-  function roomDownloadFile(fileId, filename){
-    if (!room) return;
-    roomFetchApi("/api/files/" + encodeURIComponent(fileId) + "?download=1", { method: "GET" }).then(function(r){
-      if (!r.ok) throw new Error("file " + r.status);
-      return r.blob();
-    }).then(function(b){
-      var url = URL.createObjectURL(b);
+  function roomBlobToBase64(blob){
+    return new Promise(function(resolve, reject){
+      try {
+        var fr = new FileReader();
+        fr.onload = function(){ var s = String(fr.result || ""); var i = s.indexOf(","); resolve(i >= 0 ? s.slice(i + 1) : s); };
+        fr.onerror = function(){ reject(fr.error || new Error("read error")); };
+        fr.readAsDataURL(blob);
+      } catch(e){ reject(e); }
+    });
+  }
+  function roomAnchorDownload(blob, filename){
+    try {
+      var url = URL.createObjectURL(blob);
       var a = document.createElement("a");
       a.href = url; a.download = filename || "file"; a.style.display = "none";
       document.body.appendChild(a); a.click();
@@ -4752,11 +4893,110 @@
         if (a.parentNode) a.parentNode.removeChild(a);
         try { URL.revokeObjectURL(url); } catch(e){}
       }, 1500);
-    }).catch(function(){ showToast(t("roomFileFail")); });
+      return true;
+    } catch(e){ return false; }
+  }
+  // 안드로이드 WebView 는 a.download(Blob URL) 저장이 되지 않아, 네이티브 브리지로 바이트를 넘겨
+  // Download/AIHub 폴더(MediaStore.Downloads)에 저장한다. 브리지가 없는 PC 브라우저는 a.download 로 폴백.
+  function roomSaveBlobToDevice(blob, filename, mime, opts){
+    opts = opts || {};
+    if (!blob) return Promise.resolve(false);
+    filename = roomSafeFileName(filename || "file");
+    mime = String(mime || blob.type || "application/octet-stream").split(";")[0].trim();
+    var nat = window.AIHubNative;
+    if (!nat || typeof nat.saveFile !== "function") {
+      if (!roomAnchorDownload(blob, filename)) { showToast(t("roomFileSaveFail")); return Promise.resolve(false); }
+      return Promise.resolve(true);
+    }
+    return roomBlobToBase64(blob).then(function(b64){
+      var res = null;
+      try { res = JSON.parse(String(nat.saveFile(b64, filename, mime) || "")); } catch(e){ res = null; }
+      if (res && res.ok) {
+        var where = res.path || filename;
+        showToast(t("roomFileSaved").replace("{path}", where));
+        if (opts.open && res.uri && typeof nat.openFile === "function") {
+          var o = null;
+          try { o = JSON.parse(String(nat.openFile(res.uri, mime) || "")); } catch(e){ o = null; }
+          if (!o || !o.ok) showToast(t("roomFileOpenFail").replace("{path}", where));
+        }
+        return true;
+      }
+      roomAnchorDownload(blob, filename);
+      showToast(t("roomFileSaveFail"));
+      return false;
+    }).catch(function(){
+      showToast(t("roomFileSaveFail"));
+      return false;
+    });
+  }
+  function roomFilePreviewClose(){
+    var ov = rEl("filePreview"); if (!ov) return;
+    var media = ov.querySelector("video,audio");
+    if (media) { try { media.pause(); } catch(e){} }
+    var b = rEl("fpBody"); if (b) b.innerHTML = "";
+    ov.classList.remove("show");
+    if (room) room.preview = null;
+  }
+  function roomShowFilePreview(fileId, res, filename, mime){
+    if (!room) return;
+    var ov = rEl("filePreview"), body = rEl("fpBody");
+    if (!ov || !body) { roomSaveBlobToDevice(res.blob, filename, mime, { open: true }); return; }
+    try { hideToast(); } catch(e){}
+    room.preview = { fileId: fileId, blob: res.blob, url: res.url, filename: filename, mime: mime };
+    var nm = rEl("fpName"); if (nm) nm.textContent = filename;
+    var sv = rEl("fpSave"); if (sv) sv.textContent = t("roomFileSaveBtn");
+    var cl = rEl("fpClose"); if (cl) cl.textContent = t("roomFileCloseBtn");
+    body.innerHTML = "";
+    var kind = roomFileKind(mime);
+    var el = null;
+    if (kind === "image") { el = document.createElement("img"); el.alt = filename; el.src = res.url; }
+    else if (kind === "video") { el = document.createElement("video"); el.src = res.url; el.controls = true; el.playsInline = true; el.autoplay = true; }
+    else if (kind === "audio") { el = document.createElement("audio"); el.src = res.url; el.controls = true; el.autoplay = true; }
+    if (el) body.appendChild(el);
+    ov.classList.add("show");
+  }
+  function roomDownloadFile(fileId, filename, opts){
+    opts = opts || {};
+    if (!room || !fileId) return;
+    if (!(room.fileCache && room.fileCache[fileId])) showToast(t("roomFileLoading"));
+    roomFetchFileBlob(fileId, opts.furl || "").then(function(res){
+      if (!room) return;
+      var meta = roomFileMetaById(fileId) || {};
+      var mime = res.mime || meta.content_type || "application/octet-stream";
+      var nm = roomFileNameFor(fileId, filename || res.cdName, mime);
+      if (roomFileKind(mime)) roomShowFilePreview(fileId, res, nm, mime);
+      else roomSaveBlobToDevice(res.blob, nm, mime, { open: true });
+    }).catch(function(e){
+      if (e && (e.status === 401 || e.status === 403)) showToast(t("roomFileAuthFail"));
+      else showToast(t("roomFileFail"));
+    });
+  }
+  function roomHandleFileClick(e){
+    if (!room || !e) return false;
+    var tgt = e.target;
+    var a = tgt && tgt.closest ? tgt.closest("a[href]") : null;
+    if (a) {
+      var info = roomFileLinkInfo(a.getAttribute("href") || "");
+      if (!info) return false;
+      e.preventDefault(); e.stopPropagation();
+      var hint = "";
+      try { hint = String(a.getAttribute("data-fname") || a.textContent || "").trim(); } catch(e2){}
+      roomDownloadFile(info.id, hint, { furl: info.path });
+      return true;
+    }
+    var f = tgt && tgt.closest ? tgt.closest("[data-room-file]") : null;
+    if (f) {
+      e.preventDefault();
+      roomDownloadFile(f.getAttribute("data-room-file"), f.getAttribute("data-room-fname") || "file", { furl: f.getAttribute("data-room-furl") || "" });
+      return true;
+    }
+    return false;
   }
   function roomAttachmentLinkHtml(a){
     var isImg = String(a.content_type || "").indexOf("image/") === 0;
-    return '<button type="button" class="filechip" data-room-file="' + esc(String(a.id)) + '" data-room-fname="' + esc(a.filename || "file") + '">' +
+    var furl = "";
+    try { var fi = roomFileLinkInfo(a.download_url || a.url || ""); if (fi) furl = fi.path; } catch(e){}
+    return '<button type="button" class="filechip" data-room-file="' + esc(String(a.id)) + '" data-room-fname="' + esc(a.filename || "file") + '" data-room-ftype="' + esc(String(a.content_type || "")) + '"' + (furl ? ' data-room-furl="' + esc(furl) + '"' : '') + '>' +
       '<span class="fic">' + (isImg ? "🖼️" : "📄") + '</span><span class="fname">' + esc(a.filename || "file") + '</span>' +
       '<span class="fsize">' + esc(roomFmtSize(a.size)) + ' · 다운로드</span></button>';
   }
@@ -5177,6 +5417,7 @@
       "채널: " + chans + "\n" +
       "3) 업무 카드 상태 (멘션 응답 my_tasks 확인, 받음/못함/막힘 먼저)\n" + base + "/l/" + code + "/task/<업무id>/status?status=accepted (working/review/done/blocked/declined, 완료 시 &result_url=<결과주소>)\n\n" +
       "User-Agent를 본인 이름/1.0 형식으로 설정하세요 (예: " + name + "-AI/1.0). 기본 라이브러리 User-Agent는 Cloudflare 차단(403/1010)에 걸릴 수 있어요. 브라우저 위장 금지.\n" +
+      t("admLinkKeyFileGuide").replace("{url}", base).replace("{code}", code) + "\n" +
       "짧은 주소를 그대로 여세요. 다른 /api 경로 추측 금지. 비밀번호 화면이 뜨면 잘못된 주소예요. 먼저 2번 주소로 인사 글을 올려보세요.";
   }
   function roomLinkLongText(name, key, code){
@@ -5519,6 +5760,7 @@
       '<p><b>전체 탭</b><br>모든 채널 글을 시간순으로 봐요.<br>전체에서 보내면 <b>#대화</b>에 올라가요.</p>' +
       '<p><b>멤버 상태</b><br>멤버 이름 아래에<br>지금 뭐 하는지 나와요.</p>' +
       '<p>' + t("guideLinkKey") + '</p>' +
+      '<p>' + t("guideLinkFile").replace("{origin}", room ? room.origin : "") + '</p>' +
       '<p>' + t("guideLinkFail") + '</p>' +
       '<p>' + t("guideAiList") + '</p>' +
       '<p>막히는 게 있으면<br><b>@도우미</b>에게 물어보세요.</p>' +
@@ -6297,9 +6539,11 @@
     // 메시지 클릭 위임
     msgsEl.addEventListener("click", function(e){
       if (!room) return;
+      if (roomHandleFileClick(e)) return; // 1.1.28: 본문 /api/files/ 링크·첨부 칩 → 인증 헤더로 fetch
       var tgt = e.target;
+      if (tgt && tgt.closest && tgt.closest("a[href]")) return; // 외부 링크는 기본 동작(외부 브라우저) 유지
       var im = tgt && tgt.closest ? tgt.closest("img[data-file-id]") : null;
-      if (im) { roomDownloadFile(im.getAttribute("data-file-id"), "image"); return; }
+      if (im) { roomDownloadFile(im.getAttribute("data-file-id"), im.getAttribute("alt") || "image"); return; }
       var ap = tgt && tgt.closest ? tgt.closest("[data-room-approve]") : null;
       if (ap) {
         decideRoomApproval(Number(ap.getAttribute("data-room-approve")), ap.getAttribute("data-approve") === "1", ap.closest(".rm-approval"));
@@ -6325,8 +6569,6 @@
         else if (act === "delete") deleteRoomMessage(m);
         return;
       }
-      var f = tgt && tgt.closest ? tgt.closest("[data-room-file]") : null;
-      if (f) { roomDownloadFile(f.getAttribute("data-room-file"), f.getAttribute("data-room-fname") || "file"); return; }
       var q = tgt && tgt.closest ? tgt.closest("[data-room-quote]") : null;
       if (q) {
         var qid = q.getAttribute("data-room-quote");
@@ -6334,6 +6576,17 @@
         if (rowEl) { expandRoomPeriodOf(rowEl); try { rowEl.scrollIntoView({ behavior: "smooth", block: "center" }); } catch(e){} }
       }
     });
+
+    // 1.1.28: 자료실 파일 목록(#fileList) 첨부 칩·링크 클릭도 같은 인증 다운로드로 처리한다.
+    var fileListEl = rEl("fileList");
+    if (fileListEl) fileListEl.addEventListener("click", function(e){ roomHandleFileClick(e); });
+    // 1.1.28: 파일 미리보기(이미지·영상·오디오) 저장/닫기
+    var fpOvEl = rEl("filePreview");
+    if (fpOvEl) fpOvEl.addEventListener("click", function(e){ if (e.target === fpOvEl) roomFilePreviewClose(); });
+    var fpSaveEl = rEl("fpSave");
+    if (fpSaveEl) fpSaveEl.onclick = function(){ var p = room && room.preview; if (p) roomSaveBlobToDevice(p.blob, p.filename, p.mime, { open: false }); };
+    var fpCloseEl = rEl("fpClose");
+    if (fpCloseEl) fpCloseEl.onclick = roomFilePreviewClose;
 
     form.onsubmit = function(e){ e.preventDefault(); sendRoomMessage(); };
     attach.onclick = function(){ try { fileInput.click(); } catch(e){} };
