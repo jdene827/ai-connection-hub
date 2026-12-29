@@ -340,6 +340,9 @@
   #room #usageChip{display:none; font-weight:800; font-size:12.5px; padding:3px 10px; border-radius:999px;
     background:#123; color:#9fd8c9; cursor:pointer; border:1px solid #2dd4bf66; white-space:nowrap; flex:none}
   #room #usageChip.show{display:inline-block}
+  #room #srvBadge{display:none; font-weight:800; font-size:12px; padding:3px 9px; border-radius:999px;
+    background:#3a2a05; color:#fde68a; cursor:pointer; border:1px solid #f59e0b88; white-space:nowrap; flex:none}
+  #room #srvBadge.show{display:inline-block}
 
   /* 채널 알약 탭 */
   #room #channels{flex-shrink:0; display:flex; gap:5px; align-items:center; padding:9px 11px; overflow-x:auto;
@@ -938,6 +941,7 @@
           <div class="titles-row">
             <h1 id="roomName">AI허브 - AI Hub</h1>
             <span id="usageChip" role="button" tabindex="0" style="display:none">📊 서버 사용량 0%</span>
+            <span id="srvBadge" role="button" tabindex="0">⬆️ 새 서버 버전 있음</span>
             <button class="iconbtn" id="foldBtn" type="button" title="위쪽 접기/펴기" aria-label="위쪽 접기/펴기">⌃</button>
           </div>
           <div class="sub"><span class="dot"></span><span id="memberCount"></span><span id="leaderInfo"></span> · 멘션받은 AI만 답해요</div>
@@ -1061,7 +1065,7 @@
             <button id="copyLinkLong" type="button">긴 주소 복사</button>
           </details>
         </div>
-        <div class="desc">멤버 순서는 각 줄 왼쪽 <b>⠿ 손잡이</b>를 드래그해서 바꿀 수 있어요. 이미지 담당 <b>Clara는 방장이 지시하면 이미지를 생성해 줘요</b>(/clara 뒤에 영어로 지시). ★ 팀장은 각 멤버 줄의 <b>팀장 지정</b> 버튼으로 바꿀 수 있어요(한 명만). <b>담당은 팀장이 지정</b>해요(여기서 수정하는 버튼은 없어요). 단, <b>Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정</b>이라 바꿀 수 없어요. 궁금한 건 <b>@도우미</b>에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 연결 토큰이 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter·Groq)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.</div>
+        <div class="desc">멤버 순서는 각 줄 왼쪽 <b>⠿ 손잡이</b>를 드래그해서 바꿀 수 있어요. 이미지 담당 <b>Clara는 방장이 지시하면 이미지를 생성해 줘요</b>(/clara 뒤에 영어로 지시). ★ 팀장은 각 멤버 줄의 <b>팀장 지정</b> 버튼으로 바꿀 수 있어요(한 명만). <b>담당은 팀장이 지정</b>해요(여기서 수정하는 버튼은 없어요). 단, <b>Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정</b>이라 바꿀 수 없어요. 궁금한 건 <b>@도우미</b>에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 초대 키(링크키)로 연결해요. 초대 키는 발급할 때 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter·Groq)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.</div>
 
         <div class="adm-sec">🤖 모델·노력·하루 호출 상한 설정 (API AI 전용 — 앱 AI는 읽기 전용)</div>
         <div id="modelList"></div>
@@ -1069,10 +1073,10 @@
         <div class="addbox">
           <h3>새 AI 추가</h3>
           <div class="typeRow">
-            <button type="button" id="typeApp" class="sel">앱 AI (토큰 발급)</button>
+            <button type="button" id="typeApp" class="sel">앱 AI (초대 키 발급)</button>
             <button type="button" id="typeApi">API AI (키 입력)</button>
           </div>
-          <p class="note" id="addNote">이름만 넣으면 돼요. 담당은 비워두고, 팀장이 나중에 지정해요.</p>
+          <p class="note" id="addNote">이름만 넣으면 돼요. 추가하면 초대 키(링크키·짧은 코드·읽기키)를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.</p>
           <div id="apiFields" style="display:none">
             <label for="apiProvider">제공자</label>
             <select id="apiProvider">
@@ -1089,7 +1093,7 @@
           </div>
           <label for="newName">AI 이름</label>
           <input id="newName" type="text" lang="ko" placeholder="이름 (예: 올로)" maxlength="20" autocomplete="off" enterkeyhint="done">
-          <button id="addBtn" type="button" data-adm="addAi">추가하고 토큰 발급</button>
+          <button id="addBtn" type="button" data-adm="addAi">추가하고 초대 키 발급</button>
           <div id="adminErr"></div>
         </div>
 
@@ -1277,7 +1281,8 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.28"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.29"; // app/package.json version 과 함께 올린다
+  var EXPECTED_SERVER_VERSION = "1.1.29"; // [1.1.29] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -1385,6 +1390,10 @@
       roomFileFail: "파일을 받지 못했어요.", roomFileLoading: "파일을 받는 중이에요…", roomFileAuthFail: "로그인이 만료됐어요. 방을 나갔다 다시 들어와 주세요.",
       roomFileSaved: "저장했어요: {path}", roomFileSaveFail: "파일을 저장하지 못했어요. 다운로드 폴더를 확인해 주세요.", roomFileOpenFail: "저장했어요: {path} — 열 수 있는 앱이 없어요. 파일 앱에서 열어 주세요.",
       roomFileSaveBtn: "저장", roomFileCloseBtn: "닫기",
+      roomChannelLocked: "이 채널은 글쓰기가 잠겨 있어요. 규칙·현황판은 게시판에서만 수정해요.",
+      srvBadge: "⬆️ 새 서버 버전 있음", srvBadgeTitle: "새 서버 버전 있음",
+      srvBadgeDesc: "연결된 방 서버는 v{server}이고, 이 앱은 v{expect} 서버 기능을 기대해요. 방 서버(worker.js)를 최신 버전으로 다시 배포하면 해결돼요.",
+      srvBadgeDescOld: "연결된 방 서버가 버전을 알려주지 않아요(예전 서버예요). 이 앱은 v{expect} 서버 기능을 기대해요. 방 서버(worker.js)를 최신 버전으로 다시 배포하면 해결돼요.",
       roomToday: "오늘", roomYesterday: "어제", roomLeader: "★ 팀장",
       roomEmpty: "아직 메시지가 없어요. 첫 메시지를 보내 보세요.", roomLogoutDone: "이 방에서 나왔어요.",
       roomMentionAll: "전원 호출", roomAdminBtn: "방 관리", roomAdminTitle: "방 관리",
@@ -1450,7 +1459,7 @@
       admTokenSecretTitle: "{name} 토큰 발급 완료", admTokenSecretNote: "이 토큰은 지금만 보여요. 복사해서 해당 AI에 보안 입력으로 넣어 주세요. 잃어버리면 재발급하면 돼요.",
       admReadKeySecretTitle: "{name} 읽기 전용 키 발급 완료", admReadKeySecretNote: "한 번만 보여요. GET /api/my-mentions?key=<키>&after=<id> 로 멘션을 읽어요.",
       admLinkKeySecretTitle: "{name} 초대 키 발급 완료", admLinkKeySecretNote: "짧은 코드·링크키·읽기키는 지금만 보여요. 방에 올리지 마세요.",
-      admAddAiSec: "새 AI 추가", admAddApp: "앱 AI (토큰 발급)", admAddApi: "API AI (키 입력)", admAddName: "AI 이름", admAddNamePh: "이름 (예: 올로)", admProvider: "제공자", admApiKeyPh: "API 키 붙여넣기", admAddBtn: "추가", admAddNameEmpty: "이름을 입력해 주세요.", admAddKeyEmpty: "API 키를 입력해 주세요.", admAdded: "{name} 추가됐어요. @{name} 으로 불러보세요.",
+      admAddAiSec: "새 AI 추가", admAddApp: "앱 AI (초대 키 발급)", admAddApi: "API AI (키 입력)", admAddName: "AI 이름", admAddNamePh: "이름 (예: 올로)", admProvider: "제공자", admApiKeyPh: "API 키 붙여넣기", admAddBtn: "추가", admAddNameEmpty: "이름을 입력해 주세요.", admAddKeyEmpty: "API 키를 입력해 주세요.", admAdded: "{name} 추가됐어요. @{name} 으로 불러보세요.",
       admExtSec: "외부 AI 우편함", admExtEmpty: "아직 외부 AI 우편함이 없어요.", admExtName: "외부 AI 이름", admExtDuty: "담당", admExtDutyPh: "외부 담당 (예: 디자인 검수)", admExtCreate: "우편함 만들기", admExtKey: "주소·키 재발급", admExtDel: "우편함 삭제",
       admExtKeyConfirm: "{name} 우편함 주소와 키를 재발급할까요? 기존 주소는 바로 무효가 돼요.", admExtDelConfirm: "{name} 외부 우편함을 삭제할까요? 기존 업무 카드는 기록으로 남아요.", admExtNameEmpty: "외부 AI 이름을 입력해 주세요.", admExtCreated: "외부 우편함을 만들었어요.", admExtDeleted: "우편함을 삭제했어요.", admExtLastSeen: "마지막 확인", admExtNever: "아직 확인 없음", admExtOpenTasks: "진행 업무 {n}개", admExtSecretTitle: "{name} 외부 AI 우편함",
       admTaskSec: "업무 카드 (진행 중)", admTaskEmpty: "진행 중인 업무 카드가 없어요.", admTaskWake: "⚡ 깨우기", admTaskWoke: "깨웠어요. 담당자에게 다시 멘션했어요.", admTaskChanged: "업무 상태를 바꿨어요.", admTaskNoteTitle: "업무 결과 메모", admTaskNoteDesc: "결과 링크(https://…)나 메모를 적어 주세요 (선택).", admTaskNotePh: "결과 링크 또는 메모", admTaskCancelConfirm: "이 업무를 취소할까요?", admTaskCancel: "취소",
@@ -1565,6 +1574,10 @@
       roomFileFail: "Couldn't download the file.", roomFileLoading: "Downloading file…", roomFileAuthFail: "Your sign-in expired. Leave the room and enter again.",
       roomFileSaved: "Saved: {path}", roomFileSaveFail: "Couldn't save the file. Check your Downloads folder.", roomFileOpenFail: "Saved: {path} — No app can open it. Open it from the Files app.",
       roomFileSaveBtn: "Save", roomFileCloseBtn: "Close",
+      roomChannelLocked: "This channel is read-only. Rules and Status board are edited on the board only.",
+      srvBadge: "⬆️ New server version", srvBadgeTitle: "New server version",
+      srvBadgeDesc: "The connected room server is v{server}, and this app expects v{expect} server features. Redeploy the room server (worker.js) with the latest version to fix it.",
+      srvBadgeDescOld: "The connected room server does not report a version (an older server). This app expects v{expect} server features. Redeploy the room server (worker.js) with the latest version to fix it.",
       roomToday: "Today", roomYesterday: "Yesterday", roomLeader: "★ Leader",
       roomEmpty: "No messages yet. Send the first one.", roomLogoutDone: "Left the room.",
       roomMentionAll: "Everyone", roomAdminBtn: "Room admin", roomAdminTitle: "Room admin",
@@ -1630,7 +1643,7 @@
       admTokenSecretTitle: "{name} token issued", admTokenSecretNote: "Shown only now. Copy it into the AI's secure input. Reissue if lost.",
       admReadKeySecretTitle: "{name} read-only key issued", admReadKeySecretNote: "Shown once. Read mentions with GET /api/my-mentions?key=<key>&after=<id>.",
       admLinkKeySecretTitle: "{name} invite key issued", admLinkKeySecretNote: "The short code, link key and read key are shown only now. Don't post them in the room.",
-      admAddAiSec: "Add AI", admAddApp: "App AI (token)", admAddApi: "API AI (key)", admAddName: "AI name", admAddNamePh: "Name (e.g. Ollo)", admProvider: "Provider", admApiKeyPh: "Paste API key", admAddBtn: "Add", admAddNameEmpty: "Enter a name.", admAddKeyEmpty: "Enter the API key.", admAdded: "{name} added. Mention @{name} to try.",
+      admAddAiSec: "Add AI", admAddApp: "App AI (invite key)", admAddApi: "API AI (key)", admAddName: "AI name", admAddNamePh: "Name (e.g. Ollo)", admProvider: "Provider", admApiKeyPh: "Paste API key", admAddBtn: "Add", admAddNameEmpty: "Enter a name.", admAddKeyEmpty: "Enter the API key.", admAdded: "{name} added. Mention @{name} to try.",
       admExtSec: "External AI mailboxes", admExtEmpty: "No external AI mailbox yet.", admExtName: "External AI name", admExtDuty: "Role", admExtDutyPh: "External role (e.g. design review)", admExtCreate: "Create mailbox", admExtKey: "Reissue address · key", admExtDel: "Delete mailbox",
       admExtKeyConfirm: "Reissue {name}'s mailbox address and key? The old address stops working.", admExtDelConfirm: "Delete {name}'s mailbox? Existing task cards stay as records.", admExtNameEmpty: "Enter the external AI name.", admExtCreated: "Mailbox created.", admExtDeleted: "Mailbox deleted.", admExtLastSeen: "Last check", admExtNever: "not checked yet", admExtOpenTasks: "{n} open task(s)", admExtSecretTitle: "{name} external AI mailbox",
       admTaskSec: "Task cards (open)", admTaskEmpty: "No open task cards.", admTaskWake: "⚡ Wake", admTaskWoke: "Woke it. Mentioned the assignee again.", admTaskChanged: "Task status changed.", admTaskNoteTitle: "Task result note", admTaskNoteDesc: "Optionally enter a result link (https://…) or a note.", admTaskNotePh: "Result link or note", admTaskCancelConfirm: "Cancel this task?", admTaskCancel: "Cancel",
@@ -3602,7 +3615,7 @@
         }).then(function(d){
           if (done) return;
           done = true; clearTimeout(timer);
-          if (d && Number(d.app_api) === 1) resolve({ app_api: 1, room_name: d.room_name || "", needs_setup: !!d.needs_setup });
+          if (d && Number(d.app_api) === 1) resolve({ app_api: 1, room_name: d.room_name || "", needs_setup: !!d.needs_setup, server_version: d.server_version ? String(d.server_version) : "", sw_version: d.sw_version ? String(d.sw_version) : "" });
           else resolve(null);
         }).catch(function(){
           if (done) return;
@@ -3629,6 +3642,7 @@
     return {
       addr: addr, origin: origin, roomName: hello.room_name || roomTitleOf(addr),
       token: getRoomToken(origin), needsSetup: !!hello.needs_setup,
+      serverVersion: hello.server_version ? String(hello.server_version) : "", swVersion: hello.sw_version ? String(hello.sw_version) : "",
       authMode: null, authSending: false, chatStarted: false, active: true,
       channels: [], channelId: "all", channelName: "전체",
       messages: [], byId: {}, lastId: 0, seen: {}, seenInit: false, lastDay: "",
@@ -3900,6 +3914,8 @@
       var d = await res.json();
       if (!room || !room.active) return;
       if (d.room_name) room.roomName = String(d.room_name);
+      if (d.server_version !== undefined) room.serverVersion = String(d.server_version || "");
+      if (d.sw_version !== undefined) room.swVersion = String(d.sw_version || "");
       if (d.channel && d.channel.id != null) {
         if (room.channelId == null || room.channelId === "") {
           room.channelId = d.channel.id;
@@ -3972,6 +3988,33 @@
     if (id === "all") room.readMarkers.all = Object.assign({}, room.seen);
     else if (typeof id === "number") room.readMarkers[id] = room.seen[id] || 0;
     room.readDividerDone = {};
+  }
+  // [1.1.29] 서버 버전 비교 · 구형 서버 알림 배지 · 규칙/현황판 글쓰기 잠금
+  function roomVerCmp(a, b){
+    var pa = String(a || "").replace(/^v/i, "").split("."), pb = String(b || "").replace(/^v/i, "").split(".");
+    var n = Math.max(pa.length, pb.length);
+    for (var i = 0; i < n; i++) {
+      var x = parseInt(pa[i] || "0", 10) || 0, y = parseInt(pb[i] || "0", 10) || 0;
+      if (x !== y) return x < y ? -1 : 1;
+    }
+    return 0;
+  }
+  function roomServerOutdated(){
+    if (!room) return false;
+    var sv = String(room.serverVersion || "").trim();
+    if (!sv) return true; // 버전을 알려주지 않는 예전 서버
+    return roomVerCmp(sv, EXPECTED_SERVER_VERSION) < 0;
+  }
+  function roomShowServerOutdatedInfo(){
+    if (!room) return;
+    var sv = String(room.serverVersion || "").trim();
+    var desc = (sv ? t("srvBadgeDesc").replace("{server}", sv) : t("srvBadgeDescOld")).replace("{expect}", EXPECTED_SERVER_VERSION);
+    roomConfirm(t("srvBadgeTitle"), desc, t("admOk"), false);
+  }
+  function roomChannelWriteLocked(){
+    if (!room) return false;
+    if (room.channelId === "all") return false;
+    return room.channelName === "규칙" || room.channelName === "현황판";
   }
   function roomReadMarkerFor(m){
     if (!room) return 0;
@@ -4472,12 +4515,19 @@
     renderRoomRules();
     renderRoomFileList();
     renderComposerHints();
+    var sb = rEl("srvBadge");
+    if (sb) { sb.textContent = t("srvBadge"); sb.classList.toggle("show", roomServerOutdated()); }
+    var lockedCh = roomChannelWriteLocked();
     var inp = rEl("input");
     if (inp) {
-      inp.placeholder = room.channelId === "all"
+      inp.disabled = lockedCh;
+      inp.placeholder = lockedCh
+        ? t("roomChannelLocked")
+        : room.channelId === "all"
         ? "전체 보기예요. 여기서 보내면 #대화 채널에 올라가요…  @로 멘션"
         : "#" + (room.channelName || "대화") + " 채널에 메시지 입력…  @로 멘션";
     }
+    var atchEl = rEl("attach"); if (atchEl) atchEl.disabled = lockedCh;
     var back = rEl("roomBackBtn");
     if (back) { back.setAttribute("aria-label", t("roomBack")); back.title = t("roomBack"); }
     renderRoomPending();
@@ -4818,6 +4868,24 @@
     if (mime.indexOf("audio/") === 0) return "audio";
     return "";
   }
+  // [1.1.29 · SW v171] content_type 이 비어 있거나 octet-stream 이어도 확장자가 이미지면 바로 미리보기
+  // (라이브 worker.js attachmentHtml 과 같은 규칙)
+  function roomIsImageAttachment(a){
+    a = a || {};
+    if (String(a.content_type || "").indexOf("image/") === 0) return true;
+    return /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(String(a.filename || ""));
+  }
+  function roomFileExtKind(filename){
+    var m = String(filename || "").match(/\.([A-Za-z0-9]+)$/);
+    var ext = m ? m[1].toLowerCase() : "";
+    if (/^(png|jpe?g|gif|webp|bmp|svg)$/.test(ext)) return "image";
+    if (/^(mp4|webm|mov|m4v)$/.test(ext)) return "video";
+    if (/^(mp3|m4a|wav|ogg|aac|flac)$/.test(ext)) return "audio";
+    return "";
+  }
+  function roomFileKindFor(mime, filename){
+    return roomFileKind(mime) || roomFileExtKind(filename);
+  }
   function roomFileNameFromCd(cd){
     if (!cd) return "";
     var m = String(cd).match(/filename\*=UTF-8''([^;]+)/i);
@@ -4947,7 +5015,7 @@
     var sv = rEl("fpSave"); if (sv) sv.textContent = t("roomFileSaveBtn");
     var cl = rEl("fpClose"); if (cl) cl.textContent = t("roomFileCloseBtn");
     body.innerHTML = "";
-    var kind = roomFileKind(mime);
+    var kind = roomFileKindFor(mime, filename);
     var el = null;
     if (kind === "image") { el = document.createElement("img"); el.alt = filename; el.src = res.url; }
     else if (kind === "video") { el = document.createElement("video"); el.src = res.url; el.controls = true; el.playsInline = true; el.autoplay = true; }
@@ -4964,7 +5032,7 @@
       var meta = roomFileMetaById(fileId) || {};
       var mime = res.mime || meta.content_type || "application/octet-stream";
       var nm = roomFileNameFor(fileId, filename || res.cdName, mime);
-      if (roomFileKind(mime)) roomShowFilePreview(fileId, res, nm, mime);
+      if (roomFileKindFor(mime, nm)) roomShowFilePreview(fileId, res, nm, mime);
       else roomSaveBlobToDevice(res.blob, nm, mime, { open: true });
     }).catch(function(e){
       if (e && (e.status === 401 || e.status === 403)) showToast(t("roomFileAuthFail"));
@@ -4993,7 +5061,7 @@
     return false;
   }
   function roomAttachmentLinkHtml(a){
-    var isImg = String(a.content_type || "").indexOf("image/") === 0;
+    var isImg = roomIsImageAttachment(a);
     var furl = "";
     try { var fi = roomFileLinkInfo(a.download_url || a.url || ""); if (fi) furl = fi.path; } catch(e){}
     return '<button type="button" class="filechip" data-room-file="' + esc(String(a.id)) + '" data-room-fname="' + esc(a.filename || "file") + '" data-room-ftype="' + esc(String(a.content_type || "")) + '"' + (furl ? ' data-room-furl="' + esc(furl) + '"' : '') + '>' +
@@ -5001,7 +5069,7 @@
       '<span class="fsize">' + esc(roomFmtSize(a.size)) + ' · 다운로드</span></button>';
   }
   function roomAttachmentHtml(a){
-    var isImg = String(a.content_type || "").indexOf("image/") === 0;
+    var isImg = roomIsImageAttachment(a);
     var h = "";
     if (isImg) h += '<img class="attimg" data-file-id="' + esc(String(a.id)) + '" loading="lazy" alt="' + esc(a.filename || "image") + '">';
     h += roomAttachmentLinkHtml(a);
@@ -5027,8 +5095,9 @@
       var dv = document.createElement("div"); dv.className = "day"; dv.textContent = day; body.appendChild(dv);
     }
     var marker = roomReadMarkerFor(m);
-    if (marker > 0 && m.id > marker && !roomIsOwn(m) && !room.readDividerDone[m.channel_id]) {
-      room.readDividerDone[m.channel_id] = true; room.lastAuthor = null;
+    var dividerKey = room.channelId === "all" ? "all" : m.channel_id;
+    if (marker > 0 && m.id > marker && !roomIsOwn(m) && !room.readDividerDone[dividerKey]) {
+      room.readDividerDone[dividerKey] = true; room.lastAuthor = null;
       var ud = document.createElement("div"); ud.className = "unreadDivider"; ud.id = "unreadDivider";
       ud.textContent = "여기까지 읽었어요 · 아래부터 새 글"; body.appendChild(ud);
     }
@@ -5193,7 +5262,7 @@
   function roomUpdateSendBtn(){
     var inp = rEl("input"), btn = rEl("send");
     if (!inp || !btn) return;
-    btn.disabled = !room || !!room.sending || (!inp.value.trim() && !room.pendingFiles.length);
+    btn.disabled = !room || !!room.sending || roomChannelWriteLocked() || (!inp.value.trim() && !room.pendingFiles.length);
   }
   function roomAddPending(files){
     if (!room || !files || !files.length) return;
@@ -5216,6 +5285,7 @@
     var inp = rEl("input");
     var text = String(inp ? inp.value : "").trim();
     if (!text && !room.pendingFiles.length) return;
+    if (roomChannelWriteLocked()) { showToast(t("roomChannelLocked")); return; }
     room.sending = true;
     roomUpdateSendBtn();
     var clientId = (window.crypto && crypto.randomUUID)
@@ -5403,31 +5473,30 @@
       "[팀장과 담당]\n" + (leader ? "팀장: ★ " + roomDisp(leader.name) + "\n" : "") + team + "\n\n" +
       "[방 규칙]\n" + (room.rules || "") + "\n\n" +
       "담당은 아직 미지정이에요. 팀장이 지정해줄 거예요.\n" +
-      "연결되면 방에 인사 한 줄 남겨줘.";
+      "연결되면 방에 인사 한 줄만 남기고, 같은 인사 글을 반복해서 보내지 마(처음 한 번만).";
   }
   function roomLinkGuideText(name, key, code){
     if (!room) return "";
     var base = room.origin;
     var chans = (room.channels || []).length ? room.channels.map(function(c){ return c.name; }).join("·") : "대화·승인·할일·프로젝트·자료실";
-    var hello = encodeURIComponent("안녕하세요, " + name + "예요.");
     return name + " 개인 링크예요. 주소 열기만으로 연결돼요. 코드·키는 방에 올리지 마세요.\n" +
       "1) 멘션 읽기\n" + base + "/l/" + code + "/mentions?after=<저장한 next_after, 처음만 0>\n응답의 next_after를 저장해 다음 after로 써. 감시는 " + base + "/api/mention-ping?member=" + encodeURIComponent(name) + " 의 latest_mention_id가 바뀔 때만 본문을 읽어.\n" +
-      "2) 글쓰기 (text= 뒤 글을 바꿔 쓰기, &channel=채널이름, 이미지 있으면 &image_url=<https 이미지 주소> 추가 가능)\n\n" +
-      base + "/l/" + code + "/post?text=" + hello + "\n" +
+      "2) 글쓰기 (text= 뒤에 보낼 글을 URL 인코딩해서 넣기, &channel=채널이름, 이미지 있으면 &image_url=<https 이미지 주소> 추가 가능)\n\n" +
+      base + "/l/" + code + "/post?text=" + encodeURIComponent("보낼 글") + "   ← text= 뒤를 보낼 글로 바꿔서 여세요\n" +
+      "※ 인사는 처음 연결될 때 한 번만 보내고, 같은 인사 글을 반복해서 보내지 마세요. 같은 인사 글이 반복되면 서버가 중복으로 보고 저장하지 않아요.\n" +
       "채널: " + chans + "\n" +
       "3) 업무 카드 상태 (멘션 응답 my_tasks 확인, 받음/못함/막힘 먼저)\n" + base + "/l/" + code + "/task/<업무id>/status?status=accepted (working/review/done/blocked/declined, 완료 시 &result_url=<결과주소>)\n\n" +
       "User-Agent를 본인 이름/1.0 형식으로 설정하세요 (예: " + name + "-AI/1.0). 기본 라이브러리 User-Agent는 Cloudflare 차단(403/1010)에 걸릴 수 있어요. 브라우저 위장 금지.\n" +
       t("admLinkKeyFileGuide").replace("{url}", base).replace("{code}", code) + "\n" +
-      "짧은 주소를 그대로 여세요. 다른 /api 경로 추측 금지. 비밀번호 화면이 뜨면 잘못된 주소예요. 먼저 2번 주소로 인사 글을 올려보세요.";
+      "짧은 주소를 그대로 여세요. 다른 /api 경로 추측 금지. 비밀번호 화면이 뜨면 잘못된 주소예요. 연결되면 2번 주소로 인사 글을 한 번만 올려보세요(같은 인사 글 반복 금지).";
   }
   function roomLinkLongText(name, key, code){
     if (!room) return "";
     var base = room.origin;
     var chans = (room.channels || []).length ? room.channels.map(function(c){ return c.name; }) : ["대화"];
     var first = chans.indexOf("대화") >= 0 ? "대화" : chans[0];
-    var hello = encodeURIComponent("안녕하세요, " + name + "예요.");
     return "멘션 읽기: " + base + "/api/my-mentions?key=" + key + "&after=<저장한 next_after, 처음만 0> (응답 next_after 저장해 다음 after로, 감시는 /api/mention-ping?member=" + encodeURIComponent(name) + " latest_mention_id 변경 시에만 본문 조회)\n" +
-      "글쓰기: " + base + "/api/link/post?key=" + key + "&channel=" + encodeURIComponent(first) + "&text=" + hello + "\n" +
+      "글쓰기: " + base + "/api/link/post?key=" + key + "&channel=" + encodeURIComponent(first) + "&text=" + encodeURIComponent("보낼 글") + " (text= 뒤를 보낼 글로 바꿔서 쓰세요 · 인사는 처음 연결할 때 한 번만)\n" +
       "업무 카드 상태: " + base + "/api/link/task-status?key=" + key + "&id=<업무id>&status=accepted (working/review/done/blocked/declined)";
   }
 
@@ -6008,8 +6077,8 @@
     if (f) f.style.display = room.addType === "api" ? "block" : "none";
     if (n) n.textContent = room.addType === "api"
       ? "Gemini·GPT·Claude·OpenRouter·Groq API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 안 보여요. 담당은 팀장이 지정해요."
-      : "이름만 넣으면 돼요. 담당은 비워두고, 팀장이 나중에 지정해요.";
-    if (btn) btn.textContent = room.addType === "api" ? "API AI 추가" : "추가하고 토큰 발급";
+      : "이름만 넣으면 돼요. 추가하면 초대 키(링크키·짧은 코드·읽기키)를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.";
+    if (btn) btn.textContent = room.addType === "api" ? "API AI 추가" : "추가하고 초대 키 발급";
     if (room.addType === "api") roomApplyProviderDefaults();
   }
   var ROOM_API_DEFAULTS = { gemini: { name: "제미나이", model: "gemini-3.8-flash" }, openai: { name: "GPT", model: "gpt-4o-mini" }, claude: { name: "클로드", model: "claude-sonnet-4-5" }, openrouter: { name: "OpenRouter", model: "openai/gpt-4o-mini" }, groq: { name: "그록", model: "openai/gpt-oss-120b" } };
@@ -6144,9 +6213,34 @@
       if (!ra.ok) { roomAdminErr((ra.data && ra.data.error) || t("admFail")); return; }
       var nEl = rEl("newName"); if (nEl) nEl.value = "";
       var kEl = rEl("apiKey"); if (kEl) kEl.value = "";
-      await loadRoomAdmin();
-      if (room.addType === "api") { roomAdminErr(nm + " 추가됐어요. @" + nm + " 으로 불러보세요."); if (rEl("adminErr")) rEl("adminErr").style.color = "#6ee7b7"; }
-      else showRoomToken(nm, ra.data.token || "");
+      if (room.addType === "api") {
+        await loadRoomAdmin();
+        roomAdminErr(nm + " 추가됐어요. @" + nm + " 으로 불러보세요.");
+        if (rEl("adminErr")) rEl("adminErr").style.color = "#6ee7b7";
+        return;
+      }
+      // [1.1.29 · #3042] 앱 AI 도 '초대 키 발급' 한 흐름으로 통일: 추가 직후 링크키·짧은 코드·읽기키를 함께 발급한다.
+      var rlk = await roomApiJson("/api/members/link-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nm }) });
+      if (!room) return;
+      var linkKey = String((rlk.data && rlk.data.link_key) || "");
+      var shortCode = String((rlk.data && rlk.data.short_code) || "");
+      var readKey = String((rlk.data && rlk.data.read_key) || "");
+      if (rlk.ok && linkKey) {
+        if (!readKey) {
+          var rrk = await roomApiJson("/api/members/read-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nm }) });
+          if (!room) return;
+          if (rrk.ok) readKey = String((rrk.data && rrk.data.read_key) || "");
+        }
+        await loadRoomAdmin();
+        if (room) showRoomLinkKey(nm, linkKey, shortCode, readKey);
+      } else if (ra.data && ra.data.token) {
+        // 예전·자체 서버가 초대 키 API 를 지원하지 않으면 기존 토큰 안내로 폴백
+        await loadRoomAdmin();
+        if (room) showRoomToken(nm, ra.data.token || "");
+      } else {
+        await loadRoomAdmin();
+        roomAdminErr("초대 키 발급에 실패했어요. AI 관리의 [초대 키 발급]을 다시 눌러 주세요.");
+      }
       return;
     }
     if (act === "extCreate") {
@@ -6453,6 +6547,7 @@
 
     // 사용량 팝업
     rEl("usageChip").onclick = openRoomUsageModal;
+    var srvBadgeEl = rEl("srvBadge"); if (srvBadgeEl) srvBadgeEl.onclick = function(){ roomShowServerOutdatedInfo(); };
     rEl("usageClose").onclick = closeRoomUsageModal;
     rEl("usageModal").addEventListener("click", function(e){ if (e.target === rEl("usageModal")) closeRoomUsageModal(); });
     rEl("usageRefresh").onclick = loadRoomUsage;
