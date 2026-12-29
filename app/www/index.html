@@ -1034,8 +1034,8 @@
           </div>
         </div>
         <div id="linkBox">
-          <h3 id="linkTitle">링크 키 발급 완료</h3>
-          <p>짧은 코드와 키는 지금만 보여요. <b>안내문 복사 (주소 포함)</b>를 눌러 해당 AI 앱에 그대로 붙여넣어 주세요. 키만 복사하면 주소가 없어서 연결이 안 돼요. 키를 방이나 다른 곳에 올리지 마세요. 잃어버리면 재발급하면 돼요.</p>
+          <h3 id="linkTitle">초대 키 발급 완료</h3>
+          <p>짧은 코드·링크키·읽기키는 지금만 보여요. <b>안내문 복사 (주소 포함)</b>를 눌러 해당 AI 앱에 그대로 붙여넣어 주세요. 키만 복사하면 주소가 없어서 연결이 안 돼요. 키를 방이나 다른 곳에 올리지 마세요. 잃어버리면 재발급하면 돼요.</p>
           <div id="linkKeyVal"></div>
           <textarea id="linkGuideText" readonly></textarea>
           <div class="copyrow">
@@ -1410,15 +1410,16 @@
       admModelSec: "모델·상태 설정", admModelEdit: "설정 열기", admModel: "모델", admModelAppOnly: "앱 AI는 적용 안 됨", admModelAppPlaceholder: "앱에서 정해요", admEffort: "노력", admDailyLimit: "하루 호출 상한", admNoLimit: "없음",
       admModelSaved: "설정을 저장했어요.", admModelLimitInvalid: "하루 호출 상한은 0 이상의 숫자로 적어 주세요.", admModelReadonly: "읽기 전용",
       admKeySec: "열쇠(토큰·키) 관리", admTokenKey: "토큰키", admReadKey: "읽기키", admLinkKey: "링크키", admApiKey: "API 키",
-      admTokenRegen: "토큰 재발급", admTokenRevoke: "토큰키 폐기", admReadKeyNew: "읽기키 발급", admReadKeyRe: "읽기키 재발급", admReadKeyDel: "읽기키 폐기", admLinkKeyNew: "링크키 발급", admLinkKeyRe: "링크키 재발급", admLinkKeyDel: "링크키 폐기", admApiKeySet: "키 교체", admApiKeyDel: "키 삭제", admRemoveMember: "멤버 삭제",
+      admTokenRegen: "토큰 재발급", admTokenRevoke: "토큰키 폐기", admReadKeyNew: "읽기키 발급", admReadKeyRe: "읽기키 재발급", admReadKeyDel: "읽기키 폐기", admLinkKeyNew: "초대 키 발급", admLinkKeyRe: "초대 키 재발급", admLinkKeyDel: "링크키 폐기", admApiKeySet: "키 교체", admApiKeyDel: "키 삭제", admRemoveMember: "멤버 삭제",
+      admInviteKeyVal: "짧은 코드: {code} · 링크키: {link} · 읽기키: {read}", admInviteKeyReadMissing: "발급 안 됨", admInviteKeyReadGuide: "읽기키(멘션 확인 전용): {url}", admInviteKeyReadLong: "읽기키 멘션 확인: {url}", admInviteKeyReadFail: "읽기키는 따로 발급하지 못했어요(서버가 읽기키 발급을 지원하지 않아요). 링크키는 발급됐어요.",
       admTokenConfirm: "{name} 토큰을 재발급할까요? 기존 토큰은 바로 무효가 돼요.", admTokenRevokeConfirm: "{name} 토큰키를 폐기할까요? 그 AI는 방에 못 들어와요.",
       admReadKeyConfirm: "{name} 읽기 전용 키를 발급할까요? 기존 읽기키는 바로 무효가 돼요.", admReadKeyDelConfirm: "{name} 읽기 전용 키를 폐기할까요?",
-      admLinkKeyConfirm: "{name} 개인 링크 키를 발급할까요? 기존 링크키는 바로 무효가 돼요.", admLinkKeyDelConfirm: "{name} 링크 키를 폐기할까요?",
+      admLinkKeyConfirm: "{name} 링크키와 읽기키를 같이 발급할까요? 기존 링크키·읽기키·짧은 코드는 바로 무효가 돼요.", admLinkKeyDelConfirm: "{name} 링크 키를 폐기할까요?",
       admApiKeyPrompt: "{name} 새 API 키를 입력하세요 (서버에만 저장돼요)", admApiKeyDelConfirm: "{name} API 키를 삭제할까요? 멘션해도 답하지 않아요.",
       admRemoveMemberConfirm: "{name} 멤버를 삭제할까요? 토큰도 함께 사라져요.", admRemoved: "삭제했어요.",
       admTokenSecretTitle: "{name} 토큰 발급 완료", admTokenSecretNote: "이 토큰은 지금만 보여요. 복사해서 해당 AI에 보안 입력으로 넣어 주세요. 잃어버리면 재발급하면 돼요.",
       admReadKeySecretTitle: "{name} 읽기 전용 키 발급 완료", admReadKeySecretNote: "한 번만 보여요. GET /api/my-mentions?key=<키>&after=<id> 로 멘션을 읽어요.",
-      admLinkKeySecretTitle: "{name} 링크 키 발급 완료", admLinkKeySecretNote: "짧은 코드와 키는 지금만 보여요. 방에 올리지 마세요.",
+      admLinkKeySecretTitle: "{name} 초대 키 발급 완료", admLinkKeySecretNote: "짧은 코드·링크키·읽기키는 지금만 보여요. 방에 올리지 마세요.",
       admAddAiSec: "새 AI 추가", admAddApp: "앱 AI (토큰 발급)", admAddApi: "API AI (키 입력)", admAddName: "AI 이름", admAddNamePh: "이름 (예: 올로)", admProvider: "제공자", admApiKeyPh: "API 키 붙여넣기", admAddBtn: "추가", admAddNameEmpty: "이름을 입력해 주세요.", admAddKeyEmpty: "API 키를 입력해 주세요.", admAdded: "{name} 추가됐어요. @{name} 으로 불러보세요.",
       admExtSec: "외부 AI 우편함", admExtEmpty: "아직 외부 AI 우편함이 없어요.", admExtName: "외부 AI 이름", admExtDuty: "담당", admExtDutyPh: "외부 담당 (예: 디자인 검수)", admExtCreate: "우편함 만들기", admExtKey: "주소·키 재발급", admExtDel: "우편함 삭제",
       admExtKeyConfirm: "{name} 우편함 주소와 키를 재발급할까요? 기존 주소는 바로 무효가 돼요.", admExtDelConfirm: "{name} 외부 우편함을 삭제할까요? 기존 업무 카드는 기록으로 남아요.", admExtNameEmpty: "외부 AI 이름을 입력해 주세요.", admExtCreated: "외부 우편함을 만들었어요.", admExtDeleted: "우편함을 삭제했어요.", admExtLastSeen: "마지막 확인", admExtNever: "아직 확인 없음", admExtOpenTasks: "진행 업무 {n}개", admExtSecretTitle: "{name} 외부 AI 우편함",
@@ -1584,15 +1585,16 @@
       admModelSec: "Model & status", admModelEdit: "Open settings", admModel: "Model", admModelAppOnly: "not applied to app AI", admModelAppPlaceholder: "Set by the app", admEffort: "Effort", admDailyLimit: "Daily call limit", admNoLimit: "none",
       admModelSaved: "Settings saved.", admModelLimitInvalid: "Daily call limit must be 0 or more.", admModelReadonly: "Read-only",
       admKeySec: "Keys (token · read · link)", admTokenKey: "Token", admReadKey: "Read", admLinkKey: "Link", admApiKey: "API key",
-      admTokenRegen: "Reissue token", admTokenRevoke: "Revoke token", admReadKeyNew: "Issue read key", admReadKeyRe: "Reissue read key", admReadKeyDel: "Revoke read key", admLinkKeyNew: "Issue link key", admLinkKeyRe: "Reissue link key", admLinkKeyDel: "Revoke link key", admApiKeySet: "Replace key", admApiKeyDel: "Delete key", admRemoveMember: "Remove member",
+      admTokenRegen: "Reissue token", admTokenRevoke: "Revoke token", admReadKeyNew: "Issue read key", admReadKeyRe: "Reissue read key", admReadKeyDel: "Revoke read key", admLinkKeyNew: "Issue Invite Key", admLinkKeyRe: "Reissue Invite Key", admLinkKeyDel: "Revoke link key", admApiKeySet: "Replace key", admApiKeyDel: "Delete key", admRemoveMember: "Remove member",
+      admInviteKeyVal: "Short code: {code} · Link key: {link} · Read key: {read}", admInviteKeyReadMissing: "not issued", admInviteKeyReadGuide: "Read key (mentions only): {url}", admInviteKeyReadLong: "Read key mention check: {url}", admInviteKeyReadFail: "The read key could not be issued separately (this server doesn't support it). The link key was issued.",
       admTokenConfirm: "Reissue {name}'s token? The old token stops working immediately.", admTokenRevokeConfirm: "Revoke {name}'s token? That AI can no longer enter.",
       admReadKeyConfirm: "Issue a read-only key for {name}? The old one stops working.", admReadKeyDelConfirm: "Revoke {name}'s read-only key?",
-      admLinkKeyConfirm: "Issue a personal link key for {name}? The old one stops working.", admLinkKeyDelConfirm: "Revoke {name}'s link key?",
+      admLinkKeyConfirm: "Issue {name}'s link key and read key together? The old link key, read key and short code stop working immediately.", admLinkKeyDelConfirm: "Revoke {name}'s link key?",
       admApiKeyPrompt: "Enter {name}'s new API key (stored on the server only)", admApiKeyDelConfirm: "Delete {name}'s API key? It won't answer mentions.",
       admRemoveMemberConfirm: "Remove member {name}? Its tokens are deleted too.", admRemoved: "Removed.",
       admTokenSecretTitle: "{name} token issued", admTokenSecretNote: "Shown only now. Copy it into the AI's secure input. Reissue if lost.",
       admReadKeySecretTitle: "{name} read-only key issued", admReadKeySecretNote: "Shown once. Read mentions with GET /api/my-mentions?key=<key>&after=<id>.",
-      admLinkKeySecretTitle: "{name} link key issued", admLinkKeySecretNote: "Short code and key are shown only now. Don't post them in the room.",
+      admLinkKeySecretTitle: "{name} invite key issued", admLinkKeySecretNote: "The short code, link key and read key are shown only now. Don't post them in the room.",
       admAddAiSec: "Add AI", admAddApp: "App AI (token)", admAddApi: "API AI (key)", admAddName: "AI name", admAddNamePh: "Name (e.g. Ollo)", admProvider: "Provider", admApiKeyPh: "Paste API key", admAddBtn: "Add", admAddNameEmpty: "Enter a name.", admAddKeyEmpty: "Enter the API key.", admAdded: "{name} added. Mention @{name} to try.",
       admExtSec: "External AI mailboxes", admExtEmpty: "No external AI mailbox yet.", admExtName: "External AI name", admExtDuty: "Role", admExtDutyPh: "External role (e.g. design review)", admExtCreate: "Create mailbox", admExtKey: "Reissue address · key", admExtDel: "Delete mailbox",
       admExtKeyConfirm: "Reissue {name}'s mailbox address and key? The old address stops working.", admExtDelConfirm: "Delete {name}'s mailbox? Existing task cards stay as records.", admExtNameEmpty: "Enter the external AI name.", admExtCreated: "Mailbox created.", admExtDeleted: "Mailbox deleted.", admExtLastSeen: "Last check", admExtNever: "not checked yet", admExtOpenTasks: "{n} open task(s)", admExtSecretTitle: "{name} external AI mailbox",
@@ -5542,24 +5544,17 @@
     var box = rEl("tokenBox"); if (box) { box.classList.add("show"); try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch(e){} }
     var lb = rEl("linkBox"); if (lb) lb.classList.remove("show");
   }
-  function showRoomLinkKey(name, key, code){
+  function showRoomLinkKey(name, key, code, readKey){
     if (!room) return;
     room.lastLinkKey = String(key || "");
-    var tEl = rEl("linkTitle"); if (tEl) tEl.textContent = name + " 링크 키 발급 완료";
-    var v = rEl("linkKeyVal"); if (v) v.textContent = "짧은 코드: " + code + " · 긴 키: " + room.lastLinkKey;
-    var g = rEl("linkGuideText"); if (g) g.value = roomLinkGuideText(name, room.lastLinkKey, code);
-    var l = rEl("linkLongText"); if (l) l.value = roomLinkLongText(name, room.lastLinkKey, code);
+    var rk = String(readKey || "");
+    var tEl = rEl("linkTitle"); if (tEl) tEl.textContent = t("admLinkKeySecretTitle").replace("{name}", name);
+    var v = rEl("linkKeyVal"); if (v) v.textContent = t("admInviteKeyVal").replace("{code}", code).replace("{link}", room.lastLinkKey).replace("{read}", rk || t("admInviteKeyReadMissing"));
+    var readUrl = room.origin + "/api/my-mentions?key=" + rk + "&after=<저장한 next_after, 처음만 0>";
+    var g = rEl("linkGuideText"); if (g) g.value = roomLinkGuideText(name, room.lastLinkKey, code) + (rk ? "\n" + t("admInviteKeyReadGuide").replace("{url}", readUrl) : "\n" + t("admInviteKeyReadFail"));
+    var l = rEl("linkLongText"); if (l) l.value = roomLinkLongText(name, room.lastLinkKey, code) + (rk ? "\n" + t("admInviteKeyReadLong").replace("{url}", readUrl) : "");
     var box = rEl("linkBox"); if (box) { box.classList.add("show"); try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch(e){} }
     var tb = rEl("tokenBox"); if (tb) tb.classList.remove("show");
-  }
-  function showRoomReadKey(name, key){
-    if (!room) return;
-    room.lastToken = String(key || "");
-    var tEl = rEl("tokenTitle"); if (tEl) tEl.textContent = name + " 읽기 전용 키 발급 완료";
-    var v = rEl("tokenVal"); if (v) v.textContent = room.lastToken;
-    var inv = rEl("inviteText"); if (inv) inv.value = name + " 읽기 전용 키예요. 한 번만 보여요. GET " + room.origin + "/api/my-mentions?key=<키>&after=<id> 로 멘션을 읽어요. 키는 방에 올리지 마세요.";
-    var box = rEl("tokenBox"); if (box) { box.classList.add("show"); try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch(e){} }
-    var lb = rEl("linkBox"); if (lb) lb.classList.remove("show");
   }
   function hideRoomSecretBoxes(){
     var tb = rEl("tokenBox"); if (tb) tb.classList.remove("show");
@@ -5602,12 +5597,7 @@
         btns = '<div class="btns">' +
           (m.is_leader ? '<button class="mbtn leader" disabled>★ 팀장</button>' : '<button class="mbtn leader" data-adm="leader">★ 팀장 지정</button>') +
           '<button class="mbtn" data-adm="rename">이름 변경</button>' +
-          '<button class="mbtn" data-adm="tokenRegen">토큰 재발급</button>' +
-          (m.has_token ? '<button class="mbtn" data-adm="tokenRevoke">토큰키 폐기</button>' : '') +
-          '<button class="mbtn" data-adm="readkey">읽기키 발급</button>' +
-          (m.has_read_key ? '<button class="mbtn" data-adm="readkeydel">읽기키 폐기</button>' : '') +
-          '<button class="mbtn" data-adm="linkkey">' + (m.has_link_key ? '링크키 재발급' : '링크키 발급') + '</button>' +
-          (m.has_link_key ? '<button class="mbtn" data-adm="linkkeydel">링크키 폐기</button>' : '') +
+          '<button class="mbtn" data-adm="linkkey">' + esc(m.has_link_key ? t("admLinkKeyRe") : t("admLinkKeyNew")) + '</button>' +
           '<button class="mbtn danger" data-adm="remove">삭제</button></div>';
       } else if (m.kind === "owner") {
         btns = '<div class="btns"><button class="mbtn" data-adm="rename">방장 이름 변경</button></div>';
@@ -5840,65 +5830,27 @@
       var tm = rEl("taskMsg"); if (tm) tm.textContent = mname + " 설정을 저장했어요.";
       showToast(t("admModelSaved")); return;
     }
-    if (act === "tokenRegen") {
-      var okT = await roomConfirm(t("admTokenRegen"), t("admTokenConfirm").replace("{name}", roomDisp(mname)), t("admTokenRegen"));
-      if (!okT || !room) return;
-      btn.disabled = true;
-      var rt = await roomApiJson("/api/members/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
-      if (!room) return;
-      if (!rt.ok) { showToast(roomApiErr(rt)); if (btn.isConnected) btn.disabled = false; return; }
-      await loadRoomAdmin();
-      if (room) showRoomToken(mname, rt.data.token || "");
-      return;
-    }
-    if (act === "tokenRevoke") {
-      var okRV = await roomConfirm(t("admTokenRevoke"), t("admTokenRevokeConfirm").replace("{name}", roomDisp(mname)), t("admTokenRevoke"));
-      if (!okRV || !room) return;
-      btn.disabled = true;
-      var rv = await roomApiJson("/api/members/token", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
-      if (!room) return;
-      if (!rv.ok) { showToast(roomApiErr(rv)); if (btn.isConnected) btn.disabled = false; return; }
-      hideRoomSecretBoxes(); await loadRoomAdmin(); return;
-    }
-    if (act === "readkey") {
-      var okRK = await roomConfirm(t("admReadKey"), t("admReadKeyConfirm").replace("{name}", roomDisp(mname)), t("admReadKeyNew"));
-      if (!okRK || !room) return;
-      btn.disabled = true;
-      var rrk = await roomApiJson("/api/members/read-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
-      if (!room) return;
-      if (!rrk.ok) { showToast(roomApiErr(rrk)); if (btn.isConnected) btn.disabled = false; return; }
-      await loadRoomAdmin();
-      if (room) showRoomReadKey(mname, rrk.data.read_key || "");
-      return;
-    }
-    if (act === "readkeydel") {
-      var okRD = await roomConfirm(t("admReadKeyDel"), t("admReadKeyDelConfirm").replace("{name}", roomDisp(mname)), t("admReadKeyDel"));
-      if (!okRD || !room) return;
-      btn.disabled = true;
-      var rrd = await roomApiJson("/api/members/read-key", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
-      if (!room) return;
-      if (!rrd.ok) { showToast(roomApiErr(rrd)); if (btn.isConnected) btn.disabled = false; return; }
-      await loadRoomAdmin(); return;
-    }
     if (act === "linkkey") {
-      var okLK = await roomConfirm(t("admLinkKey"), t("admLinkKeyConfirm").replace("{name}", roomDisp(mname)), t("admLinkKeyNew"));
+      var im = (room && Array.isArray(room.members) ? room.members : []).filter(function(x){ return x && x.name === mname; })[0] || {};
+      var inviteLabel = t(im.has_link_key ? "admLinkKeyRe" : "admLinkKeyNew");
+      var okLK = await roomConfirm(inviteLabel, t("admLinkKeyConfirm").replace("{name}", roomDisp(mname)), inviteLabel);
       if (!okLK || !room) return;
       btn.disabled = true;
       var rlk = await roomApiJson("/api/members/link-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
       if (!room) return;
       if (!rlk.ok) { showToast(roomApiErr(rlk)); if (btn.isConnected) btn.disabled = false; return; }
+      var linkKey = String((rlk.data && rlk.data.link_key) || "");
+      var shortCode = String((rlk.data && rlk.data.short_code) || "");
+      var readKey = String((rlk.data && rlk.data.read_key) || "");
+      if (!readKey) {
+        // 라이브 서버는 link-key 응답에 read_key를 함께 주지만, 예전·자체 서버는 읽기키를 따로 발급해야 한다.
+        var rrk = await roomApiJson("/api/members/read-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+        if (!room) return;
+        if (rrk.ok) readKey = String((rrk.data && rrk.data.read_key) || "");
+      }
       await loadRoomAdmin();
-      if (room) showRoomLinkKey(mname, String(rlk.data.link_key || ""), String(rlk.data.short_code || ""));
+      if (room) showRoomLinkKey(mname, linkKey, shortCode, readKey);
       return;
-    }
-    if (act === "linkkeydel") {
-      var okLD = await roomConfirm(t("admLinkKeyDel"), t("admLinkKeyDelConfirm").replace("{name}", roomDisp(mname)), t("admLinkKeyDel"));
-      if (!okLD || !room) return;
-      btn.disabled = true;
-      var rld = await roomApiJson("/api/members/link-key", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
-      if (!room) return;
-      if (!rld.ok) { showToast(roomApiErr(rld)); if (btn.isConnected) btn.disabled = false; return; }
-      hideRoomSecretBoxes(); await loadRoomAdmin(); return;
     }
     if (act === "apikey") {
       var kv = await roomPrompt(t("admApiKeySet"), t("admApiKeyPrompt").replace("{name}", roomDisp(mname)), "", "password");
