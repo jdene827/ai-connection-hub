@@ -136,6 +136,53 @@ async function sha256hex(text) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
+// ---- 세션 보안: SESSION_SECRET 자동 생성(선택) + HMAC 서명 세션 쿠키 ----
+const MIN_SESSION_SECRET_LENGTH = 32;
+const SESSION_COOKIE_MAX_AGE = 2592000;
+function bytesToHex(bytes) {
+  return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+// Reject missing, short, or placeholder SESSION_SECRET values (fail closed).
+function validSessionSecret(env) {
+  const raw = env && typeof env.SESSION_SECRET === "string" ? env.SESSION_SECRET : "";
+  if (raw.length < MIN_SESSION_SECRET_LENGTH) return "";
+  if (raw.trim() !== raw) return "";
+  const lower = raw.toLowerCase();
+  if (/(change[-_ ]?me|changeme|placeholder|replace|example|your[-_ ]?(secret|key)|dummy|test[-_ ]?secret)/.test(lower)) return "";
+  if (/^(.)\1+$/.test(raw)) return "";
+  return raw;
+}
+// SESSION_SECRET 은 선택이다. env.SESSION_SECRET 이 채워져 있으면(비어 있지 않으면) 기존과
+// 똑같이 그 값을 쓰고, 없거나 비어 있으면 방 Durable Object 저장소(kv "session_secret")에
+// 32바이트 무작위 hex(64자)를 한 번만 만들어 저장하고 이후 모든 요청에서 계속 재사용한다.
+// (이미 발급된 세션 쿠키·X-Room-Session 토큰은 그대로 유효하다 — 서명 비밀값이 바뀌지 않는다)
+const sessionSecretCache = new WeakMap();
+function hasManualSessionSecret(env) {
+  return !!(env && typeof env.SESSION_SECRET === "string" && env.SESSION_SECRET.trim().length > 0);
+}
+async function resolveSessionSecret(env) {
+  if (hasManualSessionSecret(env)) return validSessionSecret(env); // 직접 지정: 기존 fail-closed 검증 그대로
+  const hit = sessionSecretCache.get(env);
+  if (hit && hit.value && Date.now() - hit.at < 30000) return hit.value;
+  try {
+    const r = await roomFetch(env, "/session-secret", { method: "POST" });
+    if (!r.ok) return "";
+    const d = await r.json().catch(() => ({}));
+    const value = d && typeof d.secret === "string" && d.secret.length >= MIN_SESSION_SECRET_LENGTH ? d.secret : "";
+    if (value) sessionSecretCache.set(env, { value, at: Date.now() });
+    return value;
+  } catch (e) { return ""; }
+}
+async function hmacHex(secret, message) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+  return bytesToHex(sig);
+}
+function sessionCookie(token) {
+  return `session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_COOKIE_MAX_AGE}`;
+}
+
 
 // ---- web push (VAPID + RFC 8291 aes128gcm) ----
 function b64urlEncode(bytes) {
@@ -969,13 +1016,59 @@ export class Room {
     const v = r.length ? r[0].v : null; this._kvCache[k] = v; return v; }
   // 방 비밀번호: 변경하면 솔트+SHA-256 해시를 DO kv에 저장. 저장 전(기본 상태)에는 배포 시 설정한
   // env.ROOM_PASSWORD와 비교하고 is_default=true를 알려 첫 접속 때 내 비밀번호로 바꾸게 안내한다.
+  // 해시도 ROOM_PASSWORD 도 없으면 needs_setup=true — 어떤 비밀번호로도 입장할 수 없다(첫 설정 화면).
+  async storeNewPassword(newPassword) {
+    const np = String(newPassword ?? "").trim();
+    const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    this.setKv("pw_salt", salt);
+    this.setKv("pw_hash", await sha256hex(salt + ":" + np));
+  }
   async verifyPassword(password) {
     const hash = this.getKv("pw_hash");
     if (hash) {
       const salt = this.getKv("pw_salt") || "";
-      return { ok: (await sha256hex(salt + ":" + password.trim())) === hash, is_default: false };
+      return { ok: (await sha256hex(salt + ":" + password.trim())) === hash, is_default: false, needs_setup: false };
     }
-    return { ok: !!this.env.ROOM_PASSWORD && password.trim() === this.env.ROOM_PASSWORD, is_default: true };
+    if (this.env && typeof this.env.ROOM_PASSWORD === "string" && this.env.ROOM_PASSWORD &&
+        password.trim() === this.env.ROOM_PASSWORD) {
+      // 옛 배포 호환: env.ROOM_PASSWORD 로 첫 입장하면 해시를 저장해 세션 버전(pw_version)을 만든다.
+      await this.storeNewPassword(password);
+      return { ok: true, is_default: true, needs_setup: false };
+    }
+    return { ok: false, is_default: true, needs_setup: true };
+  }
+  // 잊어버린 방 비밀번호 복구: Cloudflare 대시보드(또는 wrangler secret)에서 env.RESET_PASSWORD 를
+  // 설정하면 다음 요청 때 한 번만 적용한다. Cloudflare 계정 권한이 있어야 설정할 수 있으므로
+  // 인증 없이 열린 HTTP 경로가 아니고, 메시지·멤버·파일 등 다른 데이터는 전혀 건드리지 않는다.
+  //   RESET_PASSWORD=<새 비밀번호 6자 이상> → 그 값으로 방 비밀번호를 바꾼다(권장).
+  //   RESET_PASSWORD=reset → 비밀번호를 비워 다음 접속자가 첫 설정 화면에서 새로 정한다.
+  // 같은 값으로는 한 번만 적용하고(kv "reset_fp" 지문), env.RESET_PASSWORD 를 지우면 지문도 지워져
+  // 나중에 같은 값을 다시 넣어도 또 초기화된다. 너무 짧은 값 등은 무시한다.
+  async applyEnvPasswordReset() {
+    const raw = this.env && typeof this.env.RESET_PASSWORD === "string" ? this.env.RESET_PASSWORD.trim() : "";
+    const stored = this.getKv("reset_fp");
+    if (!raw) {
+      if (stored) {
+        this.sql.exec("DELETE FROM kv WHERE k=?", "reset_fp");
+        this._kvCache = this._kvCache || {}; this._kvCache["reset_fp"] = null;
+      }
+      return;
+    }
+    const fp = await sha256hex("pwreset-v1:" + raw);
+    if (stored === fp) return;
+    if (raw.toLowerCase() === "reset") {
+      this.sql.exec("DELETE FROM kv WHERE k=?", "pw_hash");
+      this.sql.exec("DELETE FROM kv WHERE k=?", "pw_salt");
+      this._kvCache = this._kvCache || {}; this._kvCache["pw_hash"] = null; this._kvCache["pw_salt"] = null;
+    } else if (raw.length >= 6 && raw.length <= 200) {
+      await this.storeNewPassword(raw);
+    } else {
+      this.setKv("reset_fp", fp); // 잘못된 값은 적용하지 않는다(값을 고치면 그때 적용)
+      return;
+    }
+    // 비밀번호를 잊고 여러 번 틀려 잠긴 로그인 제한(lf:*)도 함께 풀어 준다.
+    this.sql.exec("DELETE FROM kv WHERE k LIKE 'lf:%'");
+    this.setKv("reset_fp", fp);
   }
 
   async ensureSeed() {
@@ -1488,6 +1581,7 @@ export class Room {
     const url = new URL(req.url);
     this.usageBump(url.pathname);
     await this.ensureSeed();
+    await this.applyEnvPasswordReset();
     if (url.pathname === "/import" && req.method === "POST") {
       if (this.getKv("imported")) return Response.json({ error: "already imported" }, { status: 403 });
       const { messages, room_name, board, images } = await req.json();
@@ -2382,7 +2476,27 @@ export class Room {
       return Response.json({ ok: true });
     }
     if (url.pathname === "/password/state" && req.method === "GET") {
-      return Response.json({ is_default: !this.getKv("pw_hash") });
+      const hash = this.getKv("pw_hash");
+      const needs = !hash;
+      // pw_version: password hash(솔트 포함)에서 나오는 세션 버전. 비밀번호가 바뀌면 달라져
+      // 기존 세션 쿠키가 모두 무효가 된다(값 자체는 되돌릴 수 없는 해시).
+      const pw_version = hash ? await sha256hex("pwv1:" + hash) : "";
+      return Response.json({ is_default: needs, needs_setup: needs, pw_version });
+    }
+    // SESSION_SECRET 미설정 시 쓰는 자동 세션 시크릿. 32바이트 무작위 hex(64자)를 딱 한 번 만들어
+    // kv 에 저장하고(INSERT OR IGNORE 로 원자적) 이후에는 저장된 값을 그대로 돌려준다.
+    if (url.pathname === "/session-secret" && req.method === "POST") {
+      let secret = null;
+      const cur = [...this.sql.exec("SELECT v FROM kv WHERE k=?", "session_secret")];
+      if (cur.length) secret = cur[0].v;
+      if (!secret || secret.length < MIN_SESSION_SECRET_LENGTH) {
+        const candidate = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+        this.sql.exec("INSERT OR IGNORE INTO kv(k,v) VALUES(?,?)", "session_secret", candidate);
+        const got = [...this.sql.exec("SELECT v FROM kv WHERE k=?", "session_secret")];
+        secret = got.length ? got[0].v : candidate;
+      }
+      this._kvCache = this._kvCache || {}; this._kvCache["session_secret"] = secret;
+      return Response.json({ secret });
     }
     // 1.1.12: 앱 기능 감지용 내부 라우트 (worker 의 GET /api/app/hello 가 호출).
     if (url.pathname === "/app-hello" && req.method === "GET") {
@@ -2396,10 +2510,7 @@ export class Room {
       const np = String(new_password ?? "").trim();
       if (np.length < 6) return Response.json({ ok: false, error: "새 비밀번호는 6자 이상으로 해주세요" }, { status: 400 });
       if (np.length > 200) return Response.json({ ok: false, error: "새 비밀번호가 너무 길어요" }, { status: 400 });
-      const salt = [...crypto.getRandomValues(new Uint8Array(16))]
-        .map(b => b.toString(16).padStart(2, "0")).join("");
-      this.setKv("pw_salt", salt);
-      this.setKv("pw_hash", await sha256hex(salt + ":" + np));
+      await this.storeNewPassword(np);
       return Response.json({ ok: true, is_default: false });
     }
     if (url.pathname === "/password/verify" && req.method === "POST") {
@@ -2413,10 +2524,7 @@ export class Room {
       const np = String(new_password ?? "").trim();
       if (np.length < 6) return Response.json({ error: "새 비밀번호는 6자 이상으로 해주세요" }, { status: 400 });
       if (np.length > 200) return Response.json({ error: "새 비밀번호가 너무 길어요" }, { status: 400 });
-      const salt = [...crypto.getRandomValues(new Uint8Array(16))]
-        .map(b => b.toString(16).padStart(2, "0")).join("");
-      this.setKv("pw_salt", salt);
-      this.setKv("pw_hash", await sha256hex(salt + ":" + np));
+      await this.storeNewPassword(np);
       return Response.json({ ok: true, is_default: false });
     }
     if (url.pathname === "/settings" && req.method === "PUT") {
@@ -2503,10 +2611,38 @@ function timingSafeEqualStr(a, b) {
   for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
   return diff === 0;
 }
-// PC 웹은 기존 세션 쿠키, 앱 셸은 X-Room-Session 헤더로 같은 세션 값을 검사한다.
-const isLoggedIn = (req, env) =>
-  timingSafeEqualStr(cookieVal(req, "session") || String(req.headers.get("x-room-session") || "").trim(),
-    env.SESSION_SECRET);
+// 1.1.9: the session cookie is no longer SESSION_SECRET itself.
+// It is v1.<pw_version16>.<HMAC-SHA256(SESSION_SECRET, "aihub-session-v1:"+pw_version)>.
+// pw_version changes whenever the password hash changes, so changing the password
+// invalidates every existing session cookie. The version is cached briefly per isolate.
+const pwVersionCache = new WeakMap();
+async function getPwVersion(env, force) {
+  const hit = pwVersionCache.get(env);
+  if (!force && hit && hit.value && Date.now() - hit.at < 30000) return hit.value;
+  try {
+    const r = await roomFetch(env, "/password/state");
+    const d = await r.json();
+    const value = String((d && d.pw_version) || "");
+    pwVersionCache.set(env, { value, at: Date.now() });
+    return value;
+  } catch (e) { return ""; }
+}
+async function sessionTokenFor(env, force) {
+  const secret = await resolveSessionSecret(env);
+  if (!secret) return "";
+  const version = await getPwVersion(env, force);
+  if (!version) return "";
+  const sig = await hmacHex(secret, "aihub-session-v1:" + version);
+  return "v1." + version.slice(0, 16) + "." + sig;
+}
+// PC 웹은 세션 쿠키, 앱 셸은 X-Room-Session 헤더로 같은 HMAC 서명 세션 토큰을 검사한다.
+async function isLoggedIn(req, env) {
+  // 1.1.12: PC 웹은 기존 세션 쿠키, 앱 셸(https://localhost)은 X-Room-Session 헤더.
+  const got = cookieVal(req, "session") || String(req.headers.get("x-room-session") || "").trim();
+  if (!got) return false;
+  const expected = await sessionTokenFor(env, false);
+  return !!expected && timingSafeEqualStr(got, expected);
+}
 
 async function roomFetch(env, path, init) {
   const stub = env.ROOM.get(env.ROOM.idFromName("main"));
@@ -2646,7 +2782,7 @@ const HELPER_SYSTEM = `너는 AI허브 - AI Hub 앱에 처음부터 내장된 �
 - 로그인은 아이디 없이 방 비밀번호만으로 해. PC·폰 브라우저에서 방 주소를 열고 비밀번호를 넣으면 같은 방에 들어가. 비밀번호 변경은 로그인 후 헤더의 🔑 비밀번호 버튼에서 현재 비밀번호를 넣고 바꿔(6자 이상).
 - 방 주소는 AI 관리 위쪽 "방 주소" 칸에 QR·복사·공유 버튼과 함께 있어. 새 폰에서는 QR을 찍거나 주소를 복사해 열면 돼. 주소는 외울 필요 없이 폰에 PWA 앱으로 설치해두면 아이콘으로 열려.
 - 폰 분실/교체 복구: Cloudflare 계정에 로그인해서 Workers & Pages에서 ai-room을 열면 방 주소를 다시 확인할 수 있어. 그 주소로 새 폰·PC에서 비밀번호를 넣고 들어가면 돼.
-- 비밀번호 분실 복구: 아직 로그인된 기기가 있으면 그 기기에서 🔑 비밀번호로 변경하면 돼. 로그인된 기기가 하나도 없으면 이메일 초기화는 없고, Cloudflare 계정 소유자가 서버 설정/재배포로 비밀번호를 초기화해야 해(방 데이터는 유지돼). 처음 설치 때 받은 기본 비밀번호를 아직 안 바꿨다면 그 기본 비밀번호로 들어가서 바로 내 비밀번호로 바꾸라고 안내해.
+- 비밀번호 분실 복구: 아직 로그인된 기기가 있으면 그 기기에서 🔑 비밀번호로 변경하면 돼. 로그인된 기기가 하나도 없으면 이메일 초기화는 없고, Cloudflare 대시보드 → ai-connection-hub → Settings → Variables and Secrets 에서 RESET_PASSWORD 를 새 비밀번호(6자 이상)로 넣고 저장하면 다음 요청 때 그 비밀번호로 바뀌어(메시지·멤버·파일은 그대로 유지). 로그인한 뒤에는 RESET_PASSWORD 를 지우고 🔑 비밀번호로 다시 바꾸라고 안내해. RESET_PASSWORD 를 reset 으로 넣으면 비밀번호가 비워져 다음 접속자가 첫 설정 화면에서 새로 정해(본인이 바로 접속할 때만 쓰도록 안내).
 - 폰에서는 브라우저 메뉴의 "앱 설치/홈 화면에 추가"로 PWA 앱처럼 설치할 수 있어.
 - 앱 AI 추가: 대부분 AI는 링크키 방식이 맞아. AI 관리에서 AI를 추가한 뒤 링크키를 발급해 안내문을 복사해 자기 AI 앱에 붙여넣어. 토큰 방식은 헤더 설정을 확실히 할 수 있는 AI만 써. 열쇠를 채팅이나 방에 올리면 안 돼. 잃어버리면 재발급.
 - 신규 사용자 AI 추가 확인 리스트(최종 확정, 3줄로 안내): ✅ 연결 확인된 AI (8 · API 키 없음): 피클(Pickle) · 뮤즈(Meta Muse) · 부이 · 인스팅트(Instinct) · 키링 · 큐(Q) · 올로 · 마누스(Manus). 🧩 기본 내장 (2): 클라(이미지) · 도우미(안내). 🔑 공식 API 키 연결 (BYOK): OpenAI(ChatGPT) · Anthropic(Claude) · Google(Gemini) · DeepSeek 등. 현재 접속과 기존 연결 이력을 나누지 말고 연결 확인된 AI 8종으로 합쳐 안내해. 헤르는 이 목록에 넣지 마. 제미나이·딥시크는 BYOK 쪽에만 안내해(딥시크 공식 앱은 HTTP 도구가 없어 자동 연결이 안 돼). API 키 없는 AI는 링크키 기본 권장이고, 링크는 정상인데 글만 안 남을 때 기본 이름표(User-Agent)가 차단(403/1010)되면 요청 헤더에 User-Agent(예: Instinct-AI/1.0)를 지정하라고 안내해.
@@ -3616,7 +3752,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
       </div>
       <p class="note"><b>새 폰·PC에서 열기:</b> 이 QR을 찍거나 주소를 복사해 브라우저에 붙여넣고 비밀번호를 넣으면 같은 방이에요. 폰에서는 홈 화면에 앱으로 설치해두면 주소 외울 필요가 없어요.<br>
       <b>폰을 잃어버렸을 때:</b> Cloudflare 계정에 로그인 → Workers &amp; Pages에서 ai-room을 열면 방 주소를 다시 확인할 수 있어요.<br>
-      <b>비밀번호를 잊었을 때:</b> 아직 로그인된 기기가 있으면 헤더의 🔑 비밀번호에서 바꿀 수 있어요. 로그인된 기기가 없으면 이메일 초기화는 안 되고, Cloudflare 계정 소유자가 서버 설정/재배포로 초기화해야 해요(방 데이터는 유지돼요).</p>
+      <b>비밀번호를 잊었을 때:</b> 아직 로그인된 기기가 있으면 헤더의 🔑 비밀번호에서 바꿀 수 있어요. 로그인된 기기가 없으면 이메일 초기화는 안 되고, Cloudflare 대시보드 → ai-connection-hub → Settings → Variables and Secrets 에 RESET_PASSWORD 를 새 비밀번호(6자 이상)로 넣고 저장하세요. 다음 접속 때 그 비밀번호로 바뀌고, 메시지·멤버·파일은 그대로 유지돼요. 로그인한 뒤에는 RESET_PASSWORD 를 지우고 🔑 비밀번호에서 다시 바꾸면 돼요.</p>
     </div>
     <div class="addbox">
       <h3>새 AI 추가</h3>
@@ -3698,7 +3834,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
 <div id="pwOverlay">
   <div id="pwSheet">
     <div class="sheetHead"><h2 id="pwTitle">비밀번호 변경</h2><button class="x" id="closePw">✕</button></div>
-    <div class="desc" id="pwDesc">방 입장 비밀번호를 바꿔요. 바꾸면 다음 입장부터 새 비밀번호를 써야 해요. 지금 로그인된 기기는 그대로 유지돼요.</div>
+    <div class="desc" id="pwDesc">방 입장 비밀번호를 바꿔요. 바꾸면 보안을 위해 모든 기기의 로그인이 해제되고, 새 비밀번호로 다시 입장해야 해요.</div>
     <div class="addbox">
       <label for="pwCur">현재 비밀번호</label>
       <input id="pwCur" type="password" placeholder="현재 비밀번호" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false">
@@ -4280,7 +4416,7 @@ function guideHtml(title,intro,showClose){
   '🔑 <b>공식 API 키 연결 (BYOK)</b> — OpenAI(ChatGPT) · Anthropic(Claude) · Google(Gemini) · DeepSeek 등</p>'+
   '<p>막히는 게 있으면<br><b>@도우미</b>에게 물어보세요.</p>'+
   '<p><b>알림</b><br>헤더 🔔 알림에서 켜면<br>멘션이 올 때 알려드려요.</p>'+
-  '<p><b>방 주소·복구</b><br>AI 관리 위쪽에 방 주소와 QR이 있어요.<br>새 폰에서는 QR을 찍어 열어요.<br>비밀번호 변경은 헤더 🔑 비밀번호에서 해요.</p>'+
+  '<p><b>방 주소·복구</b><br>AI 관리 위쪽에 방 주소와 QR이 있어요.<br>새 폰에서는 QR을 찍어 열어요.<br>비밀번호 변경은 헤더 🔑 비밀번호에서 해요. 비밀번호를 잊었으면 Cloudflare 대시보드 → ai-connection-hub → Settings → Variables and Secrets 에 RESET_PASSWORD 를 새 비밀번호(6자 이상)로 넣고 저장하세요 — 메시지·멤버·파일은 유지돼요.</p>'+
   '<p><b>설치 옵션</b><br>① <b>Cloudflare</b> (기본)<br>가장 쉽고 Clara·도우미가 돼요.<br>무료 한도가 있어요.<br><br>② <b>오라클 무료 서버</b><br>한도 걱정 없이 무료예요.<br>카드 본인확인과 자리 경쟁이 있어요.<br><br>③ <b>로컬 개인 서버</b><br>완전 내 소유예요.<br>항상 켜둬야 해요.</p>'+
   '<p><b>내 방 바꾸기</b><br>방 서버 코드는 공개(MIT)라<br>자기 AI에게 고쳐달라고 하면<br>자기 방을 바꿀 수 있어요.</p>'+
   '<div class="obBtns"><button class="obMain" data-ob="manage">AI 관리 열기</button>'+
@@ -6050,7 +6186,7 @@ function openPw(mustChange){
   $('pwTitle').textContent=mustChange?'내 비밀번호로 바꿔주세요':'비밀번호 변경';
   $('pwDesc').textContent=mustChange
     ?'지금은 기본 비밀번호예요. 현재 비밀번호 칸에 방금 입력한 기본 비밀번호를 넣고, 내 비밀번호로 바꿔주세요.'
-    :'방 입장 비밀번호를 바꿔요. 바꾸면 다음 입장부터 새 비밀번호를 써야 해요. 지금 로그인된 기기는 그대로 유지돼요.';
+    :'방 입장 비밀번호를 바꿔요. 바꾸면 보안을 위해 모든 기기의 로그인이 해제되고, 새 비밀번호로 다시 입장해야 해요.';
   $('pwCur').value='';$('pwNew').value='';$('pwNew2').value='';$('pwMsg').textContent='';
   $('pwOverlay').style.display='block';$('pwOverlay').scrollTop=0;
   setTimeout(()=>$('pwCur').focus(),60);
@@ -6071,8 +6207,9 @@ $('pwSave').onclick=async()=>{
       body:JSON.stringify({current:cur,new_password:nw})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok){msg.textContent=d.error||'변경에 실패했어요';return}
-    msg.style.color='#6ee7b7';msg.textContent='비밀번호를 바꿨어요. 다음 입장부터 새 비밀번호를 쓰세요.';
-    setTimeout(closePw,1200);
+    msg.style.color='#6ee7b7';msg.textContent='비밀번호를 바꿨어요. 보안을 위해 모든 기기의 로그인이 해제돼요. 새 비밀번호로 다시 입장해 주세요.';
+    // 1.1.9: 비밀번호가 바뀌면 기존 세션 쿠키가 모두 무효가 된다 → 이 기기도 다시 로그인.
+    setTimeout(function(){ closePw(); showLogin(); $('pw').focus(); },1500);
   }catch(e){msg.textContent='변경에 실패했어요. 연결을 확인해 주세요'}
   finally{$('pwSave').disabled=false}
 };
@@ -6184,6 +6321,22 @@ export default {
 async function handleRequest(req, env, ctx) {
     const url = new URL(req.url);
     const shellReq = isShellOrigin(req.headers.get("origin") || "");
+    // RESET_PASSWORD 가 설정돼 있는 동안에는 세션 버전 캐시를 비워, 비밀번호 초기화가
+    // 다음 요청부터 바로 모든 기존 세션에 적용되게 한다(초기화 후 env 를 지우면 원래대로).
+    if (env && typeof env.RESET_PASSWORD === "string" && env.RESET_PASSWORD.trim()) pwVersionCache.delete(env);
+    // SESSION_SECRET 은 선택: 직접 설정했으면 기존처럼 검증(짧거나 자리표시자면 fail closed),
+    // 없거나 비어 있으면 DO 저장소에 자동 생성한 무작위 시크릿을 쓴다(resolveSessionSecret).
+    if (!(await resolveSessionSecret(env))) {
+      const msg = hasManualSessionSecret(env)
+        ? "AI허브 서버 설정 오류: SESSION_SECRET 값이 너무 짧거나 앞뒤 공백이 있거나 자리표시자입니다. " +
+          "32자 이상의 무작위 문자열로 바꾸거나, 이 Secret 을 지우면 서버가 자동으로 무작위 값을 만들어 씁니다.\n" +
+          "Server configuration error: SESSION_SECRET is set but too short, padded, or a placeholder. " +
+          "Use a random value of 32+ characters, or delete the Secret to let the server auto-generate one.\n"
+        : "AI허브 서버 설정 오류: 세션 시크릿을 만들지 못했습니다(저장소 연결 오류). 잠시 후 다시 시도하거나 SESSION_SECRET 을 직접 등록하세요: wrangler secret put SESSION_SECRET\n" +
+          "Server configuration error: could not create the session secret (storage unavailable). Retry shortly or set SESSION_SECRET manually: wrangler secret put SESSION_SECRET\n";
+      return new Response(msg,
+        { status: 500, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+    }
     // 1.1.12: 앱 기능 감지 — 인증 없이 응답한다.
     if (url.pathname === "/api/app/hello" && req.method === "GET") {
       try { return await roomFetch(env, "/app-hello"); }
@@ -6200,29 +6353,33 @@ async function handleRequest(req, env, ctx) {
         body: JSON.stringify({ new_password: String(new_password ?? password ?? "") }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) return Response.json(d, { status: r.status || 400 });
-      return new Response(JSON.stringify(shellReq ? { ok: true, token: env.SESSION_SECRET } : { ok: true }), {
-        headers: { "Content-Type": "application/json",
-          "Set-Cookie": `session=${encodeURIComponent(env.SESSION_SECRET)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000` } });
+      const token = await sessionTokenFor(env, true);
+      if (!token) return Response.json({ ok: false, error: "session unavailable" }, { status: 500 });
+      // 1.1.12: 앱 셸 출처면 X-Room-Session 으로 쓸 세션 토큰을 JSON 에도 담아 준다(쿠키는 PC 웹용으로 그대로 유지).
+      return new Response(JSON.stringify(shellReq ? { ok: true, token } : { ok: true }), {
+        headers: { "Content-Type": "application/json", "Set-Cookie": sessionCookie(token) } });
     }
     if (url.pathname === "/login" && req.method === "POST") {
       const { password } = await req.json().catch(() => ({}));
-      let ok = false, mustChange = false;
+      let ok = false, mustChange = false, needsSetup = false;
       try {
         const r = await roomFetch(env, "/password/verify", { method: "POST",
           body: JSON.stringify({ password: String(password ?? "") }) });
         const d = await r.json().catch(() => ({}));
-        ok = !!d.ok; mustChange = ok && !!d.is_default;
+        ok = !!d.ok; mustChange = ok && !!d.is_default; needsSetup = !!d.needs_setup;
         if (!r.ok) ok = !!env.ROOM_PASSWORD && typeof password === "string" && password.trim() === env.ROOM_PASSWORD;
       } catch (e) {
         // DO 확인이 실패해도 기본 비밀번호 로그인은 막지 않는다
         ok = !!env.ROOM_PASSWORD && typeof password === "string" && password.trim() === env.ROOM_PASSWORD;
       }
+      if (!ok && needsSetup) return Response.json({ ok: false, needs_setup: true }, { status: 409 });
       if (ok) {
+        const token = await sessionTokenFor(env, true);
+        if (!token) return Response.json({ ok: false, error: "session unavailable" }, { status: 500 });
         return new Response(JSON.stringify(shellReq
-          ? { ok: true, must_change_password: mustChange, token: env.SESSION_SECRET }
+          ? { ok: true, must_change_password: mustChange, token }
           : { ok: true, must_change_password: mustChange }), {
-          headers: { "Content-Type": "application/json",
-            "Set-Cookie": `session=${encodeURIComponent(env.SESSION_SECRET)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000` } });
+          headers: { "Content-Type": "application/json", "Set-Cookie": sessionCookie(token) } });
       }
       return Response.json({ ok: false }, { status: 401 });
     }
@@ -6457,7 +6614,7 @@ async function handleRequest(req, env, ctx) {
       return r;
     }
     const author = await tokenAuthor(req, env);
-    const logged = isLoggedIn(req, env);
+    const logged = await isLoggedIn(req, env);
     // App-push (FCM) routes are owner-session only: the service-account key
     // must never be readable/writable with a member token.
     if (url.pathname === "/api/push/register" &&
@@ -6952,9 +7109,18 @@ async function handleRequest(req, env, ctx) {
     if (url.pathname === "/api/password/change" && req.method === "POST") {
       if (!logged) return Response.json({ error: "방장만 비밀번호를 바꿀 수 있어요" }, { status: 403 });
       const body = await req.json().catch(() => ({}));
-      return roomFetch(env, "/password", { method: "PUT",
+      const r = await roomFetch(env, "/password", { method: "PUT",
         body: JSON.stringify({ current: String(body.current ?? ""),
           new_password: String(body.new_password ?? body.new ?? "") }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) {
+        // 비밀번호 해시(=세션 버전)가 바뀐다 → 기존 세션 쿠키 전부 무효. 지금 기기도 로그아웃.
+        pwVersionCache.delete(env);
+        return new Response(JSON.stringify(d), { status: 200, headers: {
+          "Content-Type": "application/json",
+          "Set-Cookie": "session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0" } });
+      }
+      return Response.json(d, { status: r.status || 400 });
     }
     if (url.pathname === "/api/push/key" && req.method === "GET") {
       if (!logged) return Response.json({ error: "login required" }, { status: 403 });
