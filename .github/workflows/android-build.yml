@@ -82,6 +82,9 @@ jobs:
           out.write_bytes(raw)
           print(f"google-services.json 주입 완료: project={proj} package={pkg} ({len(raw)} bytes)")
           PY
+      - name: 빌드 후처리 (cap sync 뒤 FCM 감지 · AdMob 검증)
+        working-directory: app
+        run: python3 scripts/prepare-build.py --post-sync
       - name: versionName / versionCode 반영
         working-directory: app/android
         env:
