@@ -358,9 +358,11 @@
   #room .chtab.unread .ubadge{display:inline-block}
   #room .chtab.mentionUnread .ubadge{background:linear-gradient(135deg,#f59e0b,#fb7185); box-shadow:0 0 0 2px rgba(251,191,36,.45)}
   #room .chtab.on .ubadge,#room .chtab.on .udot{display:none}
-  #room .chtab .dragHandle{width:32px; height:32px; margin:-4px -6px -4px -9px; font-size:14px}
-  #room .dragHandle{display:grid; place-items:center; width:36px; height:44px; color:var(--faint); cursor:grab;
+  /* 1.1.33: ⠿ 손잡이 시각 폭은 18~20px 로 좁혀 좌측 여백을 줄이고, 터치 영역은 ::before(36px)로 넓게 유지 */
+  #room .chtab .dragHandle{width:18px; height:32px; margin:-4px -3px -4px -8px; font-size:14px}
+  #room .dragHandle{position:relative; display:grid; place-items:center; width:20px; height:44px; color:var(--faint); cursor:grab;
     touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; font-size:16px}
+  #room .dragHandle::before{content:""; position:absolute; left:50%; top:50%; width:36px; height:100%; transform:translate(-50%,-50%)}
   #room .dragHandle:active{cursor:grabbing; color:var(--text)}
   #room .dragging{opacity:.9; z-index:40; position:relative; border-color:var(--accent)!important; box-shadow:0 12px 30px rgba(0,0,0,.5)}
   #room .mrow{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
@@ -647,11 +649,11 @@
   #room .chip{flex:1 1 100%; width:100%; box-sizing:border-box; height:auto; padding:10px 14px; border-radius:16px; gap:8px;
     flex-wrap:wrap; white-space:normal; line-height:1.35; display:inline-flex; align-items:center; align-content:center;
     background:rgba(148,163,255,.09); border:1px solid var(--line); font-size:12.5px; color:var(--muted); user-select:none}
-  #room .chip .dragHandle{width:36px; height:40px; margin:-4px -4px -4px -6px; font-size:15px}
+  #room .chip .dragHandle{width:18px; height:40px; margin:-4px -3px -4px -9px; font-size:15px}
   #room .chip .avatar{width:34px; height:34px; font-size:15px}
   #room .chip b{color:var(--text); font-size:15px; line-height:1.2}
   #room .chip .duty{color:var(--muted); font-size:12.5px; max-width:100%; white-space:normal; line-height:1.35}
-  #room .chip .presence{flex-basis:100%; line-height:1.4; white-space:normal}
+  #room .chip .presence{flex-basis:100%; line-height:1.4; white-space:normal; min-width:0; max-width:100%; overflow-wrap:anywhere}
   #room .chip .lastSeen{flex-basis:100%; line-height:1.4}
   #room .presence{display:inline-flex; align-items:center; gap:4px; line-height:1; font-size:12px; color:var(--muted)}
   #room .presence .pdot{display:inline-block; width:7px; height:7px; border-radius:50%; background:#64748b; flex-shrink:0}
@@ -678,15 +680,19 @@
   #room .sheetHead .x{flex-shrink:0; background:rgba(148,163,255,.1); border:1px solid var(--line); color:var(--muted);
     width:38px; height:38px; border-radius:11px; font-size:15px; padding:0}
   #room #sheet .desc,#room #pwSheet .desc,#room #notiSheet .desc,#room #guideSheet .desc{color:var(--muted); font-size:13px; line-height:1.6; margin:14px 0 16px; overflow-wrap:anywhere}
-  #room .mrow{display:grid; grid-template-columns:36px 38px minmax(0,1fr); align-items:center; gap:0 11px; padding:10px 6px; border-bottom:1px solid var(--line)}
+  #room .mrow{display:grid; grid-template-columns:20px 38px minmax(0,1fr); align-items:center; gap:0 8px; padding:10px 2px; border-bottom:1px solid var(--line); min-width:0; max-width:100%}
   #room .mrow .avatar{width:38px; height:38px; font-size:16px}
-  #room .mrow .info{flex:1; min-width:0}
-  #room .mrow .nm{font-weight:800; font-size:15px; display:flex; align-items:center; gap:6px; min-width:0; min-height:22px; flex-wrap:wrap; line-height:22px; white-space:normal}
+  #room .mrow .info{flex:1; min-width:0; max-width:100%; overflow:hidden}
+  #room .mrow .nm{font-weight:800; font-size:15px; display:flex; align-items:center; gap:6px; min-width:0; max-width:100%; min-height:22px; flex-wrap:wrap; line-height:22px; white-space:normal}
   #room .mrow .rl{font-size:12px; color:var(--muted); line-height:1.45; margin-top:2px; word-break:break-word}
-  #room .mrow .btns{grid-column:1/-1; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-start; margin:6px 0 2px 85px}
-  #room .mrow .btns .mbtn{padding:8px 12px; font-size:13px}
+  #room .mrow .btns{grid-column:1/-1; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-start; margin:8px 0 2px 0; min-width:0}
+  /* 1.1.33: 버튼 4개는 2+2 균형(반폭 flex-basis). 외동 버튼은 내용 폭만 */
+  #room .mrow .btns .mbtn{flex:1 1 calc(50% - 3px); min-width:0; max-width:100%; padding:8px 10px; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  #room .mrow .btns .mbtn:only-child{flex:0 1 auto}
   #room .badge{font-size:11px; font-weight:700; border-radius:99px; padding:2px 8px; background:rgba(148,163,255,.14); color:var(--muted);
     display:inline-flex; align-items:center; height:20px; line-height:1; vertical-align:middle; flex-shrink:0; white-space:nowrap}
+  /* 1.1.33: 긴 '일하는중 : …' 배지가 카드 오른쪽 밖으로 뚫지 않게 카드 안에서 말줄임 */
+  #room .mrow .badge{display:block; flex:0 1 auto; min-width:0; max-width:100%; height:20px; line-height:20px; padding:0 8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   #room .badge.st-work{background:rgba(34,197,94,.16); color:#4ade80}
   #room .badge.st-wait{background:rgba(245,158,11,.16); color:#fbbf24}
   #room .badge.st-idle{background:rgba(156,163,175,.14); color:#9ca3af}
@@ -1262,7 +1268,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.32"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.33"; // app/package.json version 과 함께 올린다
   var EXPECTED_SERVER_VERSION = "1.1.32"; // [1.1.32] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
