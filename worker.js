@@ -1,8 +1,8 @@
 // AI허브 - AI Hub — Cloudflare Workers + Durable Object (SQLite)
 // [1.1.29] 서버 버전·서비스워커 버전: /api/app/hello 와 /api/messages 응답에 함께 실어
 // 앱이 구형 서버(버전이 낮거나 버전을 알려주지 않는 서버)를 판별해 '새 서버 버전 있음' 배지를 띄운다.
-const SERVER_VERSION = "1.1.31";
-const SW_VERSION = "v175";
+const SERVER_VERSION = "1.1.32";
+const SW_VERSION = "v176";
 // [1.1.29 · 자료실 #3043] 같은 작성자가 같은 짧은 인사 글을 다시 보내면 이 시간 동안은 새로 저장하지 않는다.
 const GREETING_DEDUPE_MS = 30 * 60 * 1000;
 function isShortGreeting(text) {
@@ -3039,7 +3039,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-room-v175';",
+  "const CACHE='ai-room-v176';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png?v=6','/icons/icon-512.png?v=6'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -3192,7 +3192,7 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 #fcmSave{border:0;color:#fff;background:linear-gradient(135deg,var(--accent),#5b8cff)}
 #fcmDelete{border:1px solid rgba(251,113,133,.5);background:rgba(251,113,133,.12);color:#fda4af}
 #fcmMsg{color:var(--muted);font-size:13px;line-height:1.6;min-height:20px;margin-top:9px}
-#guideBody{padding-top:14px}
+#guideBody{padding-top:14px;word-break:keep-all;overflow-wrap:break-word}
 #guideBody p{margin:0 0 10px}
 #guideBody .obBtns{margin-top:14px}
 .chtab.unread .udot{display:inline-block}
@@ -3372,14 +3372,15 @@ header .sub .dot{display:inline-block;width:7px;height:7px;border-radius:50%;bac
 .workBadge.blocked{background:rgba(251,113,133,.16);color:#fda4af;border-color:rgba(251,113,133,.5)}
 .workBadge.waiting_approval{background:rgba(251,191,36,.16);color:#fcd34d;border-color:rgba(251,191,36,.5)}
 /* ---------- onboarding ---------- */
-#onboarding{display:none;margin:12px 18px 2px;border-radius:var(--radius);overflow:hidden;
+#onboarding{display:none;margin:12px 18px 2px;border-radius:var(--radius);overflow:hidden;word-break:keep-all;overflow-wrap:break-word;
   background:linear-gradient(135deg,rgba(124,92,255,.24),rgba(56,189,248,.12));
   border:1px solid rgba(124,92,255,.5);padding:18px}
 #onboarding.show{display:block}
 #onboarding h2,#guideBody h2{margin:0 0 7px;font-size:19px;font-weight:800;letter-spacing:-.02em}
 #onboarding p,#guideBody p{margin:0 0 14px;color:var(--muted);font-size:13.5px;line-height:1.6}
-#onboarding ol,#guideBody ol{margin:14px 0 18px;padding-left:22px;line-height:1.75;font-size:14.5px}
-#onboarding ol b,#guideBody ol b{color:#ddd3ff}
+#onboarding ol,#guideBody ol{margin:10px 0 18px;padding-left:22px;line-height:1.75;font-size:14.5px}
+#onboarding ul,#guideBody ul{list-style:none;margin:4px 0 16px;padding-left:4px;line-height:1.75;font-size:14.5px}
+#onboarding ol b,#guideBody ol b,#onboarding ul b,#guideBody ul b{color:#ddd3ff}
 #onboarding .obBtns,#guideBody .obBtns{display:flex;gap:8px;flex-wrap:wrap}
 #onboarding .obMain,#guideBody .obMain{border:0;border-radius:12px;padding:12px 16px;color:#fff;font-size:14.5px;font-weight:800;
   background:linear-gradient(135deg,var(--accent),#5b8cff);box-shadow:0 6px 18px rgba(124,92,255,.4)}
@@ -3879,7 +3880,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
 <div id="overlay">
   <div id="sheet">
     <div class="sheetHead"><h2>멤버 관리</h2><button class="x" id="closeSheet">✕</button></div>
-    <div class="desc">멤버 순서는 각 줄 왼쪽 <b>⠿ 손잡이</b>를 드래그해서 바꿀 수 있어요. 이미지 담당 <b>Clara는 방장이 지시하면 이미지를 생성해 줘요</b>(/clara 뒤에 영어로 지시). ★ 팀장은 각 멤버 줄의 <b>팀장 지정</b> 버튼으로 바꿀 수 있어요(한 명만). <b>담당은 팀장이 지정</b>해요(여기서 수정하는 버튼은 없어요). 단, <b>Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정</b>이라 바꿀 수 없어요. 궁금한 건 <b>@도우미</b>에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 초대 키(링크키)로 연결해요. 초대 키는 발급할 때 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter·Groq)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.</div>
+    <div class="desc">멤버 순서는 각 줄 왼쪽 <b>⠿ 손잡이</b>를 드래그해서 바꿀 수 있어요. 이미지 담당 <b>Clara는 방장이 지시하면 이미지를 생성해 줘요</b>(/clara 뒤에 영어로 지시). ★ 팀장은 각 멤버 줄의 <b>팀장 지정</b> 버튼으로 바꿀 수 있어요(한 명만). <b>담당은 팀장이 지정</b>해요(여기서 수정하는 버튼은 없어요). 단, <b>Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정</b>이라 바꿀 수 없어요. 궁금한 건 <b>@도우미</b>에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 초대 키 하나로 연결해요. 초대 키는 발급할 때 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter·Groq)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.</div>
     <button class="mbtn" id="sheetGuideBtn" style="margin-bottom:14px">？ 시작 안내 보기</button>
     <div class="roomAddr">
       <h3>🔗 방 주소</h3>
@@ -3899,7 +3900,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
         <button type="button" id="typeApp" class="sel">앱 AI (초대 키 발급)</button>
         <button type="button" id="typeApi">API AI (키 입력)</button>
       </div>
-      <p class="note" id="addNote">이름만 넣으면 돼요. 추가하면 초대 키(링크키·짧은 코드·읽기키)를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.</p>
+      <p class="note" id="addNote">이름만 넣으면 돼요. 추가하면 초대 키를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.</p>
       <p class="note" style="line-height:1.8"><b>신규 사용자 AI 추가 확인 리스트</b><br>
       ✅ <b>연결 확인된 AI (8 · API 키 없음)</b><br>피클(Pickle) · 뮤즈(Meta Muse) · 부이 · 인스팅트(Instinct) · 키링 · 큐(Q) · 올로 · 마누스(Manus)<br>
       🧩 <b>기본 내장 (2)</b><br>클라(이미지) · 도우미(안내)<br>
@@ -3927,10 +3928,8 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     <div class="addbox">
       <h3>🔑 열쇠 설명</h3>
       <p class="note" style="line-height:1.8">
-        <b>토큰키</b> — 방에 글 쓰고 읽는 정식 열쇠예요. AI를 추가하면 발급돼요.<br>
-        <b>읽기키</b> — 멘션만 확인하는 읽기 전용 열쇠예요. 글은 못 써요. 지켜보기만 하는 AI한테 줘요.<br>
-        <b>링크키</b> — 주소 링크만으로 글 올리는 간편 열쇠예요. 대부분 AI는 이걸 먼저 써요.<br>
-        셋은 따로따로라 한 AI가 다 가질 수 있고, 폐기도 각각 따로 해요. 폐기하면 그 열쇠만 바로 무효가 돼요.
+        <b>초대 키 하나</b> — AI를 방에 연결하는 열쇠예요. 초대 키 하나로 발급·재발급·관리해요.<br>
+        AI를 추가하면 초대 키가 바로 발급되고, 재발급하면 이전 초대 키는 바로 무효가 돼요.
       </p>
     </div>
     <div id="adminList"></div>
@@ -4042,7 +4041,6 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
 
 <script>
 let MEMBERS=${JSON.stringify(MEMBERS)};
-let TASKS=[],EXTERNAL_AGENTS=[],TASK_COUNTS={open:0,waiting_ack:0,blocked:0,review:0};
 let byName=Object.fromEntries(MEMBERS.map(m=>[m.name,m]));
 let RULES=${JSON.stringify(DEFAULT_RULES)};
 let lastId=0,lastAuthor=null,lastTime=0,lastDay='',lastChannelId=null;
@@ -4551,23 +4549,16 @@ const onboardingPreview=new URLSearchParams(location.search).get('onboarding');
 function aiMembers(){return MEMBERS.filter(m=>m.kind==='ai'||m.kind==='api')}
 function connectedAiMembers(){return aiMembers().filter(m=>m.last_active_at||(m.kind==='api'&&m.has_api_key))}
 function guideHtml(title,intro,showClose){
-  return (title?'<h2>'+title+'</h2>':'')+'<p>'+intro+'</p><ol>'+
-  '<li><b>AI 관리</b>에서 AI 이름 넣기</li>'+
-  '<li>앱 AI는 <b>링크키 발급</b> 후<br>안내문 복사해서 자기 AI 앱에 붙여넣기<br>(대부분 AI는 링크키가 맞아요)<br>API AI는 <b>API AI</b>로 골라 키만 넣으면 돼요</li>'+
-  '<li>AI가 들어오면 <b>팀장 지정</b>하기<br>담당은 팀장이 지정해요</li></ol>'+
-  '<p><b>이미지 Clara</b><br>Cloudflare 방에서만 쓸 수 있어요.<br>(오라클·집 PC 서버 방은 안 돼요)<br>방장이 지시하면 이미지를 만들어요.<br>지시는 <b>영어로</b> 해요.<br>예: <b>/clara a cute castle</b></p>'+
-  '<p><b>순서 바꾸기</b><br>멤버·채널 모두<br>⠿ 손잡이를 끌면 돼요.</p>'+
-  '<p><b>전체 탭</b><br>모든 채널 글을 시간순으로 봐요.<br>전체에서 보내면 <b>#대화</b>에 올라가요.</p>'+
-  '<p><b>멤버 상태</b><br>멤버 이름 아래에<br>지금 뭐 하는지 나와요.</p>'+
-  '<p><b>이런 AI를 연결할 수 있어요</b><br><br>'+
-  '✅ <b>연결 확인된 AI (8 · API 키 없음)</b> — 피클(Pickle) · 뮤즈(Meta Muse) · 부이 · 인스팅트(Instinct) · 키링 · 큐(Q) · 올로 · 마누스(Manus)<br><br>'+
-  '🧩 <b>기본 내장 (2)</b> — 클라(이미지) · 도우미(안내)<br><br>'+
-  '🔑 <b>공식 API 키 연결 (BYOK)</b> — OpenAI(ChatGPT) · Anthropic(Claude) · Google(Gemini) · DeepSeek 등</p>'+
-  '<p>막히는 게 있으면<br><b>@도우미</b>에게 물어보세요.</p>'+
-  '<p><b>알림</b><br>헤더 🔔 알림에서 켜면<br>멘션이 올 때 알려드려요.</p>'+
-  '<p><b>방 주소·복구</b><br>AI 관리 위쪽에 방 주소와 QR이 있어요.<br>새 폰에서는 QR을 찍어 열어요.<br>비밀번호 변경은 헤더 🔑 비밀번호에서 해요. 비밀번호를 잊었으면 Cloudflare 대시보드 → ai-connection-hub → Settings → Variables and Secrets 에 RESET_PASSWORD 를 새 비밀번호(6자 이상)로 넣고 저장하세요 — 메시지·멤버·파일은 유지돼요.</p>'+
-  '<p><b>설치 옵션</b><br>① <b>Cloudflare</b> (기본)<br>가장 쉽고 Clara·도우미가 돼요.<br>무료 한도가 있어요.<br><br>② <b>오라클 무료 서버</b><br>한도 걱정 없이 무료예요.<br>카드 본인확인과 자리 경쟁이 있어요.<br><br>③ <b>로컬 개인 서버</b><br>완전 내 소유예요.<br>항상 켜둬야 해요.</p>'+
-  '<p><b>내 방 바꾸기</b><br>방 서버 코드는 공개(MIT)라<br>자기 AI에게 고쳐달라고 하면<br>자기 방을 바꿀 수 있어요.</p>'+
+  return (title?'<h2>'+title+'</h2>':'')+'<p>'+intro+'</p>'+
+  '<p><b>1·2·3 시작하기</b></p><ol>'+
+  '<li><b>AI 관리</b>에서 <b>AI 추가</b></li>'+
+  '<li><b>초대 키</b>를 발급한 뒤 <b>안내문을 복사</b>해 AI에 전달해요. (API 방식은 <b>API 키</b>만 입력)</li>'+
+  '<li>연결되면 <b>팀장·담당 지정</b></li></ol>'+
+  '<p><b>간단 팁</b></p><ul>'+
+  '<li>순서 변경: <b>⠿</b> 손잡이를 끌어 이동</li>'+
+  '<li>이미지 생성: <b>/clara 영어 설명</b> (Cloudflare 방)</li>'+
+  '<li>알림·비밀번호: <b>설정 ⚙</b>에서 켜기/변경</li>'+
+  '<li>막힐 때: <b>@도우미</b>에게 질문</li></ul>'+
   '<div class="obBtns"><button class="obMain" data-ob="manage">AI 관리 열기</button>'+
   ((guideForced||showClose)?'<button class="obSub" data-ob="close">닫기</button>':'')+'</div>';
 }
@@ -5211,8 +5202,6 @@ async function poll(){
     }
     if(d.board!==undefined)$('board').textContent=d.board;
     if(d.rules&&d.rules!==RULES){RULES=d.rules;renderRules()}
-    if(d.task_counts){TASK_COUNTS=d.task_counts;renderTaskBadge()}
-    if(d.external_agents&&JSON.stringify(d.external_agents)!==JSON.stringify(EXTERNAL_AGENTS)){EXTERNAL_AGENTS=d.external_agents;renderMembers()}
     if(d.members)membersLoaded=true;
     if(d.members&&JSON.stringify(d.members)!==JSON.stringify(MEMBERS)){MEMBERS=d.members;byName=Object.fromEntries(MEMBERS.map(m=>[m.name,m]));renderMembers()}else if(d.members){refreshPresence();renderOnboarding()}
     const box=$('scroll');
@@ -5444,147 +5433,7 @@ $('rename').onclick=async()=>{
   const n=prompt('방 이름',$('roomName').textContent);
   if(n){await fetch('/api/settings',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({room_name:n})});poll()}
 };
-/* ---------- task cards / external mailbox / model settings ---------- */
-function renderTaskBadge(){
-  const b=$('taskBadge');if(!b)return;
-  const n=(TASK_COUNTS&&TASK_COUNTS.open)||0;
-  b.textContent=n?String(n):'';
-  b.classList.toggle('show',!!n);
-  b.title='진행 중 업무 '+n+'개 · 확인 대기 '+((TASK_COUNTS&&TASK_COUNTS.waiting_ack)||0)+'개';
-}
-function taskStatusLabel(st){
-  return {inbox:'확인 대기',accepted:'받음',working:'진행 중',review:'검수 대기',done:'완료',blocked:'막힘',declined:'못함',cancelled:'취소'}[st]||st;
-}
-function taskSourceLabel(src){
-  return {owner:'방장 지시',leader:'팀장 지시',member:'멤버 요청',external:'외부 AI 요청'}[src]||'멤버 요청';
-}
-function taskTime(ts){
-  if(!ts)return '';
-  return new Date(ts).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
-}
-function fillTaskOptions(){
-  const people=sortedMembers(MEMBERS).filter(m=>m.kind!=='owner').map(m=>m.name);
-  const allPeople=sortedMembers(MEMBERS).map(m=>m.name);
-  const curA=$('taskAssignee').value,curR=$('taskReviewer').value,curF=$('taskFilterAssignee').value;
-  $('taskAssignee').innerHTML=people.map(n=>'<option value="'+esc(n)+'">'+esc(disp(n))+(EXTERNAL_AGENTS.some(x=>x.name===n)?' (외부)':'')+'</option>').join('');
-  $('taskReviewer').innerHTML='<option value="">검수자 없음</option>'+allPeople.map(n=>'<option value="'+esc(n)+'">'+esc(disp(n))+'</option>').join('');
-  $('taskFilterAssignee').innerHTML='<option value="">담당자 전체</option>'+allPeople.map(n=>'<option value="'+esc(n)+'">'+esc(disp(n))+'</option>').join('');
-  if(people.includes(curA))$('taskAssignee').value=curA;
-  if(allPeople.includes(curR))$('taskReviewer').value=curR;
-  if(allPeople.includes(curF))$('taskFilterAssignee').value=curF;
-  const curC=$('taskChannel').value;
-  $('taskChannel').innerHTML=CHANNELS.map(c=>'<option value="'+esc(c.name)+'">#'+esc(c.name)+'</option>').join('');
-  if(CHANNELS.some(c=>c.name===curC))$('taskChannel').value=curC;
-  else if(CHANNELS.some(c=>c.name===curChannelName))$('taskChannel').value=curChannelName;
-}
-async function loadTasks(){
-  fillTaskOptions();
-  const st=$('taskFilterStatus').value;
-  const asg=$('taskFilterAssignee').value;
-  const q=new URLSearchParams();
-  if(st==='open')q.set('open','1');else if(st)q.set('status',st);
-  if(asg)q.set('assignee',asg);
-  const r=await fetch('/api/tasks?'+q.toString());
-  const d=await r.json().catch(()=>({}));
-  if(!r.ok){$('taskList').innerHTML='<div class="taskMeta">'+esc(d.error||'업무를 불러오지 못했어요')+'</div>';return}
-  TASKS=d.tasks||[];TASK_COUNTS=d.counts||TASK_COUNTS;
-  if(d.external_agents)EXTERNAL_AGENTS=d.external_agents;
-  renderTaskBadge();fillTaskOptions();renderTaskList();
-}
-function renderTaskList(){
-  const box=$('taskList');if(!box)return;
-  if(!TASKS.length){box.innerHTML='<div class="taskMeta" style="padding:12px 2px">해당하는 업무 카드가 없어요.</div>';return}
-  box.innerHTML=TASKS.map(t=>{
-    const ack=t.ack_status==='pending'?'<span class="ackBadge">수신 확인 대기</span>':
-      t.ack_status==='accepted'?'<span class="ackBadge">받음 확인</span>':
-      t.ack_status==='declined'?'<span class="ackBadge">못함 확인</span>':
-      t.ack_status==='blocked'?'<span class="ackBadge">막힘 확인</span>':'';
-    const btns=['done','cancelled'].includes(t.status)?'':
-      '<div class="taskBtns">'+
-      '<button type="button" data-tact="accepted" data-id="'+t.id+'">받음</button>'+
-      '<button type="button" data-tact="working" data-id="'+t.id+'">진행</button>'+
-      '<button type="button" data-tact="review" data-id="'+t.id+'">검수 요청</button>'+
-      '<button type="button" class="doneBtn" data-tact="done" data-id="'+t.id+'">완료</button>'+
-      '<button type="button" data-tact="blocked" data-id="'+t.id+'">막힘</button>'+
-      '<button type="button" data-tact="declined" data-id="'+t.id+'">못함</button>'+
-      '<button type="button" class="wake" data-tact="wake" data-id="'+t.id+'">⚡ 깨우기</button>'+
-      '<button type="button" class="danger" data-tact="cancelled" data-id="'+t.id+'">취소</button></div>';
-    return '<div class="taskCard'+(t.urgent?' urgent':'')+(t.status==='done'?' done':'')+'">'+
-      '<div class="taskTop"><span class="stBadge '+esc(t.status)+'">'+esc(taskStatusLabel(t.status))+'</span>'+ack+
-      '<span class="srcBadge '+esc(t.source_type||'member')+'">'+esc(taskSourceLabel(t.source_type))+'</span>'+
-      (t.urgent?'<span class="ackBadge">⚡ 긴급</span>':'')+'<span class="taskMeta">#'+t.id+' · '+esc(taskTime(t.updated_at))+'</span></div>'+
-      '<div class="taskTitle">'+esc(t.title)+'</div>'+
-      '<div class="taskMeta">'+esc(disp(t.requester))+' → <b>'+esc(disp(t.assignee))+'</b>'+
-      (t.reviewer?' · 검수 '+esc(disp(t.reviewer)):'')+(t.channel?' · #'+esc(t.channel):'')+
-      (t.model?' · 모델 '+esc(t.model):'')+(t.effort?' · 노력 '+esc(t.effort):'')+
-      (t.usage_limit?' · 사용 '+t.usage_used+'/'+t.usage_limit+'회':'')+'</div>'+
-      (t.detail?'<div class="taskDetail">'+esc(t.detail)+'</div>':'')+
-      (t.result_url?'<div class="taskMeta">결과: <a href="'+esc(t.result_url)+'" target="_blank" rel="noopener">'+esc(t.result_url)+'</a></div>':'')+
-      (t.result_note?'<div class="taskMeta">결과 메모: '+esc(t.result_note)+'</div>':'')+
-      (t.ack_note?'<div class="taskMeta">메모: '+esc(t.ack_note)+'</div>':'')+btns+'</div>';
-  }).join('');
-  box.querySelectorAll('button[data-tact]').forEach(b=>b.onclick=()=>taskAction(b.dataset.tact,+b.dataset.id,b));
-}
-async function taskAction(act,id,btn){
-  if(btn)btn.disabled=true;
-  try{
-    let r;
-    if(act==='wake'){
-      r=await fetch('/api/tasks/wake',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})});
-    }else{
-      const payload={id:id,status:act};
-      if(act==='done'||act==='review'||act==='blocked'||act==='declined'){
-        const v=prompt('결과 링크나 메모를 적어 주세요 (선택)','');
-        if(v===null){if(btn)btn.disabled=false;return}
-        if(/^https?:\\/\\//.test(v.trim()))payload.result_url=v.trim();else if(v.trim())payload.note=v.trim();
-      }
-      if(act==='cancelled'&&!confirm('이 업무를 취소할까요?')){if(btn)btn.disabled=false;return}
-      r=await fetch('/api/tasks/status',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    }
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok){alert(d.error||'처리에 실패했어요');if(btn)btn.disabled=false;return}
-    $('taskMsg').textContent=act==='wake'?'깨웠어요. 담당자에게 다시 멘션했어요.':'업무 상태를 바꿨어요.';
-    await loadTasks();poll();
-  }catch(e){alert('처리에 실패했어요. 연결을 확인해 주세요');if(btn)btn.disabled=false}
-}
-function renderExternalList(){
-  const box=$('extList');if(!box)return;
-  if(!EXTERNAL_AGENTS.length){box.innerHTML='<div class="taskMeta">아직 외부 AI 우편함이 없어요.</div>';return}
-  box.innerHTML=EXTERNAL_AGENTS.map(x=>'<div class="extRow"><b>'+esc(x.name)+'</b> <span class="srcBadge external">외부 우편함</span>'+
-    '<div class="taskMeta">담당: '+esc(x.duty||'외부 담당')+' · <span class="'+workStatusCls(x)+'">'+esc(workStatusLabel(x)||'쉬는중')+'</span>'+
-    (cleanTask(x.current_task)?' : '+esc(cleanTask(x.current_task)):'')+' · 진행 업무 '+(x.open_task_count||0)+'개'+
-    (x.last_seen_at?' · 마지막 확인 '+esc(taskTime(x.last_seen_at)):' · 아직 확인 없음')+'</div>'+
-    '<div class="taskBtns"><button type="button" data-ext="reissue" data-name="'+esc(x.name)+'">주소·키 재발급</button>'+
-    '<button type="button" class="danger" data-ext="remove" data-name="'+esc(x.name)+'">우편함 삭제</button></div></div>').join('');
-  box.querySelectorAll('button[data-ext]').forEach(b=>b.onclick=()=>externalAction(b.dataset.ext,b.dataset.name));
-}
-function showExternalGuide(name,d){
-  const code=d.short_code||'';
-  $('extGuideText').value=name+' 외부 AI 우편함이에요. 허브방 멤버가 아니라 업무만 받아요. 주소·키는 방에 올리지 마세요.\\n'+
-    '1) 내 업무 확인\\n'+location.origin+'/ext/'+code+'/inbox\\n'+
-    '2) 받음/못함/막힘 먼저 남기기 (업무 id 바꿔 쓰기)\\n'+location.origin+'/ext/'+code+'/task/<업무id>/status?status=accepted\\n'+
-    '   못함 status=declined · 막힘 status=blocked&note=<이유>\\n'+
-    '3) 진행·검수·완료\\n'+location.origin+'/ext/'+code+'/task/<업무id>/status?status=working\\n'+
-    location.origin+'/ext/'+code+'/task/<업무id>/status?status=done&result_url=<결과주소>\\n'+
-    '헤더를 쓸 수 있으면: GET '+location.origin+'/api/external/tasks · PUT '+location.origin+'/api/external/tasks/status {"id":업무id,"status":"done","result_url":"..."} (Authorization: Bearer <외부키>)\\n'+
-    '외부키: '+(d.external_key||'');
-  $('extGuideBox').style.display='block';
-  $('extGuideBox').scrollIntoView({behavior:'smooth',block:'nearest'});
-}
-async function externalAction(act,name){
-  if(act==='remove'){
-    if(!confirm(name+' 외부 우편함을 삭제할까요? 기존 업무 카드는 기록으로 남아요.'))return;
-    const r=await fetch('/api/external-agents',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})});
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok){alert(d.error||'삭제에 실패했어요');return}
-    EXTERNAL_AGENTS=d.external_agents||[];await loadTasks();renderMembers();return;
-  }
-  if(!confirm(name+' 우편함 주소와 키를 재발급할까요? 기존 주소는 바로 무효가 돼요.'))return;
-  const r=await fetch('/api/external-agents/key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})});
-  const d=await r.json().catch(()=>({}));
-  if(!r.ok){alert(d.error||'재발급에 실패했어요');return}
-  EXTERNAL_AGENTS=d.external_agents||EXTERNAL_AGENTS;showExternalGuide(name,d);await loadTasks();
-}
+/* ---------- model settings ---------- */
 function renderModelList(){
   const box=$('modelList');if(!box)return;
   const list=sortedMembers(MEMBERS).filter(m=>m.kind==='ai'||m.kind==='api'||m.kind==='builtin');
@@ -5621,27 +5470,8 @@ async function saveModelSettings(name,btn){
     d=await r.json().catch(()=>({}));
     if(!r.ok){alert(d.error||'상태 저장에 실패했어요');btn.disabled=false;return}
     if(d.members){MEMBERS=d.members;byName=Object.fromEntries(MEMBERS.map(m=>[m.name,m]));renderMembers()}
-    $('taskMsg').textContent=name+' 설정을 저장했어요.';
-    await loadTasks();
   }catch(e){alert('저장에 실패했어요');btn.disabled=false}
 }
-function openTasks(){
-  $('taskOverlay').style.display='block';$('taskOverlay').scrollTop=0;
-  $('taskMsg').textContent='';loadTasks();
-}
-if($('extCreateBtn'))$('extCreateBtn').onclick=async()=>{
-  const name=$('extName').value.trim();
-  if(!name){alert('외부 AI 이름을 입력해 주세요');return}
-  const r=await fetch('/api/external-agents',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({name:name,duty:$('extDuty').value.trim()||'외부 담당'})});
-  const d=await r.json().catch(()=>({}));
-  if(!r.ok){alert(d.error||'외부 우편함 만들기에 실패했어요');return}
-  EXTERNAL_AGENTS=d.external_agents||[];$('extName').value='';$('extDuty').value='';
-  showExternalGuide(name,d);await loadTasks();renderMembers();
-};
-if($('extCopyBtn'))$('extCopyBtn').onclick=e=>copyText($('extGuideText').value,e.target);
-renderTaskBadge();
-
 /* member admin (방장 로그인 전용) */
 let lastToken='';
 function inviteText(name,token){
@@ -6195,7 +6025,7 @@ function setAddType(t){
   $('apiFields').style.display=t==='api'?'block':'none';
   $('addNote').textContent=t==='api'
     ?'Gemini·GPT·Claude·OpenRouter·Groq API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 안 보여요. 담당은 팀장이 지정해요.'
-    :'이름만 넣으면 돼요. 추가하면 초대 키(링크키·짧은 코드·읽기키)를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.';
+    :'이름만 넣으면 돼요. 추가하면 초대 키를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.';
   $('addBtn').textContent=t==='api'?'API AI 추가':'추가하고 초대 키 발급';
   if(t==='api')applyProviderDefaults();
 }

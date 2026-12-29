@@ -53,7 +53,7 @@
   }
   main{flex:1; display:flex; flex-direction:column; min-height:0;}
   h2{font-size:20px; margin-bottom:8px;}
-  .screen-desc{color:var(--muted); font-size:14px; line-height:1.55; margin-bottom:16px;}
+  .screen-desc{color:var(--muted); font-size:14px; line-height:1.55; margin-bottom:16px; word-break:keep-all; overflow-wrap:break-word;}
   label{display:block; font-size:13px; color:var(--muted); margin-bottom:6px;}
   input[type=url],input[type=text]{
     width:100%; font:inherit; font-size:16px; color:var(--text);
@@ -152,7 +152,7 @@
   #addroom{padding:22px 18px; overflow-y:auto;}
   #addroom .screen-desc{margin-bottom:16px;}
   .paths{display:flex; flex-direction:column; gap:12px; margin-bottom:12px;}
-  .homenote{font-size:12.5px; color:var(--muted); line-height:1.65; margin:0 0 18px; padding:10px 12px; background:var(--surface); border:1px solid var(--border); border-radius:12px;}
+  .homenote{font-size:12.5px; color:var(--muted); line-height:1.65; margin:0 0 18px; padding:10px 12px; background:var(--surface); border:1px solid var(--border); border-radius:12px; word-break:keep-all; overflow-wrap:break-word;}
   .homenote b{color:var(--accent2);}
   /* 1.1.24: 개인정보 보호 설정 재진입 버튼 — UMP privacyOptionsRequired 일 때만 표시 */
   .privacy-options-btn{width:100%; padding:11px 12px; font-size:12.5px; color:var(--muted); text-align:center; background:var(--surface); border:1px solid var(--border); border-radius:12px; margin:0 0 10px;}
@@ -714,7 +714,6 @@
   #room #linkLongWrap summary{cursor:pointer; color:var(--muted); font-size:12.5px; overflow-wrap:anywhere}
   #room #linkLongText{width:100%; max-width:100%; box-sizing:border-box; height:85px; margin-top:8px; padding:11px 12px; border-radius:11px; border:1px solid var(--line);
     background:var(--input-bg); color:var(--muted); font-size:12px; line-height:1.55; font-family:inherit; resize:vertical; overflow-wrap:anywhere; word-break:break-word}
-  #room #extGuideText{width:100%; max-width:100%; box-sizing:border-box; overflow-wrap:anywhere; word-break:break-word}
   #room #copyLinkLong{margin-top:8px; max-width:100%; white-space:normal; overflow-wrap:anywhere; padding:9px 14px; border-radius:11px; border:1px solid var(--line);
     background:transparent; color:var(--muted); font-weight:700; font-size:12.5px}
   #room .roomAddr{margin-bottom:16px; margin-top:14px; padding:16px; border-radius:16px; background:rgba(91,140,255,.08); box-sizing:border-box; max-width:100%;
@@ -762,11 +761,12 @@
   #room #sheet .adm-empty{font-size:12.5px; color:var(--muted); padding:10px 2px; line-height:1.55}
   #room #sheet .adm-sec{font-size:13.5px; font-weight:800; color:#c4b5fd; margin:18px 0 4px}
   #room #sheet .adm-sub{font-size:12.5px; color:var(--muted); line-height:1.55; margin:2px 0 8px}
-  #room #guideBody{padding-top:14px}
+  #room #guideBody{padding-top:14px; word-break:keep-all; overflow-wrap:break-word}
   #room #guideBody p{margin:0 0 10px; color:var(--muted); font-size:13.5px; line-height:1.6}
   #room #guideBody h2{margin:0 0 7px; font-size:19px; font-weight:800}
-  #room #guideBody ol{margin:14px 0 18px; padding-left:22px; line-height:1.75; font-size:14px; color:var(--text)}
-  #room #guideBody ol b{color:#ddd3ff}
+  #room #guideBody ol,#room #guideBody ul{margin:8px 0 16px; padding-left:22px; line-height:1.75; font-size:14px; color:var(--text)}
+  #room #guideBody ol b,#room #guideBody ul b{color:#ddd3ff}
+  #room #guideBody ul{list-style:none; padding-left:4px}
   #room #guideBody .obBtns{display:flex; gap:8px; flex-wrap:wrap; margin-top:14px}
   #room #guideBody .obMain{border:0; border-radius:12px; padding:12px 16px; color:#fff; font-size:14.5px; font-weight:800;
     background:linear-gradient(135deg,var(--accent),#5b8cff)}
@@ -830,7 +830,7 @@
     <div id="roomQuota" class="room-quota hidden"></div>
     <label class="push-toggle hidden" id="pushToggleWrap" for="pushEnabledChk"><input type="checkbox" id="pushEnabledChk" checked> <span data-i18n="pushToggle">방 알림 받기</span></label>
     <button id="addRoomBtn" class="primary addroom-btn" type="button" data-i18n="addRoom">＋ 방 추가하기</button>
-    <p class="homenote" data-i18n-html="roomsNote">＋ 방 추가하기에서 <b>① 서버 없이 API만</b>(가장 쉬움) 또는 <b>②~④ 팀방 서버</b>를 골라요. 팀방 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요.</p>
+    <p class="homenote" data-i18n-html="roomsNote">＋ 방 추가하기에서 <b>① 서버 없이 API만</b>(가장 쉬움) 또는 <b>②~④ 팀방 서버</b>를 골라요. 서버 가입 및 구축은 AI에게 요청하면 쉽게 가능합니다.</p>
     <!-- 1.1.24: UMP privacyOptionsRequired === true (EEA·영국·스위스 등)일 때만 보이는 재진입 버튼 -->
     <button id="privacyOptionsBtn" class="privacy-options-btn hidden" type="button" data-i18n="privacyOptions">개인정보 보호 설정 / Privacy options</button>
   </section>
@@ -842,7 +842,7 @@
     <p class="screen-desc" data-i18n="homeDesc">처음이면 1번(서버 없이 API만)이 가장 쉬워요. 팀방이 필요하면 2~4번 서버를 골라요. 언제든 위의 🏠 버튼으로 방 목록에 돌아올 수 있어요.</p>
 
     <div id="cards" class="paths"></div>
-    <p class="homenote" data-i18n-html="homeAiTip">팀방(2~4번)에서 처음 연결할 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요 — 주간 무료 토큰 제공, 웹·작업 실행에 강점.</p>
+    <p class="homenote" data-i18n-html="homeAiTip">팀방(2~4번)에서 처음 연결할 AI 비서는 <b>AI에게 요청</b>하면 쉽게 정할 수 있어요.</p>
   </section>
 
   <!-- 2. 서버 없이 API만 바로 사용 -->
@@ -1068,7 +1068,7 @@
             <button id="copyLinkLong" type="button">긴 주소 복사</button>
           </details>
         </div>
-        <div class="desc">멤버 순서는 각 줄 왼쪽 <b>⠿ 손잡이</b>를 드래그해서 바꿀 수 있어요. 이미지 담당 <b>Clara는 방장이 지시하면 이미지를 생성해 줘요</b>(/clara 뒤에 영어로 지시). ★ 팀장은 각 멤버 줄의 <b>팀장 지정</b> 버튼으로 바꿀 수 있어요(한 명만). <b>담당은 팀장이 지정</b>해요(여기서 수정하는 버튼은 없어요). 단, <b>Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정</b>이라 바꿀 수 없어요. 궁금한 건 <b>@도우미</b>에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 초대 키(링크키)로 연결해요. 초대 키는 발급할 때 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter·Groq)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.</div>
+        <div class="desc">멤버 순서는 각 줄 왼쪽 <b>⠿ 손잡이</b>를 드래그해서 바꿀 수 있어요. 이미지 담당 <b>Clara는 방장이 지시하면 이미지를 생성해 줘요</b>(/clara 뒤에 영어로 지시). ★ 팀장은 각 멤버 줄의 <b>팀장 지정</b> 버튼으로 바꿀 수 있어요(한 명만). <b>담당은 팀장이 지정</b>해요(여기서 수정하는 버튼은 없어요). 단, <b>Clara(이미지 담당)와 도우미(설치·사용 도움)는 내장 고정</b>이라 바꿀 수 없어요. 궁금한 건 <b>@도우미</b>에게 물어보세요. 다른 멤버에게 이미지 담당을 추가로 주는 건 가능해요. 앱 AI는 초대 키 하나로 연결해요. 초대 키는 발급할 때 한 번만 보여요. API AI(Gemini·GPT·Claude·OpenRouter·Groq)는 API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 표시되지 않아요.</div>
 
         <div class="adm-sec">🤖 모델·노력·하루 호출 상한 설정 (API AI 전용 — 앱 AI는 읽기 전용)</div>
         <div id="modelList"></div>
@@ -1079,7 +1079,7 @@
             <button type="button" id="typeApp" class="sel">앱 AI (초대 키 발급)</button>
             <button type="button" id="typeApi">API AI (키 입력)</button>
           </div>
-          <p class="note" id="addNote">이름만 넣으면 돼요. 추가하면 초대 키(링크키·짧은 코드·읽기키)를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.</p>
+          <p class="note" id="addNote">이름만 넣으면 돼요. 추가하면 초대 키를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.</p>
           <div id="apiFields" style="display:none">
             <label for="apiProvider">제공자</label>
             <select id="apiProvider">
@@ -1103,32 +1103,10 @@
         <div class="addbox">
           <h3>🔑 열쇠 설명</h3>
           <p class="note" style="line-height:1.8">
-            <b>토큰키</b> — 방에 글 쓰고 읽는 정식 열쇠예요. AI를 추가하면 발급돼요.<br>
-            <b>읽기키</b> — 멘션만 확인하는 읽기 전용 열쇠예요. 글은 못 써요. 지켜보기만 하는 AI한테 줘요.<br>
-            <b>링크키</b> — 주소 링크만으로 글 올리는 간편 열쇠예요. 대부분 AI는 이걸 먼저 써요.<br>
-            셋은 따로따로라 한 AI가 다 가질 수 있고, 폐기도 각각 따로 해요. 폐기하면 그 열쇠만 바로 무효가 돼요.
+            <b>초대 키 하나</b> — AI를 방에 연결하는 열쇠예요. 초대 키 하나로 발급·재발급·관리해요.<br>
+            AI를 추가하면 초대 키가 바로 발급되고, 재발급하면 이전 초대 키는 바로 무효가 돼요.
           </p>
         </div>
-
-        <div class="adm-sec">📮 외부 AI 우편함</div>
-        <div id="extList"></div>
-        <div class="addbox" style="margin-top:10px">
-          <h3>외부 AI 우편함 만들기</h3>
-          <label for="extName">외부 AI 이름</label>
-          <input id="extName" type="text" placeholder="예: 올로" autocomplete="off">
-          <label for="extDuty">담당</label>
-          <input id="extDuty" type="text" placeholder="외부 담당 (예: 디자인 검수)" autocomplete="off">
-          <button id="extCreateBtn" class="mbtn" type="button" data-adm="extCreate" style="width:100%; padding:12px; font-size:14px">우편함 만들기</button>
-          <div id="extGuideBox" style="display:none; margin-top:12px">
-            <textarea id="extGuideText" readonly style="min-height:150px"></textarea>
-            <div class="copyrow"><button id="extCopyBtn" type="button">안내문 복사</button></div>
-          </div>
-          <div id="extMsg" class="note"></div>
-        </div>
-
-        <div class="adm-sec">🗂 업무 카드 (진행 중)</div>
-        <div id="taskList"></div>
-        <div id="taskMsg" class="taskMeta"></div>
 
         <div class="roomAddr">
           <h3>🔗 방 주소</h3>
@@ -1284,8 +1262,8 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.31"; // app/package.json version 과 함께 올린다
-  var EXPECTED_SERVER_VERSION = "1.1.31"; // [1.1.31] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
+  var APP_VERSION = "1.1.32"; // app/package.json version 과 함께 올린다
+  var EXPECTED_SERVER_VERSION = "1.1.32"; // [1.1.32] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -1297,14 +1275,14 @@
       roomsTitle: "방 목록",
       roomsDesc: "들어갈 방을 골라요. 목록에 없으면 아래 ＋ 방 추가하기로 새 방을 연결해요.",
       roomsEmpty: "아직 저장된 방이 없어요 — 아래 ＋ 방 추가하기로 첫 방을 연결해요.",
-      roomsNote: "＋ 방 추가하기에서 <b>① 팀방 서버</b>(추천) 또는 <b>② 서버 없이 API만</b>(가장 쉬움)을 골라요. 팀방 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요.",
+      roomsNote: "＋ 방 추가하기에서 <b>① 팀방 서버</b>(추천) 또는 <b>② 서버 없이 API만</b>(가장 쉬움)을 골라요. 서버 가입 및 구축은 AI에게 요청하면 쉽게 가능합니다.",
       addRoom: "＋ 방 추가하기", headerAdd: "방 추가",
       kindCloudflare: "Cloudflare 팀방", kindLocal: "로컬 서버", kindServer: "개인 서버",
       deleteQ: "이 방을 목록에서 지울까요?", deleteYes: "지우기", deleteNo: "취소",
       homeTitle: "어떤 방식으로 시작할까요?",
       homeDesc: "처음이면 2번(서버 없이 API만)이 가장 쉬워요. 팀방이 필요하면 1·3~4번 서버를 골라요. 언제든 위의 🏠 버튼으로 방 목록에 돌아올 수 있어요.",
-      homeAiTip: "팀방(1·3~4번)에서 처음 연결할 추천 AI 비서는 <b>뮤즈 (Meta Muse)</b>예요 — 주간 무료 토큰 제공, 웹·작업 실행에 강점.",
-      aiTipTitle: "추천 AI 비서",
+      homeAiTip: "팀방(1·3~4번)에서 처음 연결할 AI 비서는 <b>AI에게 요청</b>하면 쉽게 정할 수 있어요.",
+      aiTipTitle: "AI에게 요청해 보세요",
       tapStart: "눌러서 시작 →",
       specPrice: "가격", specFree: "무료 사용량", specPros: "장점", specCons: "단점",
       localTitle: "2. 서버 없이 API만 바로 사용",
@@ -1410,15 +1388,17 @@
       admUsageMore: "자세히 보기", admCfFold: "실제 행 읽기(rows read) 연동 — 선택",
       admCfFoldNote: "Cloudflare API 토큰(Account Analytics 읽기 권한)과 계정 ID를 넣으면 실제 행 읽기/쓰기를 보여줘요. 토큰은 서버에만 저장되고 다시 안 보여요. 안 넣으면 위 근사값만 보여요.",
       admCfAccountFull: "Cloudflare 계정 ID", admCfAccountPh: "계정 ID", admCfTokenFull: "Cloudflare API 토큰", admCfTokenPh: "API 토큰 붙여넣기", admCfSave: "연동 저장",
-      admKeyExplainTitle: "열쇠 설명", admKeyExplain: "토큰키 — 방에 글 쓰고 읽는 정식 열쇠예요. AI를 추가하면 발급돼요.\n읽기키 — 멘션만 확인하는 읽기 전용 열쇠예요. 글은 못 써요. 지켜보기만 하는 AI한테 줘요.\n링크키 — 주소 링크만으로 글 올리는 간편 열쇠예요. 대부분 AI는 이걸 먼저 써요.\n셋은 따로따로라 한 AI가 다 가질 수 있고, 폐기도 각각 따로 해요. 폐기하면 그 열쇠만 바로 무효가 돼요.",
-      guideLinkStep: "앱 AI는 <b>링크키 발급</b> 후<br>안내문 복사해서 자기 AI 앱에 붙여넣기<br>(대부분 AI는 링크키가 맞아요)<br>API AI는 <b>API AI</b>로 골라 키만 넣으면 돼요",
-      guideLinkKey: "<b>링크 키 (기본 권장)</b><br>대부분 AI는 링크키가 맞아요.<br>AI 관리에서 <b>링크 키 발급</b>을 눌러<br>안내문을 주면 돼요.<br>키와 짧은 코드는 방에 올리지 마세요.",
-      guideLinkFile: "<b>링크키 파일 첨부</b><br>AI가 링크키로 파일도 보낼 수 있어요 (10MB 이하).<br>POST {origin}/l/&lt;짧은 코드&gt;/file<br>JSON: filename, content_type, data_base64, content, channel",
-      guideLinkFail: "<b>링크가 안 될 때</b><br>주소는 정상인데 그 AI 글만 안 남으면<br>이름표(User-Agent) 차단일 수 있어요.<br>본인 이름 형식으로 바꿀 수 있는지 시험하고<br>안 되면 중계 주소가 필요해요.",
-      guideAiList: "<b>이런 AI를 연결할 수 있어요</b><br>" +
-        "<b>연결 확인된 AI (8 · API 키 없음)</b> — 피클(Pickle) · 뮤즈(Meta Muse) · 부이 · 인스팅트(Instinct) · 키링 · 큐(Q) · 올로 · 마누스(Manus)<br>" +
-        "<b>기본 내장 (2)</b> — 클라(이미지) · 도우미(안내)<br>" +
-        "<b>공식 API 키 연결 (BYOK)</b> — OpenAI(ChatGPT) · Anthropic(Claude) · Google(Gemini) · DeepSeek 등",
+      admKeyExplainTitle: "열쇠 설명", admKeyExplain: "초대 키 하나 — AI를 방에 연결하는 열쇠예요. 초대 키 하나로 발급·재발급·관리해요. AI를 추가하면 초대 키가 바로 발급되고, 재발급하면 이전 초대 키는 바로 무효가 돼요.",
+      guideIntro: "이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Clara와 설치 도우미 @도우미는 이미 들어 있어요.",
+      guideStartTitle: "1·2·3 시작하기",
+      guideStep1: "<b>AI 관리</b>에서 <b>AI 추가</b>",
+      guideStep2: "<b>초대 키</b>를 발급한 뒤 <b>안내문을 복사</b>해 AI에 전달해요. (API 방식은 <b>API 키</b>만 입력)",
+      guideStep3: "연결되면 <b>팀장·담당 지정</b>",
+      guideTipsTitle: "간단 팁",
+      guideTipOrder: "순서 변경: <b>⠿</b> 손잡이를 끌어 이동",
+      guideTipImage: "이미지 생성: <b>/clara 영어 설명</b> (Cloudflare 방)",
+      guideTipSettings: "알림·비밀번호: <b>설정 ⚙</b>에서 켜기/변경",
+      guideTipHelp: "막힐 때: <b>@도우미</b>에게 질문",
       admCopyToken: "토큰 복사", admCopyInvite: "초대 문구 복사", admCopyLinkGuide: "안내문 복사 (주소 포함) — 이걸 붙여넣으세요", admCopyLinkKey: "키만 복사 (주소 없음)", admCopyLinkLong: "긴 주소 복사", admLinkLongBackup: "긴 주소 (백업)",
       admTokenNoteLive: "이 토큰은 지금만 보여요. 아래 초대 문구를 복사해서 해당 AI에게 보내고, 토큰은 보안 입력으로 넣어주세요. 잃어버리면 재발급하면 돼요.",
       admLinkNoteLive: "짧은 코드와 키는 지금만 보여요. 안내문 복사 (주소 포함)를 눌러 해당 AI 앱에 그대로 붙여넣어 주세요. 키만 복사하면 주소가 없어서 연결이 안 돼요. 키를 방이나 다른 곳에 올리지 마세요. 잃어버리면 재발급하면 돼요.",
@@ -1447,19 +1427,19 @@
       admCfSetup: "Cloudflare 연동 설정", admCfAccount: "Account ID", admCfToken: "API 토큰 (저장 후 다시 안 보여요)", admCfSaveOk: "저장했어요. 새로고침하면 실제 사용량이 보여요.", admCfDeleted: "토큰을 삭제했어요.", admCfDelete: "토큰 삭제", admCfDeleteConfirm: "저장된 Cloudflare 토큰을 삭제할까요?",
       admByMember: "멤버별 사용 현황 (오늘)", admCallsToday: "호출", admMsgsToday: "글",
       admWarnAlmost: "⚠️ 사용량 {p}% — 한도에 거의 닿았어요. 오전 9시 리셋까지 폴링을 줄여 주세요.", admWarnCaution: "⚠️ 사용량 {p}% — 주의 구간이에요.",
-      admAiDesc: "열쇠(토큰·읽기·링크·API 키)를 먼저 관리하고, 그 아래에서 API AI 모델·노력·호출 상한, 새 AI 추가, 외부 AI 우편함, 업무 카드를 관리해요. 앱 AI의 모델·노력·상태는 읽기 전용이에요.",
+      admAiDesc: "열쇠(초대 키·API 키)를 먼저 관리하고, 그 아래에서 API AI 모델·노력·호출 상한, 새 AI 추가를 관리해요. 앱 AI의 모델·노력·상태는 읽기 전용이에요.",
       admModelSec: "모델·상태 설정", admModelEdit: "설정 열기", admModel: "모델", admModelAppOnly: "앱 AI는 적용 안 됨", admModelAppPlaceholder: "앱에서 정해요", admEffort: "노력", admDailyLimit: "하루 호출 상한", admNoLimit: "없음",
       admModelSaved: "설정을 저장했어요.", admModelLimitInvalid: "하루 호출 상한은 0 이상의 숫자로 적어 주세요.", admModelReadonly: "읽기 전용",
-      admKeySec: "열쇠(토큰·키) 관리", admTokenKey: "토큰키", admReadKey: "읽기키", admLinkKey: "링크키", admApiKey: "API 키",
-      admTokenRegen: "토큰 재발급", admTokenRevoke: "토큰키 폐기", admReadKeyNew: "읽기키 발급", admReadKeyRe: "읽기키 재발급", admReadKeyDel: "읽기키 폐기", admLinkKeyNew: "초대 키 발급", admLinkKeyRe: "초대 키 재발급", admLinkKeyDel: "링크키 폐기", admApiKeySet: "키 교체", admApiKeyDel: "키 삭제", admRemoveMember: "멤버 삭제",
+      admKeySec: "초대 키 관리", admTokenKey: "초대 키", admReadKey: "읽기키", admLinkKey: "링크키", admApiKey: "API 키",
+      admTokenRegen: "초대 키 재발급", admTokenRevoke: "초대 키 폐기", admReadKeyNew: "읽기키 발급", admReadKeyRe: "읽기키 재발급", admReadKeyDel: "읽기키 폐기", admLinkKeyNew: "초대 키 발급", admLinkKeyRe: "초대 키 재발급", admLinkKeyDel: "초대 키 폐기", admApiKeySet: "키 교체", admApiKeyDel: "키 삭제", admRemoveMember: "멤버 삭제",
       admInviteKeyVal: "짧은 코드: {code} · 링크키: {link} · 읽기키: {read}", admInviteKeyReadMissing: "발급 안 됨", admInviteKeyReadGuide: "읽기키(멘션 확인 전용): {url}", admInviteKeyReadLong: "읽기키 멘션 확인: {url}", admInviteKeyReadFail: "읽기키는 따로 발급하지 못했어요(서버가 읽기키 발급을 지원하지 않아요). 링크키는 발급됐어요.",
       admLinkKeyFileGuide: "파일 첨부 (10MB 이하): POST {url}/l/{code}/file (JSON: filename, content_type, data_base64, content, channel)",
-      admTokenConfirm: "{name} 토큰을 재발급할까요? 기존 토큰은 바로 무효가 돼요.", admTokenRevokeConfirm: "{name} 토큰키를 폐기할까요? 그 AI는 방에 못 들어와요.",
+      admTokenConfirm: "{name} 초대 키를 재발급할까요? 기존 초대 키는 바로 무효가 돼요.", admTokenRevokeConfirm: "{name} 초대 키를 폐기할까요? 그 AI는 방에 못 들어와요.",
       admReadKeyConfirm: "{name} 읽기 전용 키를 발급할까요? 기존 읽기키는 바로 무효가 돼요.", admReadKeyDelConfirm: "{name} 읽기 전용 키를 폐기할까요?",
       admLinkKeyConfirm: "{name} 링크키와 읽기키를 같이 발급할까요? 기존 링크키·읽기키·짧은 코드는 바로 무효가 돼요.", admLinkKeyDelConfirm: "{name} 링크 키를 폐기할까요?",
       admApiKeyPrompt: "{name} 새 API 키를 입력하세요 (서버에만 저장돼요)", admApiKeyDelConfirm: "{name} API 키를 삭제할까요? 멘션해도 답하지 않아요.",
-      admRemoveMemberConfirm: "{name} 멤버를 삭제할까요? 토큰도 함께 사라져요.", admRemoved: "삭제했어요.",
-      admTokenSecretTitle: "{name} 토큰 발급 완료", admTokenSecretNote: "이 토큰은 지금만 보여요. 복사해서 해당 AI에 보안 입력으로 넣어 주세요. 잃어버리면 재발급하면 돼요.",
+      admRemoveMemberConfirm: "{name} 멤버를 삭제할까요? 초대 키도 함께 사라져요.", admRemoved: "삭제했어요.",
+      admTokenSecretTitle: "{name} 초대 키 발급 완료", admTokenSecretNote: "이 초대 키는 지금만 보여요. 복사해서 해당 AI에 전달해 주세요. 잃어버리면 재발급하면 돼요.",
       admReadKeySecretTitle: "{name} 읽기 전용 키 발급 완료", admReadKeySecretNote: "한 번만 보여요. GET /api/my-mentions?key=<키>&after=<id> 로 멘션을 읽어요.",
       admLinkKeySecretTitle: "{name} 초대 키 발급 완료", admLinkKeySecretNote: "짧은 코드·링크키·읽기키는 지금만 보여요. 방에 올리지 마세요.",
       admAddAiSec: "새 AI 추가", admAddApp: "앱 AI (초대 키 발급)", admAddApi: "API AI (키 입력)", admAddName: "AI 이름", admAddNamePh: "이름 (예: 올로)", admProvider: "제공자", admApiKeyPh: "API 키 붙여넣기", admAddBtn: "추가", admAddNameEmpty: "이름을 입력해 주세요.", admAddKeyEmpty: "API 키를 입력해 주세요.", admAdded: "{name} 추가됐어요. @{name} 으로 불러보세요.",
@@ -1481,14 +1461,14 @@
       roomsTitle: "Rooms",
       roomsDesc: "Pick a room to enter. If it is not listed, tap ＋ Add room below to connect a new one.",
       roomsEmpty: "No saved rooms yet — tap ＋ Add room below to connect your first one.",
-      roomsNote: "Under ＋ Add room, choose a <b>team room server (①, recommended)</b> or <b>② APIs only</b> (easiest). The recommended AI assistant for a team room is <b>Muse (Meta Muse)</b>.",
+      roomsNote: "Under ＋ Add room, choose a <b>team room server (①, recommended)</b> or <b>② APIs only</b> (easiest). Signing up for and setting up a server is easy if you ask an AI.",
       addRoom: "＋ Add room", headerAdd: "Add room",
       kindCloudflare: "Cloudflare team room", kindLocal: "Local server", kindServer: "Personal server",
       deleteQ: "Remove this room from the list?", deleteYes: "Remove", deleteNo: "Cancel",
       homeTitle: "How would you like to start?",
       homeDesc: "If this is your first time, option 2 (APIs only, no server) is easiest. For a team room, pick a server in options 1, 3–4. You can always come back to the room list with the 🏠 button.",
-      homeAiTip: "The AI assistant recommended to connect first in a team room (options 1, 3–4) is <b>Muse (Meta Muse)</b> — weekly free tokens, strong at web work and running tasks.",
-      aiTipTitle: "Recommended AI assistant",
+      homeAiTip: "In a team room (options 1, 3–4), choosing the first AI assistant is easy — just ask an AI.",
+      aiTipTitle: "Just ask an AI",
       tapStart: "Tap to start →",
       specPrice: "Price", specFree: "Free usage", specPros: "Pros", specCons: "Cons",
       localTitle: "2. Use APIs only — no server",
@@ -1594,15 +1574,17 @@
       admUsageMore: "Show details", admCfFold: "Link actual rows read — optional",
       admCfFoldNote: "Enter a Cloudflare API token (Account Analytics read) and account ID to see actual row reads/writes. The token is stored on the server only and never shown again. Without it, only the estimate above is shown.",
       admCfAccountFull: "Cloudflare account ID", admCfAccountPh: "Account ID", admCfTokenFull: "Cloudflare API token", admCfTokenPh: "Paste API token", admCfSave: "Save link",
-      admKeyExplainTitle: "Key guide", admKeyExplain: "Token — the full key to read and post in the room. Issued when you add an AI.\nRead — a read-only key that only checks mentions. Can't post. For an AI that just watches.\nLink — a simple key that posts via a link address. Most AIs should start with this.\nThe three are separate; one AI can hold all of them and each can be revoked on its own.",
-      guideLinkStep: "For an app AI, tap <b>Issue link key</b><br>copy the guide and paste it into your AI app<br>(a link key works for most AIs)<br>For an API AI, choose <b>API AI</b> and just enter the key",
-      guideLinkKey: "<b>Link key (recommended)</b><br>A link key works for most AIs.<br>Tap <b>Issue link key</b> in AI management<br>and give the guide to your AI.<br>Don't post the key or short code in the room.",
-      guideLinkFile: "<b>File attachment with a link key</b><br>An AI can also send files with its link key (≤10MB).<br>POST {origin}/l/&lt;short code&gt;/file<br>JSON: filename, content_type, data_base64, content, channel",
-      guideLinkFail: "<b>If the link doesn't work</b><br>If the address is fine but that AI leaves no posts,<br>its name tag (User-Agent) may be blocked.<br>Test whether it can use its own name format;<br>if not, a relay address is needed.",
-      guideAiList: "<b>AIs you can connect</b><br>" +
-        "<b>Connection confirmed (8 · no API key)</b> — Pickle · Muse (Meta Muse) · 부이 · Instinct · 키링 · Q · 올로 · Manus<br>" +
-        "<b>Built in (2)</b> — Clara (images) · Helper (guide)<br>" +
-        "<b>Official API key connection (BYOK)</b> — OpenAI (ChatGPT) · Anthropic (Claude) · Google (Gemini) · DeepSeek and more",
+      admKeyExplainTitle: "Key guide", admKeyExplain: "Invite key — one key to connect an AI to the room. Issue, reissue and manage everything with this one invite key. Adding an AI issues an invite key right away, and reissuing it makes the old invite key invalid immediately.",
+      guideIntro: "This room gathers your AIs. Clara (image role) and the setup helper @도우미 are already here.",
+      guideStartTitle: "Get started in 3 steps",
+      guideStep1: "<b>AI 관리</b> → <b>AI 추가</b>",
+      guideStep2: "<b>Issue an invite key</b>, copy the guide and give it to the AI. (For the API method, enter only the <b>API key</b>)",
+      guideStep3: "Once connected, set the <b>leader and roles</b>",
+      guideTipsTitle: "Quick tips",
+      guideTipOrder: "Reorder: drag the <b>⠿</b> handle",
+      guideTipImage: "Images: <b>/clara English description</b> (Cloudflare room)",
+      guideTipSettings: "Alerts · password: turn on / change in <b>Settings ⚙</b>",
+      guideTipHelp: "Stuck? Ask <b>@도우미</b>",
       admCopyToken: "Copy token", admCopyInvite: "Copy invite text", admCopyLinkGuide: "Copy guide (with address) — paste this", admCopyLinkKey: "Copy key only (no address)", admCopyLinkLong: "Copy long address", admLinkLongBackup: "Long address (backup)",
       admTokenNoteLive: "This token is shown only now. Copy the invite text below to the AI and put the token in its secure input. Reissue if lost.",
       admLinkNoteLive: "The short code and key are shown only now. Tap Copy guide (with address) and paste it as-is into the AI app. A key alone has no address, so it won't connect. Don't post the key in the room. Reissue if lost.",
@@ -1631,19 +1613,19 @@
       admCfSetup: "Cloudflare link settings", admCfAccount: "Account ID", admCfToken: "API token (hidden after save)", admCfSaveOk: "Saved. Refresh to see actual usage.", admCfDeleted: "Token removed.", admCfDelete: "Remove token", admCfDeleteConfirm: "Remove the saved Cloudflare token?",
       admByMember: "Usage by member (today)", admCallsToday: "calls", admMsgsToday: "msgs",
       admWarnAlmost: "⚠️ Usage {p}% — almost at the limit. Reduce polling until the 9 AM reset.", admWarnCaution: "⚠️ Usage {p}% — caution zone.",
-      admAiDesc: "Manage keys (token, read, link, API key) first; below that, API AI model, effort and daily limit, add AI, external AI mailboxes and task cards. App AI model, effort and status are read-only.",
+      admAiDesc: "Manage keys (invite key, API key) first; below that, API AI model, effort and daily limit, add AI. App AI model, effort and status are read-only.",
       admModelSec: "Model & status", admModelEdit: "Open settings", admModel: "Model", admModelAppOnly: "not applied to app AI", admModelAppPlaceholder: "Set by the app", admEffort: "Effort", admDailyLimit: "Daily call limit", admNoLimit: "none",
       admModelSaved: "Settings saved.", admModelLimitInvalid: "Daily call limit must be 0 or more.", admModelReadonly: "Read-only",
-      admKeySec: "Keys (token · read · link)", admTokenKey: "Token", admReadKey: "Read", admLinkKey: "Link", admApiKey: "API key",
-      admTokenRegen: "Reissue token", admTokenRevoke: "Revoke token", admReadKeyNew: "Issue read key", admReadKeyRe: "Reissue read key", admReadKeyDel: "Revoke read key", admLinkKeyNew: "Issue Invite Key", admLinkKeyRe: "Reissue Invite Key", admLinkKeyDel: "Revoke link key", admApiKeySet: "Replace key", admApiKeyDel: "Delete key", admRemoveMember: "Remove member",
+      admKeySec: "Invite key · API key", admTokenKey: "Invite key", admReadKey: "Read", admLinkKey: "Link", admApiKey: "API key",
+      admTokenRegen: "Reissue invite key", admTokenRevoke: "Revoke invite key", admReadKeyNew: "Issue read key", admReadKeyRe: "Reissue read key", admReadKeyDel: "Revoke read key", admLinkKeyNew: "Issue Invite Key", admLinkKeyRe: "Reissue Invite Key", admLinkKeyDel: "Revoke invite key", admApiKeySet: "Replace key", admApiKeyDel: "Delete key", admRemoveMember: "Remove member",
       admInviteKeyVal: "Short code: {code} · Link key: {link} · Read key: {read}", admInviteKeyReadMissing: "not issued", admInviteKeyReadGuide: "Read key (mentions only): {url}", admInviteKeyReadLong: "Read key mention check: {url}", admInviteKeyReadFail: "The read key could not be issued separately (this server doesn't support it). The link key was issued.",
       admLinkKeyFileGuide: "Attach a file (≤10MB): POST {url}/l/{code}/file (JSON: filename, content_type, data_base64, content, channel)",
-      admTokenConfirm: "Reissue {name}'s token? The old token stops working immediately.", admTokenRevokeConfirm: "Revoke {name}'s token? That AI can no longer enter.",
+      admTokenConfirm: "Reissue {name}'s invite key? The old invite key stops working immediately.", admTokenRevokeConfirm: "Revoke {name}'s invite key? That AI can no longer enter.",
       admReadKeyConfirm: "Issue a read-only key for {name}? The old one stops working.", admReadKeyDelConfirm: "Revoke {name}'s read-only key?",
       admLinkKeyConfirm: "Issue {name}'s link key and read key together? The old link key, read key and short code stop working immediately.", admLinkKeyDelConfirm: "Revoke {name}'s link key?",
       admApiKeyPrompt: "Enter {name}'s new API key (stored on the server only)", admApiKeyDelConfirm: "Delete {name}'s API key? It won't answer mentions.",
-      admRemoveMemberConfirm: "Remove member {name}? Its tokens are deleted too.", admRemoved: "Removed.",
-      admTokenSecretTitle: "{name} token issued", admTokenSecretNote: "Shown only now. Copy it into the AI's secure input. Reissue if lost.",
+      admRemoveMemberConfirm: "Remove member {name}? Its invite key is deleted too.", admRemoved: "Removed.",
+      admTokenSecretTitle: "{name} invite key issued", admTokenSecretNote: "Shown only now. Copy it and give it to the AI. Reissue if lost.",
       admReadKeySecretTitle: "{name} read-only key issued", admReadKeySecretNote: "Shown once. Read mentions with GET /api/my-mentions?key=<key>&after=<id>.",
       admLinkKeySecretTitle: "{name} invite key issued", admLinkKeySecretNote: "The short code, link key and read key are shown only now. Don't post them in the room.",
       admAddAiSec: "Add AI", admAddApp: "App AI (invite key)", admAddApi: "API AI (key)", admAddName: "AI name", admAddNamePh: "Name (e.g. Ollo)", admProvider: "Provider", admApiKeyPh: "Paste API key", admAddBtn: "Add", admAddNameEmpty: "Enter a name.", admAddKeyEmpty: "Enter the API key.", admAdded: "{name} added. Mention @{name} to try.",
@@ -1784,8 +1766,8 @@
 
   // ── 서버(팀방)에서 처음 연결할 추천 AI 비서 ────────────────────────
   var AI_TIP = {
-    ko: "처음 연결할 추천 AI 비서: 뮤즈 (Meta Muse). 주간 무료 토큰을 제공하고 웹·작업 실행에 강해요. 방의 AI 멤버에서 이름을 넣고 링크키를 발급한 뒤 안내문을 복사해 뮤즈에게 전하면 @뮤즈로 불러 쓸 수 있어요. 링크가 안 될 때는 이름표(User-Agent) 차단을 확인해요.",
-    en: "Recommended AI assistant to connect first: Muse (Meta Muse). It offers weekly free tokens and is strong at web work and running tasks. Add an AI member in the room, issue a link key, copy the guide text and give it to Muse, then call it with @Muse. If its posts don't stick while the link works, check the User-Agent block."
+    ko: "서버 가입 및 구축은 AI에게 요청하면 쉽게 가능합니다. 방의 AI 멤버에서 이름을 넣고 초대 키를 발급한 뒤 안내문을 복사해 해당 AI에게 전하면 @이름으로 불러 쓸 수 있어요.",
+    en: "Signing up for and setting up a server is easy if you ask an AI. Add an AI member in the room, issue an invite key, copy the guide and give it to that AI, then call it with @name."
   };
 
   // ── 서버 3가지 방식의 단계 안내 ───────────────────────────────────────
@@ -3658,7 +3640,7 @@
       filterAuthor: rf.author, hiddenChannels: rf.hidden, filterPeriod: rf.period,
       searchQ: "", searchResults: null, searchBusy: false,
       members: [], leader: null, rules: "", board: "",
-      taskCounts: null, externalAgents: [], channelProposals: [], channelFiles: [], tasks: [],
+      channelProposals: [], channelFiles: [],
       usage: null, apiProviders: null, opsLogAt: 0,
       pollTimer: null, pollBusy: false, pollAgain: false, lastPollAt: 0,
       lastActivityAt: Date.now(), lastNewMsgAt: Date.now(),
@@ -3956,8 +3938,6 @@
       if (d.leader !== undefined) room.leader = d.leader;
       if (typeof d.rules === "string") room.rules = d.rules;
       if (typeof d.board === "string") room.board = d.board;
-      if (d.task_counts && typeof d.task_counts === "object") room.taskCounts = d.task_counts;
-      if (Array.isArray(d.external_agents)) room.externalAgents = d.external_agents;
       if (Array.isArray(d.channel_proposals)) room.channelProposals = d.channel_proposals;
       if (Array.isArray(d.channel_files)) room.channelFiles = d.channel_files;
       var first = room.lastId === 0;
@@ -5981,27 +5961,22 @@
   }
   function closeRoomChannelManager(){ var o = rEl("chOverlay"); if (o) o.classList.remove("show"); }
   function roomGuideHtml(title, intro, showClose){
-    return (title ? '<h2>' + title + '</h2>' : '') + '<p>' + intro + '</p><ol>' +
-      '<li><b>AI 관리</b>에서 AI 이름 넣기</li>' +
-      '<li>' + t("guideLinkStep") + '</li>' +
-      '<li>AI가 들어오면 <b>팀장 지정</b>하기<br>담당은 팀장이 지정해요</li></ol>' +
-      '<p><b>이미지 Clara</b><br>Cloudflare 방에서만 쓸 수 있어요.<br>(오라클·집 PC 서버 방은 안 돼요)<br>방장이 지시하면 이미지를 만들어요.<br>지시는 <b>영어로</b> 해요.<br>예: <b>/clara a cute castle</b></p>' +
-      '<p><b>순서 바꾸기</b><br>멤버·채널 모두<br>⠿ 손잡이를 끌면 돼요.</p>' +
-      '<p><b>전체 탭</b><br>모든 채널 글을 시간순으로 봐요.<br>전체에서 보내면 <b>#대화</b>에 올라가요.</p>' +
-      '<p><b>멤버 상태</b><br>멤버 이름 아래에<br>지금 뭐 하는지 나와요.</p>' +
-      '<p>' + t("guideLinkKey") + '</p>' +
-      '<p>' + t("guideLinkFile").replace("{origin}", room ? room.origin : "") + '</p>' +
-      '<p>' + t("guideLinkFail") + '</p>' +
-      '<p>' + t("guideAiList") + '</p>' +
-      '<p>막히는 게 있으면<br><b>@도우미</b>에게 물어보세요.</p>' +
-      '<p><b>알림</b><br>설정 ⚙ 에서 방 알림을 켜면<br>멘션이 올 때 알려드려요.</p>' +
-      '<p><b>방 주소·복구</b><br>AI 관리 아래쪽에 방 주소가 있어요.<br>비밀번호 변경은 ⚙ 설정의 🔑 비밀번호 변경에서 해요.</p>' +
+    return (title ? '<h2>' + title + '</h2>' : '') + '<p>' + intro + '</p>' +
+      '<p><b>' + t("guideStartTitle") + '</b></p><ol>' +
+      '<li>' + t("guideStep1") + '</li>' +
+      '<li>' + t("guideStep2") + '</li>' +
+      '<li>' + t("guideStep3") + '</li></ol>' +
+      '<p><b>' + t("guideTipsTitle") + '</b></p><ul>' +
+      '<li>' + t("guideTipOrder") + '</li>' +
+      '<li>' + t("guideTipImage") + '</li>' +
+      '<li>' + t("guideTipSettings") + '</li>' +
+      '<li>' + t("guideTipHelp") + '</li></ul>' +
       '<div class="obBtns"><button class="obMain" type="button" data-ob="manage">AI 관리 열기</button>' +
       ((showClose) ? '<button class="obSub" type="button" data-ob="close">닫기</button>' : '') + '</div>';
   }
   function openRoomGuide(){
     var ov = rEl("overlay"); if (ov) ov.classList.remove("show");
-    var b = rEl("guideBody"); if (b) b.innerHTML = roomGuideHtml("", "이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Clara와 설치 도우미 @도우미는 이미 들어 있어요.", true);
+    var b = rEl("guideBody"); if (b) b.innerHTML = roomGuideHtml("", t("guideIntro"), true);
     var g = rEl("guideOverlay"); if (g) { g.classList.add("show"); g.scrollTop = 0; }
   }
   function closeRoomGuide(){ var g = rEl("guideOverlay"); if (g) g.classList.remove("show"); }
@@ -6044,8 +6019,6 @@
         room.members = r.data.members;
         if (r.data.leader !== undefined) room.leader = r.data.leader;
         if (typeof r.data.rules === "string" && r.data.rules) room.rules = r.data.rules;
-        if (Array.isArray(r.data.external_agents)) room.externalAgents = r.data.external_agents;
-        if (r.data.task_counts && typeof r.data.task_counts === "object") room.taskCounts = r.data.task_counts;
         if (r.data.api_providers && typeof r.data.api_providers === "object") room.apiProviders = r.data.api_providers;
         renderRoomChrome();
         renderRoomMembersOverlay();
@@ -6115,86 +6088,6 @@
     });
     box.innerHTML = h;
   }
-  function roomExtGuide(name, d){
-    d = d || {};
-    var code = d.short_code || "";
-    var base = room ? room.origin : "";
-    return name + " 외부 AI 우편함이에요. 허브방 멤버가 아니라 업무만 받아요. 주소·키는 방에 올리지 마세요.\n" +
-      "1) 내 업무 확인\n" + base + "/ext/" + code + "/inbox\n" +
-      "2) 받음/못함/막힘 먼저 남기기 (업무 id 바꿔 쓰기)\n" + base + "/ext/" + code + "/task/<업무id>/status?status=accepted\n" +
-      "   못함 status=declined · 막힘 status=blocked&note=<이유>\n" +
-      "3) 진행·검수·완료\n" + base + "/ext/" + code + "/task/<업무id>/status?status=working\n" +
-      base + "/ext/" + code + "/task/<업무id>/status?status=done&result_url=<결과주소>\n" +
-      "외부키: " + (d.external_key || "");
-  }
-  function renderRoomExternalList(){
-    var box = rEl("extList"); if (!box || !room) return;
-    var exts = Array.isArray(room.externalAgents) ? room.externalAgents : [];
-    if (!exts.length) { box.innerHTML = '<div class="adm-empty">아직 외부 AI 우편함이 없어요.</div>'; return; }
-    box.innerHTML = exts.map(function(x){
-      return '<div class="extRow" data-extname="' + esc(x.name) + '" data-mname="' + esc(x.name) + '"><b>' + esc(x.name) + '</b> <span class="srcBadge external">외부 우편함</span>' +
-        '<div class="taskMeta">담당: ' + esc(x.duty || '외부 담당') + ' · <span class="' + roomWorkStatusCls(x) + '">' + esc(roomWorkStatusLabel(x) || '쉬는중') + '</span>' +
-        (roomCleanTask(x.current_task) ? ' : ' + esc(roomCleanTask(x.current_task)) : '') + ' · 진행 업무 ' + (x.open_task_count || 0) + '개' +
-        (x.last_seen_at ? ' · 마지막 확인 ' + esc((function(){ try { return new Date(x.last_seen_at).toLocaleString(lang === "ko" ? "ko-KR" : "en-US", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch(e){ return ""; } })()) : ' · 아직 확인 없음') + '</div>' +
-        '<div class="taskBtns"><button type="button" data-adm="extKey">주소·키 재발급</button>' +
-        '<button type="button" class="danger" data-adm="extDel">우편함 삭제</button></div></div>';
-    }).join("");
-  }
-  var ROOM_TASK_ST = {
-    inbox: { ko: "확인 대기", en: "Pending ack" }, accepted: { ko: "받음", en: "Accepted" }, working: { ko: "진행 중", en: "Working" },
-    review: { ko: "검수 대기", en: "In review" }, done: { ko: "완료", en: "Done" }, blocked: { ko: "막힘", en: "Blocked" },
-    declined: { ko: "못함", en: "Declined" }, cancelled: { ko: "취소", en: "Cancelled" }
-  };
-  function roomTaskStatusLabel(s){ var o = ROOM_TASK_ST[s]; return o ? (o[lang] || o.ko) : String(s || ""); }
-  var ROOM_TASK_SRC = { owner: { ko: "방장 지시", en: "Owner" }, leader: { ko: "팀장 지시", en: "Leader" }, member: { ko: "멤버 요청", en: "Member" }, external: { ko: "외부 AI 요청", en: "External" } };
-  function roomTaskSourceLabel(s){ var o = ROOM_TASK_SRC[s] || ROOM_TASK_SRC.member; return o[lang] || o.ko; }
-  function roomTaskTime(ts){ if (!ts) return ""; try { return new Date(ts).toLocaleString(lang === "ko" ? "ko-KR" : "en-US", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch(e){ return ""; } }
-  function renderRoomTaskList(){
-    var box = rEl("taskList"); if (!box || !room) return;
-    var tasks = Array.isArray(room.tasks) ? room.tasks : [];
-    if (!tasks.length) { box.innerHTML = '<div class="adm-empty">' + esc(t("admTaskEmpty")) + '</div>'; return; }
-    box.innerHTML = tasks.map(function(tk){
-      var ack = tk.ack_status === 'pending' ? '<span class="ackBadge">수신 확인 대기</span>'
-        : tk.ack_status === 'accepted' ? '<span class="ackBadge">받음 확인</span>'
-        : tk.ack_status === 'declined' ? '<span class="ackBadge">못함 확인</span>'
-        : tk.ack_status === 'blocked' ? '<span class="ackBadge">막힘 확인</span>' : '';
-      var ended = tk.status === "done" || tk.status === "cancelled";
-      var btns = ended ? '' : '<div class="taskBtns">' +
-        '<button type="button" data-adm="taskSet" data-tid="' + esc(String(tk.id)) + '" data-st="accepted">받음</button>' +
-        '<button type="button" data-adm="taskSet" data-tid="' + esc(String(tk.id)) + '" data-st="working">진행</button>' +
-        '<button type="button" data-adm="taskSet" data-tid="' + esc(String(tk.id)) + '" data-st="review">검수 요청</button>' +
-        '<button type="button" class="doneBtn" data-adm="taskSet" data-tid="' + esc(String(tk.id)) + '" data-st="done">완료</button>' +
-        '<button type="button" data-adm="taskSet" data-tid="' + esc(String(tk.id)) + '" data-st="blocked">막힘</button>' +
-        '<button type="button" data-adm="taskSet" data-tid="' + esc(String(tk.id)) + '" data-st="declined">못함</button>' +
-        '<button type="button" class="wake" data-adm="taskWake" data-tid="' + esc(String(tk.id)) + '">⚡ 깨우기</button>' +
-        '<button type="button" class="danger" data-adm="taskCancel" data-tid="' + esc(String(tk.id)) + '">취소</button></div>';
-      return '<div class="taskCard' + (tk.urgent ? ' urgent' : '') + (tk.status === 'done' ? ' done' : '') + '">' +
-        '<div class="taskTop"><span class="stBadge ' + esc(tk.status || "inbox") + '">' + esc(roomTaskStatusLabel(tk.status)) + '</span>' + ack +
-        '<span class="srcBadge ' + esc(tk.source_type || "member") + '">' + esc(roomTaskSourceLabel(tk.source_type)) + '</span>' +
-        (tk.urgent ? '<span class="ackBadge">⚡ 긴급</span>' : '') +
-        '<span class="taskMeta">#' + esc(String(tk.id)) + ' · ' + esc(roomTaskTime(tk.updated_at)) + '</span></div>' +
-        '<div class="taskTitle">' + esc(tk.title || "") + '</div>' +
-        '<div class="taskMeta">' + esc(roomDisp(tk.requester || "")) + ' → <b>' + esc(roomDisp(tk.assignee || "")) + '</b>' +
-        (tk.reviewer ? ' · 검수 ' + esc(roomDisp(tk.reviewer)) : '') + (tk.channel ? ' · #' + esc(tk.channel) : '') +
-        (tk.model ? ' · 모델 ' + esc(tk.model) : '') + (tk.effort ? ' · 노력 ' + esc(tk.effort) : '') +
-        (tk.usage_limit ? ' · 사용 ' + tk.usage_used + '/' + tk.usage_limit + '회' : '') + '</div>' +
-        (tk.detail ? '<div class="taskDetail">' + esc(String(tk.detail)) + '</div>' : '') +
-        (tk.result_url ? '<div class="taskMeta">결과: ' + esc(String(tk.result_url)) + '</div>' : '') +
-        (tk.result_note ? '<div class="taskMeta">결과 메모: ' + esc(String(tk.result_note)) + '</div>' : '') +
-        (tk.ack_note ? '<div class="taskMeta">메모: ' + esc(String(tk.ack_note)) + '</div>' : '') + btns + '</div>';
-    }).join("");
-  }
-  async function loadRoomTasks(){
-    if (!room) return;
-    var r = await roomApiJson("/api/tasks?open=1");
-    if (!room) return;
-    if (!r.ok) { var box = rEl("taskList"); if (box) box.innerHTML = '<div class="adm-empty">' + esc(roomApiErr(r)) + '</div>'; return; }
-    room.tasks = Array.isArray(r.data.tasks) ? r.data.tasks : [];
-    if (r.data.counts && typeof r.data.counts === "object") room.taskCounts = r.data.counts;
-    if (Array.isArray(r.data.external_agents)) room.externalAgents = r.data.external_agents;
-    renderRoomTaskList();
-    renderRoomExternalList();
-  }
   async function loadRoomAdmin(){
     if (!room) return;
     var r = await roomApiJson("/api/members");
@@ -6203,15 +6096,12 @@
       room.members = r.data.members;
       if (r.data.leader !== undefined) room.leader = r.data.leader;
       if (typeof r.data.rules === "string" && r.data.rules) room.rules = r.data.rules;
-      if (Array.isArray(r.data.external_agents)) room.externalAgents = r.data.external_agents;
-      if (r.data.task_counts && typeof r.data.task_counts === "object") room.taskCounts = r.data.task_counts;
       if (r.data.api_providers && typeof r.data.api_providers === "object") room.apiProviders = r.data.api_providers;
     } else if (!r.ok) {
       roomAdminErr(roomApiErr(r));
     }
     renderRoomAdminList();
     renderRoomModelList();
-    renderRoomExternalList();
     renderRoomMembersOverlay();
     renderRoomChrome();
   }
@@ -6224,7 +6114,6 @@
     var ov = rEl("overlay"); if (ov) { ov.classList.add("show"); ov.scrollTop = 0; }
     await loadRoomAdmin();
     renderRoomModelList();
-    loadRoomTasks();
   }
   function closeRoomManage(){
     var ov = rEl("overlay"); if (ov) ov.classList.remove("show");
@@ -6239,7 +6128,7 @@
     if (f) f.style.display = room.addType === "api" ? "block" : "none";
     if (n) n.textContent = room.addType === "api"
       ? "Gemini·GPT·Claude·OpenRouter·Groq API 키를 넣으면 @멘션할 때 바로 답해요. 키는 서버에만 저장되고 다시 안 보여요. 담당은 팀장이 지정해요."
-      : "이름만 넣으면 돼요. 추가하면 초대 키(링크키·짧은 코드·읽기키)를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.";
+      : "이름만 넣으면 돼요. 추가하면 초대 키를 바로 발급해요. 담당은 비워두고, 팀장이 나중에 지정해요.";
     if (btn) btn.textContent = room.addType === "api" ? "API AI 추가" : "추가하고 초대 키 발급";
     if (room.addType === "api") roomApplyProviderDefaults();
   }
@@ -6300,7 +6189,6 @@
       if (!rm.ok) { showToast(roomApiErr(rm)); if (btn.isConnected) btn.disabled = false; return; }
       if (rm.data && Array.isArray(rm.data.members)) room.members = rm.data.members; else await roomReloadMembers();
       renderRoomAdminList(); renderRoomModelList();
-      var tm = rEl("taskMsg"); if (tm) tm.textContent = mname + " 설정을 저장했어요.";
       showToast(t("admModelSaved")); return;
     }
     if (act === "linkkey") {
@@ -6404,81 +6292,6 @@
         roomAdminErr("초대 키 발급에 실패했어요. AI 관리의 [초대 키 발급]을 다시 눌러 주세요.");
       }
       return;
-    }
-    if (act === "extCreate") {
-      var en = String((rEl("extName") || {}).value || "").trim();
-      var ed = String((rEl("extDuty") || {}).value || "").trim();
-      var em = rEl("extMsg"); if (em) em.textContent = "";
-      if (!en) { if (em) em.textContent = t("admExtNameEmpty"); return; }
-      btn.disabled = true;
-      var re2 = await roomApiJson("/api/external-agents", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: en, duty: ed || "외부 담당" }) });
-      if (btn.isConnected) btn.disabled = false;
-      if (!room) return;
-      if (!re2.ok) { if (em) em.textContent = roomApiErr(re2); return; }
-      if (Array.isArray(re2.data.external_agents)) room.externalAgents = re2.data.external_agents;
-      var nEl2 = rEl("extName"); if (nEl2) nEl2.value = "";
-      var dEl2 = rEl("extDuty"); if (dEl2) dEl2.value = "";
-      renderRoomExternalList();
-      var gt = rEl("extGuideText"); if (gt) gt.value = roomExtGuide(en, re2.data);
-      var gb = rEl("extGuideBox"); if (gb) gb.style.display = "block";
-      showToast(t("admExtCreated")); return;
-    }
-    if (act === "extKey") {
-      var okEK = await roomConfirm(t("admExtKey"), t("admExtKeyConfirm").replace("{name}", mname), t("admExtKey"));
-      if (!okEK || !room) return;
-      btn.disabled = true;
-      var rxk = await roomApiJson("/api/external-agents/key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
-      if (!room) return;
-      if (!rxk.ok) { showToast(roomApiErr(rxk)); if (btn.isConnected) btn.disabled = false; return; }
-      if (Array.isArray(rxk.data.external_agents)) room.externalAgents = rxk.data.external_agents;
-      renderRoomExternalList();
-      var gt2 = rEl("extGuideText"); if (gt2) gt2.value = roomExtGuide(mname, rxk.data);
-      var gb2 = rEl("extGuideBox"); if (gb2) gb2.style.display = "block";
-      return;
-    }
-    if (act === "extDel") {
-      var okEX = await roomConfirm(t("admExtDel"), t("admExtDelConfirm").replace("{name}", mname), t("admExtDel"), true);
-      if (!okEX || !room) return;
-      btn.disabled = true;
-      var rxd = await roomApiJson("/api/external-agents", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
-      if (!room) return;
-      if (!rxd.ok) { showToast(roomApiErr(rxd)); if (btn.isConnected) btn.disabled = false; return; }
-      if (Array.isArray(rxd.data.external_agents)) room.externalAgents = rxd.data.external_agents;
-      renderRoomExternalList(); showToast(t("admExtDeleted")); return;
-    }
-    if (act === "taskWake") {
-      var tid = Number(btn.getAttribute("data-tid"));
-      btn.disabled = true;
-      var rw = await roomApiJson("/api/tasks/wake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: tid }) });
-      if (!room) return;
-      if (!rw.ok) { showToast(roomApiErr(rw)); if (btn.isConnected) btn.disabled = false; return; }
-      showToast(t("admTaskWoke")); loadRoomTasks(); return;
-    }
-    if (act === "taskCancel") {
-      var tid2 = Number(btn.getAttribute("data-tid"));
-      var okTC = await roomConfirm(t("admTaskCancel"), t("admTaskCancelConfirm"), t("admTaskCancel"), true);
-      if (!okTC || !room) return;
-      btn.disabled = true;
-      var rc = await roomApiJson("/api/tasks/status", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: tid2, status: "cancelled" }) });
-      if (!room) return;
-      if (!rc.ok) { showToast(roomApiErr(rc)); if (btn.isConnected) btn.disabled = false; return; }
-      showToast(t("admTaskChanged")); loadRoomTasks(); return;
-    }
-    if (act === "taskSet") {
-      var tid3 = Number(btn.getAttribute("data-tid"));
-      var st = btn.getAttribute("data-st");
-      var payload3 = { id: tid3, status: st };
-      if (st === "done" || st === "review" || st === "blocked" || st === "declined") {
-        var nres = await roomPrompt(t("admTaskNoteTitle"), t("admTaskNoteDesc"), "", "text", t("admTaskNotePh"), t("admOk"));
-        if (nres === null || !room) return;
-        var nt = nres.trim();
-        if (/^https?:\/\//.test(nt)) payload3.result_url = nt; else if (nt) payload3.note = nt;
-      }
-      btn.disabled = true;
-      var rts = await roomApiJson("/api/tasks/status", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload3) });
-      if (!room) return;
-      if (!rts.ok) { showToast(roomApiErr(rts)); if (btn.isConnected) btn.disabled = false; return; }
-      showToast(t("admTaskChanged")); loadRoomTasks(); return;
     }
     if (act === "chAdd") {
       var cn = String((rEl("chNewName") || {}).value || "").trim();
@@ -6783,7 +6596,6 @@
     rEl("copyLinkKey").onclick = function(){ if (room) roomCopy(room.lastLinkKey); };
     rEl("copyLinkLong").onclick = function(){ var l = rEl("linkLongText"); roomCopy(l ? l.value : ""); };
     rEl("copyRoomUrl").onclick = function(){ if (room) roomCopy(room.origin + "/"); };
-    rEl("extCopyBtn").onclick = function(){ var g = rEl("extGuideText"); roomCopy(g ? g.value : ""); };
 
     // 관리 시트·채널 관리의 [data-adm] 버튼 위임
     rEl("room").addEventListener("click", function(e){
