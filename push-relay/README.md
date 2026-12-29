@@ -8,7 +8,9 @@ Firebase Cloud Messaging(FCM HTTP v1)으로 앱 기기에 알림을 보내는 �
   하나라도 있으면 400 으로 **거부**합니다. FCM 알림 문구도 고정(`새 메시지가 도착했어요`), `data` 도
   `{ type: "new_message", room_hint }` 뿐입니다.
 - **남용 방어**: 요청당 토큰 최대 20개 · 바디 최대 4KB · `POST` 만 허용 · 브라우저 교차 출처(CORS) 차단 ·
-  선택적 공유 키(`RELAY_APP_KEY` → `X-Relay-Key` 헤더).
+  IP 별 1분 30회 요청 제한(429) · 선택적 공유 키(`RELAY_APP_KEY` → `X-Relay-Key` 헤더).
+  `RELAY_APP_KEY` 가 비어 있는 동안에는 열린 모드로 동작하며(운영 초기 호환) 요청 횟수 제한과 경고 로그를 남깁니다.
+  `RELAY_REQUIRE_AUTH=1` 을 함께 설정하면 키가 없을 때 503 `relay_auth_not_configured` 로 막습니다(fail closed).
 - **FCM 인증**: Cloudflare Secret `FCM_SERVICE_ACCOUNT_JSON`(서비스 계정 키 JSON)으로 WebCrypto RS256 JWT 를 서명해
   OAuth2 액세스 토큰을 받고, 서명 키와 액세스 토큰은 **모듈 메모리**에만 캐시합니다(DO/KV 아님).
 
@@ -18,7 +20,7 @@ Firebase Cloud Messaging(FCM HTTP v1)으로 앱 기기에 알림을 보내는 �
 | --- | --- |
 | `src/index.js` | Worker 본체 (`fetch` 핸들러 + 검증/JWT/FCM 전송 함수) |
 | `wrangler.toml` | Worker 설정 (이름 `aihub-push-relay`, 바인딩 없음) |
-| `test/relay.test.mjs` | 단위 테스트 29건 (Node 20 내장 `node:test` · WebCrypto) |
+| `test/relay.test.mjs` | 단위 테스트 33건 (Node 20 내장 `node:test` · WebCrypto) |
 | `package.json` | `npm test` 스크립트 |
 
 ## API
@@ -65,8 +67,10 @@ Firebase Cloud Messaging(FCM HTTP v1)으로 앱 기기에 알림을 보내는 �
 | 405 | `method_not_allowed` | 허용되지 않은 메서드 (`Allow` 헤더 포함) |
 | 413 | `payload_too_large` | 본문이 4KB 초과 |
 | 415 | `unsupported_media_type` | Content-Type 이 `application/json` 이 아님 |
+| 429 | `rate_limited` | 같은 IP 에서 1분 30회 요청 한도 초과 (`Retry-After`·`retry_after` 초 포함) |
 | 502 | `fcm_auth_failed` · FCM 전송 실패 | OAuth 토큰 발급 실패 또는 모든 토큰 전송 실패 |
 | 503 | `fcm_not_configured` | `FCM_SERVICE_ACCOUNT_JSON` 시크릿이 없음/형식 오류 |
+| 503 | `relay_auth_not_configured` | `RELAY_REQUIRE_AUTH=1` 인데 `RELAY_APP_KEY` 가 없음(fail closed) |
 
 CORS: `OPTIONS /v1/notify` 는 204 로 응답하지만 **`Access-Control-Allow-Origin` 을 주지 않습니다** — 방 서버(서버→서버)가
 부르는 API 라 브라우저에서 교차 출처로 부를 수 없어야 합니다.
@@ -92,7 +96,8 @@ node --test test/
 검증 항목: WebCrypto RS256 JWT(헤더·클레임·공개키 서명 검증), 정상 FCM 페이로드(고정 문구 + `data{type,room_hint}`),
 허용 키 외 필드 400 거부(본문·작성자·첨부 URL 등 11종), 토큰 20개 제한·중복 제거·형식 검증, 4KB 제한(본문·Content-Length),
 `room_hint`·`count` 검증, `RELAY_APP_KEY`/`X-Relay-Key`, `GET /health`, 메서드/CORS, OAuth 토큰 캐시,
-죽은 토큰(`invalid_tokens`)·`SENDER_ID_MISMATCH` 구분, 시크릿 누락 503.
+죽은 토큰(`invalid_tokens`)·`SENDER_ID_MISMATCH` 구분, 시크릿 누락 503,
+IP 별 1분 30회 레이트 리밋(429), `RELAY_REQUIRE_AUTH=1` fail-closed 503, 열린 모드 경고 1회.
 
 ## 배포 — `@뮤즈` 체크리스트
 
@@ -136,6 +141,10 @@ Cloudflare 계정은 `lastgoose7` (방 `ai-room` 을 배포한 그 계정)입니
    ```
 
    `RELAY_APP_KEY` 를 설정했다면 같은 요청에 `-H "X-Relay-Key: <값>"` 을 붙입니다. 없으면 401 이 정상입니다.
+   키 없이 열린 모드로 운영 중이라면 위 요청에 `-H "X-Relay-Key: <값>"` 이 없어도 통과하고, Worker 로그에
+   `RELAY_APP_KEY is not set — /v1/notify is running in OPEN (unauthenticated) mode` 경고가 한 번 남습니다.
+   보안을 조이려면 ① `npx wrangler secret put RELAY_APP_KEY` 로 키를 넣고 방 서버에도 같은 값 `PUSH_RELAY_KEY` 를 넣거나,
+   ② 키를 바로 넣을 수 없으면 변수 `RELAY_REQUIRE_AUTH=1` 로 미설정 시 503(fail closed)으로 막습니다.
 
 5. **방 서버는 기본값으로 이미 연결됨**
    - `worker.js` 는 `PUSH_RELAY_URL` 이 없으면 위 기본 주소(`https://aihub-push-relay.lastgoose7.workers.dev/v1/notify`)로

@@ -15,6 +15,8 @@ import {
   signServiceAccountJwt,
   validateNotifyPayload,
   checkAppKey,
+  appKeyState,
+  RATE_LIMIT_MAX,
 } from "../src/index.js";
 
 const BASE = "https://aihub-push-relay.lastgoose7.workers.dev";
@@ -450,4 +452,56 @@ test("buildFcmMessage: 고정 문구, data 는 type·room_hint 만, 토큰 문�
   assert.deepEqual(Object.keys(msg.message.data).sort(), ["room_hint", "type"]);
   const longHint = buildFcmMessage(TOKEN_A, "z".repeat(40));
   assert.equal(longHint.message.data.room_hint.length, 20);
+});
+
+// ── 1.1.31 교차검토: 레이트 리밋·fail-closed 옵션 ──────────────────────────────────────
+test("레이트 리밋: 같은 IP 에서 1분 30회를 넘으면 429 rate_limited + Retry-After, 다른 IP 는 영향 없음", async () => {
+  const fetchMock = makeFetch();
+  const env = makeEnv();
+  for (let i = 0; i < RATE_LIMIT_MAX; i++) {
+    const res = await handleRequest(notifyRequest({ tokens: [TOKEN_A] }, { "cf-connecting-ip": "203.0.113.7" }), env, fetchMock);
+    assert.equal(res.status, 200, "request " + i);
+  }
+  const over = await handleRequest(notifyRequest({ tokens: [TOKEN_A] }, { "cf-connecting-ip": "203.0.113.7" }), env, fetchMock);
+  assert.equal(over.status, 429);
+  const body = await over.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.error, "rate_limited");
+  assert.ok(body.retry_after >= 1 && body.retry_after <= 60);
+  assert.ok(over.headers.get("retry-after"));
+  const other = await handleRequest(notifyRequest({ tokens: [TOKEN_A] }, { "cf-connecting-ip": "203.0.113.8" }), env, fetchMock);
+  assert.equal(other.status, 200);
+});
+
+test("appKeyState: 키 미설정은 open(운영 호환), RELAY_REQUIRE_AUTH=1 · 키 없음은 not_configured", () => {
+  const req = new Request(BASE + "/v1/notify", { method: "POST" });
+  assert.equal(appKeyState(req, {}), "open");
+  assert.equal(appKeyState(req, { RELAY_REQUIRE_AUTH: "1" }), "not_configured");
+  assert.equal(appKeyState(req, { RELAY_REQUIRE_AUTH: "true" }), "not_configured");
+  assert.equal(appKeyState(req, { RELAY_APP_KEY: "k" }), "unauthorized");
+  assert.equal(appKeyState(new Request(BASE + "/v1/notify", { method: "POST", headers: { "X-Relay-Key": "k" } }), { RELAY_APP_KEY: "k" }), "ok");
+});
+
+test("RELAY_REQUIRE_AUTH=1 · RELAY_APP_KEY 미설정 → 503 relay_auth_not_configured (fail closed), 외부 호출 0건", async () => {
+  const fetchMock = makeFetch();
+  const res = await handleRequest(notifyRequest({ tokens: [TOKEN_A] }), makeEnv({ RELAY_REQUIRE_AUTH: "1" }), fetchMock);
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { ok: false, error: "relay_auth_not_configured" });
+  assert.equal(fetchMock.calls.length, 0);
+});
+
+test("키 미설정 기본 모드(운영 호환)는 열린 대신 경고 로그를 한 번만 남긴다", async () => {
+  const fetchMock = makeFetch();
+  const warnings = [];
+  const origWarn = console.warn;
+  console.warn = (...a) => warnings.push(a.join(" "));
+  try {
+    const res1 = await handleRequest(notifyRequest({ tokens: [TOKEN_A] }, { "cf-connecting-ip": "198.51.100.9" }), makeEnv(), fetchMock);
+    const res2 = await handleRequest(notifyRequest({ tokens: [TOKEN_A] }, { "cf-connecting-ip": "198.51.100.9" }), makeEnv(), fetchMock);
+    assert.equal(res1.status, 200);
+    assert.equal(res2.status, 200);
+  } finally {
+    console.warn = origWarn;
+  }
+  assert.equal(warnings.filter((w) => w.includes("RELAY_APP_KEY")).length, 1);
 });

@@ -1,8 +1,8 @@
 // AI허브 - AI Hub — Cloudflare Workers + Durable Object (SQLite)
 // [1.1.29] 서버 버전·서비스워커 버전: /api/app/hello 와 /api/messages 응답에 함께 실어
 // 앱이 구형 서버(버전이 낮거나 버전을 알려주지 않는 서버)를 판별해 '새 서버 버전 있음' 배지를 띄운다.
-const SERVER_VERSION = "1.1.29";
-const SW_VERSION = "v174";
+const SERVER_VERSION = "1.1.31";
+const SW_VERSION = "v175";
 // [1.1.29 · 자료실 #3043] 같은 작성자가 같은 짧은 인사 글을 다시 보내면 이 시간 동안은 새로 저장하지 않는다.
 const GREETING_DEDUPE_MS = 30 * 60 * 1000;
 function isShortGreeting(text) {
@@ -152,6 +152,45 @@ const MIN_SESSION_SECRET_LENGTH = 32;
 const SESSION_COOKIE_MAX_AGE = 2592000;
 function bytesToHex(bytes) {
   return [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+// ---- [1.1.31 · 교차검토] 방 비밀번호 해싱: PBKDF2-SHA256 (10만 회) + 기존 SHA-256 해시 자동 업그레이드 ----
+// 저장 형식: pbkdf2-sha256$<iteration>$<salt hex>$<derived key hex>
+// (Cloudflare Workers WebCrypto 의 PBKDF2 는 반복 횟수 상한이 100,000 회라서 100,000 으로 둔다.)
+const PW_HASH_SCHEME = "pbkdf2-sha256";
+const PW_PBKDF2_ITERATIONS = 100000;
+// [1.1.31] /password/verify 실패 횟수 제한(429): 1분 30회 시도 제한 + 15분 안 10회 실패 시 15분 잠금.
+const PW_VERIFY_MAX_PER_MIN = 30;
+const PW_FAIL_MAX = 10;
+const PW_FAIL_WINDOW_MS = 15 * 60 * 1000;
+const PW_FAIL_LOCK_MS = 15 * 60 * 1000;
+function hexToBytes(hex) {
+  const s = String(hex || "");
+  if (!s.length || s.length % 2 || !/^[0-9a-f]+$/i.test(s)) return null;
+  const out = new Uint8Array(s.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+async function pbkdf2Sha256Hex(password, saltHex, iterations) {
+  const salt = hexToBytes(saltHex);
+  if (!salt) throw new Error("invalid salt");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(password)),
+    "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
+  return bytesToHex(bits);
+}
+async function makePbkdf2Hash(password, saltHex, iterations) {
+  const iter = iterations || PW_PBKDF2_ITERATIONS;
+  const digest = await pbkdf2Sha256Hex(password, saltHex, iter);
+  return PW_HASH_SCHEME + "$" + iter + "$" + saltHex + "$" + digest;
+}
+function parsePbkdf2Hash(stored) {
+  const parts = String(stored || "").split("$");
+  if (parts.length !== 4 || parts[0] !== PW_HASH_SCHEME) return null;
+  const iterations = Number(parts[1]);
+  if (!Number.isInteger(iterations) || iterations < 10000 || iterations > PW_PBKDF2_ITERATIONS) return null;
+  if (!hexToBytes(parts[2]) || !/^[0-9a-f]{64}$/i.test(parts[3])) return null;
+  return { iterations, salt: parts[2], hash: parts[3].toLowerCase() };
 }
 // Reject missing, short, or placeholder SESSION_SECRET values (fail closed).
 function validSessionSecret(env) {
@@ -1038,25 +1077,50 @@ export class Room103 {
     if (k in this._kvCache) return this._kvCache[k];
     const r = [...this.sql.exec("SELECT v FROM kv WHERE k=?", k)];
     const v = r.length ? r[0].v : null; this._kvCache[k] = v; return v; }
-  // 방 비밀번호: 변경하면 솔트+SHA-256 해시를 DO kv에 저장. 저장 전(기본 상태)에는 배포 시 설정한
+  clearKv(k) { this.sql.exec("DELETE FROM kv WHERE k=?", k);
+    this._kvCache = this._kvCache || {}; this._kvCache[k] = null; }
+  // 방 비밀번호: 변경하면 솔트+PBKDF2-SHA256(10만 회) 해시를 DO kv에 저장. 저장 전(기본 상태)에는 배포 시 설정한
   // env.ROOM_PASSWORD와 비교하고 is_default=true를 알려 첫 접속 때 내 비밀번호로 바꾸게 안내한다.
   // 해시도 ROOM_PASSWORD 도 없으면 needs_setup=true — 어떤 비밀번호로도 입장할 수 없다(첫 설정 화면).
   async storeNewPassword(newPassword) {
     const np = String(newPassword ?? "").trim();
     const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
     this.setKv("pw_salt", salt);
-    this.setKv("pw_hash", await sha256hex(salt + ":" + np));
+    this.setKv("pw_hash", await makePbkdf2Hash(np, salt));
+    // 비밀번호가 실제로 바뀌었으니 세션 버전 앵커(레거시 해시)를 지워 기존 세션을 모두 무효화한다.
+    this.clearKv("pw_ver_anchor");
+  }
+  // [1.1.31] 기존 방의 단일 SHA-256 해시(솔트:비밀번호)를 첫 로그인 성공 때 PBKDF2 로 바꾼다.
+  // pw_version 은 sha256("pwv1:" + anchor || pw_hash) 라서, 해시 형식만 바뀔 때는 이전 해시를
+  // anchor 로 남겨 기존 로그인 세션이 끊기지 않게 한다(비밀번호 변경 때는 storeNewPassword 가 지운다).
+  async upgradePasswordHash(password, legacyHash) {
+    const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+    const next = await makePbkdf2Hash(password, salt);
+    if (!this.getKv("pw_ver_anchor")) this.setKv("pw_ver_anchor", legacyHash);
+    this.setKv("pw_salt", salt);
+    this.setKv("pw_hash", next);
   }
   async verifyPassword(password) {
+    const pw = String(password ?? "").trim();
     const hash = this.getKv("pw_hash");
     if (hash) {
+      const parsed = parsePbkdf2Hash(hash);
+      if (parsed) {
+        const got = await pbkdf2Sha256Hex(pw, parsed.salt, parsed.iterations);
+        return { ok: timingSafeEqualStr(got, parsed.hash), is_default: false, needs_setup: false };
+      }
       const salt = this.getKv("pw_salt") || "";
-      return { ok: (await sha256hex(salt + ":" + password.trim())) === hash, is_default: false, needs_setup: false };
+      const legacy = await sha256hex(salt + ":" + pw);
+      if (timingSafeEqualStr(legacy, hash)) {
+        await this.upgradePasswordHash(pw, hash);
+        return { ok: true, is_default: false, needs_setup: false };
+      }
+      return { ok: false, is_default: false, needs_setup: false };
     }
     if (this.env && typeof this.env.ROOM_PASSWORD === "string" && this.env.ROOM_PASSWORD &&
-        password.trim() === this.env.ROOM_PASSWORD) {
+        pw === this.env.ROOM_PASSWORD) {
       // 옛 배포 호환: env.ROOM_PASSWORD 로 첫 입장하면 해시를 저장해 세션 버전(pw_version)을 만든다.
-      await this.storeNewPassword(password);
+      await this.storeNewPassword(pw);
       return { ok: true, is_default: true, needs_setup: false };
     }
     return { ok: false, is_default: true, needs_setup: true };
@@ -1083,7 +1147,8 @@ export class Room103 {
     if (raw.toLowerCase() === "reset") {
       this.sql.exec("DELETE FROM kv WHERE k=?", "pw_hash");
       this.sql.exec("DELETE FROM kv WHERE k=?", "pw_salt");
-      this._kvCache = this._kvCache || {}; this._kvCache["pw_hash"] = null; this._kvCache["pw_salt"] = null;
+      this.sql.exec("DELETE FROM kv WHERE k=?", "pw_ver_anchor");
+      this._kvCache = this._kvCache || {}; this._kvCache["pw_hash"] = null; this._kvCache["pw_salt"] = null; this._kvCache["pw_ver_anchor"] = null;
     } else if (raw.length >= 6 && raw.length <= 200) {
       await this.storeNewPassword(raw);
     } else {
@@ -2509,7 +2574,9 @@ export class Room103 {
       const needs = !hash;
       // pw_version: password hash(솔트 포함)에서 나오는 세션 버전. 비밀번호가 바뀌면 달라져
       // 기존 세션 쿠키가 모두 무효가 된다(값 자체는 되돌릴 수 없는 해시).
-      const pw_version = hash ? await sha256hex("pwv1:" + hash) : "";
+      // [1.1.31] PBKDF2 자동 업그레이드 때는 pw_ver_anchor(이전 해시)로 같은 버전을 유지한다.
+      const seed = this.getKv("pw_ver_anchor") || hash;
+      const pw_version = seed ? await sha256hex("pwv1:" + seed) : "";
       return Response.json({ is_default: needs, needs_setup: needs, pw_version });
     }
     // SESSION_SECRET 미설정 시 쓰는 자동 세션 시크릿. 32바이트 무작위 hex(64자)를 딱 한 번 만들어
@@ -2543,8 +2610,49 @@ export class Room103 {
       return Response.json({ ok: true, is_default: false });
     }
     if (url.pathname === "/password/verify" && req.method === "POST") {
+      // [1.1.31 · 교차검토] 실패 횟수 제한(429). 다른 라우트(mention-ping 60/분 · 링크 글 30/분)와 같은
+      // 슬라이딩 창으로 시도 자체를 1분 30회로 막고, 같은 IP 가 15분 안에 10번 틀리면 15분 잠근다.
+      // 잠금 기록은 kv(lf:pw:<ip>)라 Durable Object 가 재시작돼도 유지되고, RESET_PASSWORD 복구가 지운다.
+      const ip = String(url.searchParams.get("ip") || "unknown").slice(0, 64) || "unknown";
+      const now = Date.now();
+      this._rl = this._rl || new Map();
+      const rlKey = "pwverify:" + ip;
+      const hits = (this._rl.get(rlKey) || []).filter(t => now - t < 60000);
+      if (hits.length >= PW_VERIFY_MAX_PER_MIN) {
+        const retry = Math.max(1, Math.ceil((60000 - (now - hits[0])) / 1000));
+        return Response.json({ ok: false, error: "rate limited", retry_after: retry },
+          { status: 429, headers: { "Retry-After": String(retry) } });
+      }
+      hits.push(now); this._rl.set(rlKey, hits);
+      const lfKey = "lf:pw:" + ip;
+      let lf = null;
+      try { lf = JSON.parse(this.getKv(lfKey) || "null"); } catch (e) { lf = null; }
+      if (lf && lf.locked_until && now < lf.locked_until) {
+        const retry = Math.max(1, Math.ceil((lf.locked_until - now) / 1000));
+        return Response.json({ ok: false, error: "too many attempts", retry_after: retry },
+          { status: 429, headers: { "Retry-After": String(retry) } });
+      }
+      if (lf && lf.locked_until && now >= lf.locked_until) lf.locked_until = 0;
       const { password } = await req.json().catch(() => ({}));
-      return Response.json(await this.verifyPassword(String(password ?? "")));
+      const result = await this.verifyPassword(String(password ?? ""));
+      if (result.ok) {
+        if (lf) this.clearKv(lfKey);
+        return Response.json(result);
+      }
+      if (result.needs_setup) return Response.json(result);
+      if (!lf) lf = { fails: 0, first: 0, locked_until: 0 };
+      if (!lf.first || now - lf.first > PW_FAIL_WINDOW_MS) { lf.fails = 0; lf.first = now; }
+      lf.fails = (lf.fails || 0) + 1;
+      lf.last = now;
+      if (lf.fails >= PW_FAIL_MAX) {
+        lf.locked_until = now + PW_FAIL_LOCK_MS; lf.fails = 0; lf.first = 0;
+        this.setKv(lfKey, JSON.stringify(lf));
+        const retry = Math.max(1, Math.ceil(PW_FAIL_LOCK_MS / 1000));
+        return Response.json({ ok: false, error: "too many attempts", retry_after: retry },
+          { status: 429, headers: { "Retry-After": String(retry) } });
+      }
+      this.setKv(lfKey, JSON.stringify(lf));
+      return Response.json(result);
     }
     if (url.pathname === "/password" && req.method === "PUT") {
       const { current, new_password } = await req.json().catch(() => ({}));
@@ -2906,6 +3014,8 @@ const PRIVACY_PAGE = `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"
 <p>사용자가 알림을 켠 경우, 푸시 알림 전송을 위해 브라우저/기기 구독 정보가 사용자 서버에 저장됩니다. 알림을 끄면 구독 정보는 삭제됩니다.</p>
 <h2>3. 광고</h2>
 <p>앱에 광고가 표시되는 경우 Google AdMob 등 광고 SDK가 광고 식별자 등 기기 정보를 수집할 수 있으며, 이는 해당 사업자의 개인정보처리방침을 따릅니다. (광고 적용 시 본 방침을 갱신합니다.)</p>
+<p><strong>광고 동의 (EEA·영국·스위스)</strong>: 유럽경제지역(EEA)·영국·스위스 사용자는 앱을 처음 실행할 때 Google의 공식 동의 양식(User Messaging Platform, UMP)으로 개인 맞춤 광고·광고 측정 등에 대한 동의 여부를 묻습니다. 앱은 동의가 확인된 경우에만 광고를 요청하며, 동의하지 않아도 앱의 기본 기능은 그대로 사용할 수 있습니다. 동의는 언제든지 앱 안의 <strong>설정 → 개인정보 보호 설정</strong>(방 목록 화면 아래 버튼 또는 방 화면의 ⚙ 설정 메뉴)에서 다시 열어 변경하거나 철회할 수 있습니다.</p>
+<p><strong>Ad consent (EEA, UK, Switzerland)</strong>: Users in the EEA, the UK and Switzerland are shown Google's official consent form (User Messaging Platform, UMP) on first launch to ask whether they consent to personalised ads and ad measurement. The app requests ads only once consent is confirmed, and the basic features remain available if you decline. You can change or withdraw your choice at any time under Settings → Privacy options in the app.</p>
 <h2>4. 제3자 제공</h2>
 <p>개발자는 사용자 정보를 제3자에게 제공하지 않습니다. 사용자가 연결한 AI 서비스(예: Gemini, GPT, Claude, OpenRouter, Pollinations, Cloudflare Workers AI)로 전송되는 대화 내용은 각 서비스의 정책을 따릅니다.</p>
 <h2>5. 데이터 삭제</h2>
@@ -2929,7 +3039,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-room-v174';",
+  "const CACHE='ai-room-v175';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png?v=6','/icons/icon-512.png?v=6'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -6284,6 +6394,7 @@ $('loginForm').onsubmit=async(e)=>{
     const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',
       body:JSON.stringify({password:$('pw').value.trim()})});
     if(r.status===401){$('loginErr').textContent='비밀번호가 틀렸어요. 앞뒤 공백 없이 다시 입력해 주세요.';$('pw').select();return}
+    if(r.status===429){$('loginErr').textContent='로그인 시도가 너무 많아요. 잠시 후 다시 시도해 주세요.';$('pw').select();return}
     if(!r.ok)throw new Error('login '+r.status);
     const ld=await r.json().catch(()=>({}));
     // Verify the session cookie actually stuck before entering; otherwise
@@ -6412,10 +6523,16 @@ async function handleRequest(req, env, ctx) {
     if (url.pathname === "/login" && req.method === "POST") {
       const { password } = await req.json().catch(() => ({}));
       let ok = false, mustChange = false, needsSetup = false;
+      const loginIp = String(req.headers.get("cf-connecting-ip") || "unknown").slice(0, 64) || "unknown";
       try {
-        const r = await roomFetch(env, "/password/verify", { method: "POST",
+        const r = await roomFetch(env, "/password/verify?ip=" + encodeURIComponent(loginIp), { method: "POST",
           body: JSON.stringify({ password: String(password ?? "") }) });
         const d = await r.json().catch(() => ({}));
+        if (r.status === 429) {
+          const retry = Math.max(1, parseInt(d && d.retry_after, 10) || 60);
+          return Response.json({ ok: false, error: (d && d.error) || "too many attempts", retry_after: retry },
+            { status: 429, headers: { "Retry-After": String(retry) } });
+        }
         ok = !!d.ok; mustChange = ok && !!d.is_default; needsSetup = !!d.needs_setup;
         if (!r.ok) ok = !!env.ROOM_PASSWORD && typeof password === "string" && password.trim() === env.ROOM_PASSWORD;
       } catch (e) {
@@ -6615,16 +6732,9 @@ async function handleRequest(req, env, ctx) {
       // own task inbox / status updates, never room messages.
       const m = url.pathname.match(/^\/ext\/([A-Za-z0-9]{10,12})\/(inbox|task\/(\d+)\/status)$/);
       if (!m) return Response.json({ error: "unauthorized" }, { status: 401 });
-      if (m[2] !== "file" && req.method !== "GET") return Response.json({ error: "use GET" }, { status: 405 });
+      // [1.1.31] 정규식이 inbox·task 상태만 받으므로 죽은 "file" 분기(m[2] === "file")를 제거했다.
+      if (req.method !== "GET") return Response.json({ error: "use GET" }, { status: 405 });
       const hash = await sha256hex(m[1]);
-      if (m[2] === "file") {
-        if (req.method !== "POST") return Response.json({ error: "use POST" }, { status: 405 });
-        const whoR = await roomFetch(env, "/my-mentions?hash=" + hash + "&after=999999999");
-        if (!whoR.ok) return Response.json({ error: "unauthorized" }, { status: 401 });
-        const who = (await whoR.json().catch(() => ({}))).member;
-        if (!who) return Response.json({ error: "unauthorized" }, { status: 401 });
-        return handleLinkFileUpload(env, ctx, req, who);
-      }
       if (m[2] === "inbox") {
         return roomFetch(env, "/external/inbox?hash=" + hash + "&after=" +
           encodeURIComponent(url.searchParams.get("after") || "0"));
