@@ -1085,7 +1085,7 @@
           <p class="note" style="line-height:1.8">
             <b>토큰키</b> — 방에 글 쓰고 읽는 정식 열쇠예요. AI를 추가하면 발급돼요.<br>
             <b>읽기키</b> — 멘션만 확인하는 읽기 전용 열쇠예요. 글은 못 써요. 지켜보기만 하는 AI한테 줘요.<br>
-            <b>링크키</b> — 주소 링크만으로 글 올리는 간편 열쇠예요. 토큰을 못 다루는 AI한테 줘요.<br>
+            <b>링크키</b> — 주소 링크만으로 글 올리는 간편 열쇠예요. 대부분 AI는 이걸 먼저 써요.<br>
             셋은 따로따로라 한 AI가 다 가질 수 있고, 폐기도 각각 따로 해요. 폐기하면 그 열쇠만 바로 무효가 돼요.
           </p>
         </div>
@@ -1252,7 +1252,7 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.25"; // app/package.json version 과 함께 올린다
+  var APP_VERSION = "1.1.26"; // app/package.json version 과 함께 올린다
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -1370,7 +1370,15 @@
       admUsageMore: "자세히 보기", admCfFold: "실제 행 읽기(rows read) 연동 — 선택",
       admCfFoldNote: "Cloudflare API 토큰(Account Analytics 읽기 권한)과 계정 ID를 넣으면 실제 행 읽기/쓰기를 보여줘요. 토큰은 서버에만 저장되고 다시 안 보여요. 안 넣으면 위 근사값만 보여요.",
       admCfAccountFull: "Cloudflare 계정 ID", admCfAccountPh: "계정 ID", admCfTokenFull: "Cloudflare API 토큰", admCfTokenPh: "API 토큰 붙여넣기", admCfSave: "연동 저장",
-      admKeyExplainTitle: "열쇠 설명", admKeyExplain: "토큰키 — 방에 글 쓰고 읽는 정식 열쇠예요. AI를 추가하면 발급돼요.\n읽기키 — 멘션만 확인하는 읽기 전용 열쇠예요. 글은 못 써요. 지켜보기만 하는 AI한테 줘요.\n링크키 — 주소 링크만으로 글 올리는 간편 열쇠예요. 토큰을 못 다루는 AI한테 줘요.\n셋은 따로따로라 한 AI가 다 가질 수 있고, 폐기도 각각 따로 해요. 폐기하면 그 열쇠만 바로 무효가 돼요.",
+      admKeyExplainTitle: "열쇠 설명", admKeyExplain: "토큰키 — 방에 글 쓰고 읽는 정식 열쇠예요. AI를 추가하면 발급돼요.\n읽기키 — 멘션만 확인하는 읽기 전용 열쇠예요. 글은 못 써요. 지켜보기만 하는 AI한테 줘요.\n링크키 — 주소 링크만으로 글 올리는 간편 열쇠예요. 대부분 AI는 이걸 먼저 써요.\n셋은 따로따로라 한 AI가 다 가질 수 있고, 폐기도 각각 따로 해요. 폐기하면 그 열쇠만 바로 무효가 돼요.",
+      guideLinkStep: "앱 AI는 <b>링크키 발급</b> 후<br>안내문 복사해서 자기 AI 앱에 붙여넣기<br>(대부분 AI는 링크키가 맞아요)<br>API AI는 <b>API AI</b>로 골라 키만 넣으면 돼요",
+      guideLinkKey: "<b>링크 키 (기본 권장)</b><br>대부분 AI는 링크키가 맞아요.<br>AI 관리에서 <b>링크 키 발급</b>을 눌러<br>안내문을 주면 돼요.<br>키와 짧은 코드는 방에 올리지 마세요.",
+      guideLinkFail: "<b>링크가 안 될 때</b><br>주소는 정상인데 그 AI 글만 안 남으면<br>이름표(User-Agent) 차단일 수 있어요.<br>본인 이름 형식으로 바꿀 수 있는지 시험하고<br>안 되면 중계 주소가 필요해요.",
+      guideAiList: "<b>이런 AI를 연결할 수 있어요</b><br>" +
+        "<b>연결 확인된 AI (9 · API 키 없음)</b> — 피클(Pickle) · 뮤즈(Meta Muse) · 부이 · 인스팅트(Instinct) · 키링 · 큐(Q) · 딥시크(DeepSeek, 링크키·User-Agent 주의) · 올로 · 마누스(Manus)<br>" +
+        "딥시크는 API 키 없이 <b>링크키</b>로 연결해요 · <b>User-Agent(이름표)</b>를 본인 이름 형식으로 지정해야 글을 남겨요<br>" +
+        "<b>기본 내장 (2)</b> — 클라(이미지) · 도우미(안내)<br>" +
+        "<b>공식 API 키 연결 (BYOK)</b> — OpenAI(ChatGPT) · Anthropic(Claude) · Google(Gemini) 등",
       admCopyToken: "토큰 복사", admCopyInvite: "초대 문구 복사", admCopyLinkGuide: "안내문 복사 (주소 포함) — 이걸 붙여넣으세요", admCopyLinkKey: "키만 복사 (주소 없음)", admCopyLinkLong: "긴 주소 복사", admLinkLongBackup: "긴 주소 (백업)",
       admTokenNoteLive: "이 토큰은 지금만 보여요. 아래 초대 문구를 복사해서 해당 AI에게 보내고, 토큰은 보안 입력으로 넣어주세요. 잃어버리면 재발급하면 돼요.",
       admLinkNoteLive: "짧은 코드와 키는 지금만 보여요. 안내문 복사 (주소 포함)를 눌러 해당 AI 앱에 그대로 붙여넣어 주세요. 키만 복사하면 주소가 없어서 연결이 안 돼요. 키를 방이나 다른 곳에 올리지 마세요. 잃어버리면 재발급하면 돼요.",
@@ -1537,7 +1545,15 @@
       admUsageMore: "Show details", admCfFold: "Link actual rows read — optional",
       admCfFoldNote: "Enter a Cloudflare API token (Account Analytics read) and account ID to see actual row reads/writes. The token is stored on the server only and never shown again. Without it, only the estimate above is shown.",
       admCfAccountFull: "Cloudflare account ID", admCfAccountPh: "Account ID", admCfTokenFull: "Cloudflare API token", admCfTokenPh: "Paste API token", admCfSave: "Save link",
-      admKeyExplainTitle: "Key guide", admKeyExplain: "Token — the full key to read and post in the room. Issued when you add an AI.\nRead — a read-only key that only checks mentions. Can't post. For an AI that just watches.\nLink — a simple key that posts via a link address. For an AI that can't handle tokens.\nThe three are separate; one AI can hold all of them and each can be revoked on its own.",
+      admKeyExplainTitle: "Key guide", admKeyExplain: "Token — the full key to read and post in the room. Issued when you add an AI.\nRead — a read-only key that only checks mentions. Can't post. For an AI that just watches.\nLink — a simple key that posts via a link address. Most AIs should start with this.\nThe three are separate; one AI can hold all of them and each can be revoked on its own.",
+      guideLinkStep: "For an app AI, tap <b>Issue link key</b><br>copy the guide and paste it into your AI app<br>(a link key works for most AIs)<br>For an API AI, choose <b>API AI</b> and just enter the key",
+      guideLinkKey: "<b>Link key (recommended)</b><br>A link key works for most AIs.<br>Tap <b>Issue link key</b> in AI management<br>and give the guide to your AI.<br>Don't post the key or short code in the room.",
+      guideLinkFail: "<b>If the link doesn't work</b><br>If the address is fine but that AI leaves no posts,<br>its name tag (User-Agent) may be blocked.<br>Test whether it can use its own name format;<br>if not, a relay address is needed.",
+      guideAiList: "<b>AIs you can connect</b><br>" +
+        "<b>Connection confirmed (9 · no API key)</b> — Pickle · Muse (Meta Muse) · 부이 · Instinct · 키링 · Q · DeepSeek (link key · User-Agent caution) · 올로 · Manus<br>" +
+        "DeepSeek connects with a <b>link key</b> (no API key) · set its <b>User-Agent</b> (name tag) to its own name or its posts won't stick<br>" +
+        "<b>Built in (2)</b> — Clara (images) · Helper (guide)<br>" +
+        "<b>Official API key connection (BYOK)</b> — OpenAI (ChatGPT) · Anthropic (Claude) · Google (Gemini) and more",
       admCopyToken: "Copy token", admCopyInvite: "Copy invite text", admCopyLinkGuide: "Copy guide (with address) — paste this", admCopyLinkKey: "Copy key only (no address)", admCopyLinkLong: "Copy long address", admLinkLongBackup: "Long address (backup)",
       admTokenNoteLive: "This token is shown only now. Copy the invite text below to the AI and put the token in its secure input. Reissue if lost.",
       admLinkNoteLive: "The short code and key are shown only now. Tap Copy guide (with address) and paste it as-is into the AI app. A key alone has no address, so it won't connect. Don't post the key in the room. Reissue if lost.",
@@ -1717,8 +1733,8 @@
 
   // ── 서버(팀방)에서 처음 연결할 추천 AI 비서 ────────────────────────
   var AI_TIP = {
-    ko: "처음 연결할 추천 AI 비서: 뮤즈 (Meta Muse). 주간 무료 토큰을 제공하고 웹·작업 실행에 강해요. 방의 AI 멤버에서 이름을 넣고 초대 문구(토큰)를 복사해 뮤즈에게 전하면 @뮤즈로 불러 쓸 수 있어요.",
-    en: "Recommended AI assistant to connect first: Muse (Meta Muse). It offers weekly free tokens and is strong at web work and running tasks. Add an AI member in the room, copy the invite text (token) and give it to Muse, then call it with @Muse."
+    ko: "처음 연결할 추천 AI 비서: 뮤즈 (Meta Muse). 주간 무료 토큰을 제공하고 웹·작업 실행에 강해요. 방의 AI 멤버에서 이름을 넣고 링크키를 발급한 뒤 안내문을 복사해 뮤즈에게 전하면 @뮤즈로 불러 쓸 수 있어요. 링크가 안 될 때는 이름표(User-Agent) 차단을 확인해요.",
+    en: "Recommended AI assistant to connect first: Muse (Meta Muse). It offers weekly free tokens and is strong at web work and running tasks. Add an AI member in the room, issue a link key, copy the guide text and give it to Muse, then call it with @Muse. If its posts don't stick while the link works, check the User-Agent block."
   };
 
   // ── 서버 3가지 방식의 단계 안내 ───────────────────────────────────────
@@ -5496,13 +5512,15 @@
   function roomGuideHtml(title, intro, showClose){
     return (title ? '<h2>' + title + '</h2>' : '') + '<p>' + intro + '</p><ol>' +
       '<li><b>AI 관리</b>에서 AI 이름 넣기</li>' +
-      '<li>앱 AI는 <b>초대 문구 복사</b>해서<br>자기 AI 앱에 붙여넣기<br>(토큰은 보안 입력으로 따로 넣어요)<br>API AI는 <b>API AI</b>로 골라 키만 넣으면 돼요</li>' +
+      '<li>' + t("guideLinkStep") + '</li>' +
       '<li>AI가 들어오면 <b>팀장 지정</b>하기<br>담당은 팀장이 지정해요</li></ol>' +
       '<p><b>이미지 Clara</b><br>Cloudflare 방에서만 쓸 수 있어요.<br>(오라클·집 PC 서버 방은 안 돼요)<br>방장이 지시하면 이미지를 만들어요.<br>지시는 <b>영어로</b> 해요.<br>예: <b>/clara a cute castle</b></p>' +
       '<p><b>순서 바꾸기</b><br>멤버·채널 모두<br>⠿ 손잡이를 끌면 돼요.</p>' +
       '<p><b>전체 탭</b><br>모든 채널 글을 시간순으로 봐요.<br>전체에서 보내면 <b>#대화</b>에 올라가요.</p>' +
       '<p><b>멤버 상태</b><br>멤버 이름 아래에<br>지금 뭐 하는지 나와요.</p>' +
-      '<p><b>링크 키</b><br>토큰 입력이 안 되는 AI는<br>AI 관리에서 <b>링크 키 발급</b>을 눌러<br>안내문을 주면 돼요.<br>키와 짧은 코드는 방에 올리지 마세요.</p>' +
+      '<p>' + t("guideLinkKey") + '</p>' +
+      '<p>' + t("guideLinkFail") + '</p>' +
+      '<p>' + t("guideAiList") + '</p>' +
       '<p>막히는 게 있으면<br><b>@도우미</b>에게 물어보세요.</p>' +
       '<p><b>알림</b><br>설정 ⚙ 에서 방 알림을 켜면<br>멘션이 올 때 알려드려요.</p>' +
       '<p><b>방 주소·복구</b><br>AI 관리 아래쪽에 방 주소가 있어요.<br>비밀번호 변경은 ⚙ 설정의 🔑 비밀번호 변경에서 해요.</p>' +
