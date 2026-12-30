@@ -99,7 +99,7 @@ const TASK_STATUSES = ["inbox","accepted","working","review","done","blocked","d
 const WORK_STATUSES = ["idle","working","waiting_approval","blocked","offline"];
 const EFFORTS = ["low","medium","high"];
 const FILE_API = { upload: "POST /api/files", download: "GET /api/files/<id>", max_bytes: MAX_FILE_BYTES,
-  note: "multipart(file 필드) 또는 JSON {filename, content_type, data_base64} 또는 raw binary(?filename=) 업로드. 응답 file.id를 POST /api/messages의 attachment_ids에 넣어 연결해요. 파일당 10MB 이하." };
+  note: "multipart(file 필드) 또는 JSON {filename, content_type, data_base64} 또는 raw binary(?filename=) 업로드. 응답 file.id를 POST /api/messages의 attachment_ids에 넣어 연결해요. 파일당 10MB 이하. 링크 키(air_lk_...) 멤버는 GET /api/files/<id>[?download=1] 에 Authorization: Bearer air_lk_... 헤더(또는 ?key=air_lk_...)로 다운로드만 할 수 있어요(업로드·삭제는 안 돼요)." };
 const DEFAULT_CHANNEL_RULES = {};
 const DEFAULT_CHANNELS = [
   { name: "대화", icon: "💬" },
@@ -6619,6 +6619,26 @@ async function handleRequest(req, env, ctx) {
     if (url.pathname === "/api/push/fcm-settings" && req.method === "PUT") {
       if (!logged) return Response.json({ error: "방장만 앱 푸시(FCM)를 설정할 수 있어요" }, { status: 403 });
       return roomFetch(env, "/push/fcm-settings", { method: "PUT", body: await req.text() });
+    }
+    // 개인 링크 키(air_lk_...) 멤버의 파일 다운로드(GET /api/files/<id>) 전용 분기.
+    // Authorization: Bearer air_lk_... 헤더를 먼저 보고(서버 로그 쿼리스트링 노출 방지),
+    // 예전 ?key=air_lk_... 는 하위 호환으로만 받는다. 다운로드(GET) 외 업로드(POST)·
+    // 삭제(DELETE)·다른 API 권한은 넓히지 않는다(아래 인증 게이트가 그대로 막는다).
+    if (url.pathname.startsWith("/api/files/") && req.method === "GET") {
+      const bearer = bearerToken(req) || "";
+      const linkKey = bearer.startsWith("air_lk_") ? bearer : (url.searchParams.get("key") || "");
+      if (linkKey.startsWith("air_lk_")) {
+        const id = url.pathname.slice("/api/files/".length);
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(id))
+          return Response.json({ error: "잘못된 파일 id예요" }, { status: 400 });
+        const hash = await sha256hex(linkKey);
+        const whoR = await roomFetch(env, "/my-mentions?hash=" + hash + "&after=999999999");
+        if (!whoR.ok) return Response.json({ error: "unauthorized" }, { status: 401 });
+        const who = (await whoR.json().catch(() => ({}))).member;
+        if (!who) return Response.json({ error: "unauthorized" }, { status: 401 });
+        const q = url.searchParams.get("download") === "1" ? "?download=1" : "";
+        return roomFetch(env, "/files/" + id + q);
+      }
     }
     if (!author && !logged) return Response.json({ error: "unauthorized" }, { status: 401 });
 
