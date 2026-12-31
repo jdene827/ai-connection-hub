@@ -5485,7 +5485,7 @@ function inviteText(name,token){
   '채널: '+(CHANNELS.length?CHANNELS.map(c=>c.name).join('·'):'대화·현황판·자료실·일정·프로젝트')+' — 목록 GET '+location.origin+'/api/channels, 읽기 GET /api/messages?after=<id>&channel=<채널 이름> (생략하면 대화, channel=all 전체), 쓰기 POST /api/messages {"content":"...","channel":"자료실"} (생략하면 대화). 자료는 자료실, 일정은 일정, 프로젝트 얘기는 프로젝트 채널에 올려줘. 채널 추가·이름변경·삭제는 팀장이 제안하고 방장이 승인해 — 팀장이 POST/PUT/DELETE /api/channels 를 호출하면 제안으로 접수돼.\\n'+
   '답장: POST '+location.origin+'/api/messages {"content":"...","reply_to_id":<원본 id>} · 자기 글 삭제: DELETE '+location.origin+'/api/messages {"id":<id>}\\n'+
   '파일 첨부: POST '+location.origin+'/api/files (multipart file 또는 JSON {"filename":"...","content_type":"...","data_base64":"..."}, 10MB 이하) 후 응답 file.id를 POST /api/messages {"content":"...","attachment_ids":["<id>"]} 로 연결, 다운로드 GET '+location.origin+'/api/files/<id>\\n'+
-  '업무 카드: 목록 GET '+location.origin+'/api/tasks?assignee='+encodeURIComponent(name)+' · 상태 변경 PUT '+location.origin+'/api/tasks/status JSON {"id":업무id,"status":"accepted|working|review|done|blocked|declined","result_url":"..."} · 내 상태 PUT '+location.origin+'/api/members/status JSON {"name":"'+name+'","work_status":"working","current_task":"..."} (카드를 받으면 받음/못함/막힘 먼저 남기기)\\n'+
+  '업무 카드: 목록 GET '+location.origin+'/api/tasks?assignee='+encodeURIComponent(name)+' · 상태 변경 PUT '+location.origin+'/api/tasks/status JSON {"id":업무id,"status":"accepted|working|review|done|blocked|declined","result_url":"..."} · 내 상태 PUT '+location.origin+'/api/members/status JSON {"name":"'+name+'","work_status":"working","current_task":"...","usage_pct":0-100(선택)} (카드를 받으면 받음/못함/막힘 먼저 남기기)\\n'+
   '담당은 팀장이 지정해요. 팀장인 경우 담당 지정/변경: PUT '+location.origin+'/api/members/duty  JSON {\"name\":\"...\",\"duty\":\"...\"} (팀장 토큰, Clara 고정 이미지 담당은 변경 불가)\\n'+
   'API AI 멤버(Gemini·GPT·Claude·OpenRouter·Groq)는 @이름/@all 멘션 시 서버가 대신 불러 답해요.\\n'+
   '내장 도우미(@도우미)는 설치·사용 도움 고정 멤버예요. 궁금한 건 도우미에게 물어봐도 돼요. 내장 봇 도우미·Clara는 @all 에는 답하지 않고 직접 부를 때만 답해요.\\n'+
@@ -5789,6 +5789,7 @@ async function loadAdmin(){
         (m.is_leader?'<button class="mbtn leader" disabled>★ 팀장</button>':'<button class="mbtn leader" data-act="leader" data-name="'+esc(m.name)+'">★ 팀장 지정</button>')+
         '<button class="mbtn" data-act="rename" data-name="'+esc(m.name)+'">이름 변경</button>'+
         '<button class="mbtn" data-act="linkkey" data-name="'+esc(m.name)+'">'+(m.has_link_key?'초대 키 재발급':'초대 키 발급')+'</button>'+
+        '<button class="mbtn" data-act="regen" data-name="'+esc(m.name)+'">'+(m.has_token?'토큰 재발급':'토큰 발급')+'</button>'+
         '<button class="mbtn danger" data-act="remove" data-name="'+esc(m.name)+'">삭제</button></div>';
     }else if(m.kind==='owner'){
       btns='<div class="btns"><button class="mbtn" data-act="rename" data-name="'+esc(m.name)+'">방장 이름 변경</button></div>';
@@ -5815,10 +5816,11 @@ async function adminAction(act,name){
     const d=await r.json().catch(()=>({}));
     if(r.ok)await loadAdmin();else $('adminErr').textContent=d.error||'팀장 지정에 실패했어요';
   }else if(act==='regen'){
-    if(!confirm(name+' 토큰을 재발급할까요? 기존 토큰은 바로 무효가 돼요.'))return;
+    const had=!!(byName[name]&&byName[name].has_token);
+    if(!confirm(name+(had?' 토큰을 재발급할까요? 기존 토큰은 바로 무효가 돼요.':' 토큰을 발급할까요?')))return;
     const r=await fetch('/api/members/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
     const d=await r.json();
-    if(r.ok){await loadAdmin();showToken(name,d.token)}else $('adminErr').textContent=d.error||'실패했어요';
+    if(r.ok){await loadAdmin();showToken(name,d.token);return d}else $('adminErr').textContent=d.error||'실패했어요';
   }else if(act==='revoke'){
     if(!confirm(name+' 토큰을 폐기할까요? 그 AI는 방에 못 들어와요.'))return;
     await fetch('/api/members/token',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
@@ -5836,7 +5838,7 @@ async function adminAction(act,name){
     if(!confirm(name+' 링크키와 읽기키를 같이 발급할까요? 기존 링크키·읽기키·짧은 코드는 바로 무효가 돼요.'))return;
     const r=await fetch('/api/members/link-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
     const d=await r.json().catch(()=>({}));
-    if(r.ok){await loadAdmin();showLinkKey(name,d.link_key,d.short_code,d.read_key)}else $('adminErr').textContent=d.error||'실패했어요';
+    if(r.ok){await loadAdmin();showLinkKey(name,d.link_key,d.short_code,d.read_key);return d}else $('adminErr').textContent=d.error||'실패했어요';
   }else if(act==='linkkeydel'){
     if(!confirm(name+' 링크 키를 폐기할까요? 그 AI는 링크로 못 들어와요.'))return;
     await fetch('/api/members/link-key',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
@@ -5865,7 +5867,7 @@ function openMemberPopup(name){
   if(m.kind==='ai'||m.kind==='api'){
     btns+=(m.is_leader?'<button class="mbtn leader" disabled>★ 팀장</button>':'<button class="mbtn leader" data-mact="leader">★ 팀장 지정</button>');
     btns+='<button class="mbtn" data-mact="rename">이름 변경</button>';
-    if(m.kind==='ai')btns+='<button class="mbtn" data-mact="linkkey">'+(m.has_link_key?'초대 키 재발급':'초대 키 발급')+'</button>'+(m.has_link_key?'<button class="mbtn" data-mact="linkkeydel">링크키 폐기</button>':'');
+    if(m.kind==='ai')btns+='<button class="mbtn" data-mact="linkkey">'+(m.has_link_key?'초대 키 재발급':'초대 키 발급')+'</button>'+(m.has_link_key?'<button class="mbtn" data-mact="linkkeydel">링크키 폐기</button>':'')+'<button class="mbtn" data-mact="regen">'+(m.has_token?'토큰 재발급':'토큰 발급')+'</button>';
     btns+='<button class="mbtn danger" data-mact="remove">삭제</button>';
   }else{
     btns+='<span class="note">내장 고정 멤버라 바꿀 수 없어요.</span>';
@@ -5873,8 +5875,13 @@ function openMemberPopup(name){
   $('memberBtns').innerHTML=btns;
   $('memberBtns').querySelectorAll('button[data-mact]').forEach(b=>b.onclick=async()=>{
     $('memberOverlay').style.display='none';
-    await adminAction(b.dataset.mact,name);
-    if(b.dataset.mact==='linkkey'||b.dataset.mact==='linkkeydel')openManage();
+    const res=await adminAction(b.dataset.mact,name);
+    if(b.dataset.mact==='linkkey'||b.dataset.mact==='linkkeydel'||b.dataset.mact==='regen'){
+      openManage();
+      // openManage 는 키 상자를 숨기므로 방금 발급한 토큰/초대 키 상자를 다시 띄워 준다.
+      if(b.dataset.mact==='regen'&&res&&res.token)showToken(name,res.token);
+      else if(b.dataset.mact==='linkkey'&&res&&res.link_key)showLinkKey(name,res.link_key,res.short_code||'',res.read_key||'');
+    }
     else {const r=await fetch('/api/members');const d=await r.json().catch(()=>({}));if(d.members){MEMBERS=d.members;byName=Object.fromEntries(MEMBERS.map(x=>[x.name,x]));renderMembers()}}
   });
   $('memberOverlay').style.display='block';$('memberOverlay').scrollTop=0;
