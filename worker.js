@@ -3624,8 +3624,8 @@ header>button{flex-shrink:0}
 .st-work{color:#4ade80}.st-wait{color:#fbbf24}.st-idle{color:#9ca3af}.st-off{color:#6b7280}
 .member .rl .presence{margin-left:0}
 .lastSeen{font-size:11px;color:var(--muted);white-space:nowrap}
-.membersBig .chip .lastSeen{flex-basis:100%;line-height:1.4}
-.member .lastSeen{display:block}
+.membersBig .chip .lastSeen{flex-basis:100%;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+.member .lastSeen{display:block;white-space:normal;overflow-wrap:anywhere}
 .chip .presence{margin-left:0}
 /* member list alignment: uniform rows, one line per field, badges on baseline */
 .avatar{line-height:1}
