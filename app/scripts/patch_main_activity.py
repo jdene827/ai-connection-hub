@@ -45,15 +45,22 @@ CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들�
      테스트 단위. 전면(interstitial)은 등록된 AdMob 단위가 없어 운영 빌드에서는 비활성
      (no_unit)이고, 화면에 전면 광고를 쓰는 곳도 아직 없다(브리지만 제공).
    * **FCM 푸시**: FirebaseMessaging 으로 토큰을 읽어(브리지 getPushToken·onPushToken)
-     웹 화면이 기존 `/api/push/register` 로 방 서버에 등록한다. Android 13+ 알림 권한
-     (POST_NOTIFICATIONS)은 브리지 requestPushPermission() 으로 요청한다. 알림 탭으로 앱이
-     열리면 intent extras(channel_id·message_id·type·room_hint·url)를 읽어
-     getPendingPushTap()·onPushTap 으로 넘겨 그 채널을 연다. google-services.json 이 없는
-     빌드는 FirebaseApp 이 없어 자동으로 꺼진다(fcm:false, 앱은 정상 동작).
+     웹 화면이 기존 `/api/push/register` 로 방 서버에 등록한다. 1.1.36 교차검토(F3):
+     getPushToken 은 **캐시된 토큰만 즉시 반환**(없으면 token:"")하고, 새 토큰은 비동기
+     fetchPushTokenAsync() → onPushToken 콜백으로만 전달한다(첫 실행 4초 멈춤 해소).
+     Android 13+ 알림 권한(POST_NOTIFICATIONS)은 브리지 requestPushPermission() 으로 요청한다.
+     알림 탭으로 앱이 열리면 intent extras(message_id 우선, 없으면 google.message_id,
+     channel_id·type·room_hint·url)를 읽어 getPendingPushTap()·onPushTap 으로 넘겨 그 채널을
+     연다. google-services.json 이 없는 빌드는 FirebaseApp 이 없어 자동으로 꺼진다
+     (fcm:false, 앱은 정상 동작).
    * **파일 저장/열기·공유**(1.1.28 을 AndroidBridge 로 이동): saveFile 은 Android 10+ 에서
      MediaStore.Downloads → Download/AIHub/<파일명>(권한 없음, IS_PENDING), 9 이하는 앱 전용
-     외부 Downloads 폴더. openFile 은 ACTION_VIEW + FLAG_GRANT_READ_URI_PERMISSION.
-     shareText 는 ACTION_SEND 선택창.
+     외부 Downloads 폴더에 쓰고 **FileProvider(content://) URI** 를 돌려준다(1.1.36 교차검토 F2:
+     Uri.fromFile 은 FileUriExposedException 때문에 쓰지 않는다). openFile 은 saveFile 이
+     돌려준 URI(최근 저장 목록 allowlist, 최대 32개)만 ACTION_VIEW +
+     FLAG_GRANT_READ_URI_PERMISSION 으로 연다 — 임의 URI 실행 차단. shareText 는 ACTION_SEND
+     선택창. FileProvider 는 Capacitor 템플릿의 `${applicationId}.fileprovider` 를 쓰고
+     res/xml/file_paths.xml 을 앱 다운로드 폴더만 가리키도록 다시 쓴다(patch_file_provider).
    * **오프라인 폴백**: 메인 프레임 로드 실패(onReceivedError·5xx onReceivedHttpError·
      SSL 오류)면 `https://localhost/index.html?code=..&error=..` 로 앱 내장 폴백 화면을
      띄운다(다시 시도 → 정식 주소로 이동). 그 화면에서는 브리지를 제거하고 배너를 숨긴다.
@@ -150,6 +157,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AlertDialog;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
+import androidx.core.content.FileProvider;
 import androidx.core.graphics.Insets;
 import androidx.core.view.OnApplyWindowInsetsListener;
 import androidx.core.view.ViewCompat;
@@ -205,6 +213,11 @@ __MARKER__
 // (isCanonicalPageBlocking). Other pages (the bundled offline fallback at https://localhost, any
 // external site) never get the object, and links to other sites are opened in the system browser.
 // Capacitor's own plugin bridge is injected only for the local app origin, never for this page.
+// Limit of the origin check (cross-review F1): isCanonicalPageBlocking reads WebView.getUrl(),
+// which is the MAIN FRAME url. It cannot tell which frame issued a JS call, so a third-party
+// iframe embedded in the page would pass it. That is blocked on the server side: the room HTML
+// is served with Content-Security-Policy "frame-src 'self'" (worker.js HTML_FRAME_HEADERS),
+// so no third-party iframe can load inside the page.
 public class MainActivity extends BridgeActivity {
 
     // "Exit the app?", "Exit", "Cancel" in Korean. Unicode-escaped to keep this file ASCII.
@@ -257,7 +270,9 @@ public class MainActivity extends BridgeActivity {
     // 1.1.36: AdMob state (direct SDK calls - the remote web page has no Capacitor plugin JS).
     private boolean mobileAdsInitStarted = false;
     private AdView bannerAdView = null;
-    private String pendingRewardedId = null;
+    // Volatile: the JS bridge thread checks it in showRewarded (one rewarded request at a time)
+    // while the UI thread sets and clears it.
+    private volatile String pendingRewardedId = null;
     private boolean rewardedCallbackDone = false;
     private String pendingInterstitialId = null;
     private boolean interstitialCallbackDone = false;
@@ -266,6 +281,29 @@ public class MainActivity extends BridgeActivity {
     private volatile String pushTokenCache = "";
     private volatile boolean pushTokenFetching = false;
     private volatile String pendingPushTap = null;
+
+    // 1.1.36 [cross-review]: URIs that AndroidBridge.saveFile produced (bounded, most recent 32).
+    // openFile only accepts these - an arbitrary URI handed in from JS is rejected.
+    private final java.util.LinkedHashSet<String> savedFileUris = new java.util.LinkedHashSet<String>();
+
+    private synchronized void rememberSavedUri(String uri) {
+        if (uri == null || uri.isEmpty()) {
+            return;
+        }
+        savedFileUris.add(uri);
+        while (savedFileUris.size() > 32) {
+            java.util.Iterator<String> it = savedFileUris.iterator();
+            if (!it.hasNext()) {
+                break;
+            }
+            it.next();
+            it.remove();
+        }
+    }
+
+    private synchronized boolean isSavedUri(String uri) {
+        return uri != null && savedFileUris.contains(uri);
+    }
 
     // 1.1.10 window insets (px). Updated by the OnApplyWindowInsetsListener on the root.
     private int statusBarTopPx = 0;
@@ -789,6 +827,11 @@ public class MainActivity extends BridgeActivity {
         if (requestId == null || requestId.isEmpty()) {
             return;
         }
+        // 1.1.36 [cross-review F4]: re-check on the UI thread (the pending request owns the
+        // single rewarded callback slot).
+        if (pendingRewardedId != null) {
+            return;
+        }
         if (!consentCanRequestAds) {
             deliverRewarded(requestId, false, "consent");
             return;
@@ -973,43 +1016,8 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    // Called from the Java bridge thread (never from the UI thread).
-    private String requestFcmToken(int waitSeconds) {
-        if (!firebaseAvailable()) {
-            return "";
-        }
-        String cached = pushTokenCache;
-        if (cached != null && !cached.isEmpty()) {
-            return cached;
-        }
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            return "";
-        }
-        try {
-            final CountDownLatch latch = new CountDownLatch(1);
-            final String[] out = new String[1];
-            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(new OnCompleteListener<String>() {
-                @Override
-                public void onComplete(Task<String> task) {
-                    try {
-                        if (task.isSuccessful() && task.getResult() != null) {
-                            out[0] = task.getResult();
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                    latch.countDown();
-                }
-            });
-            latch.await(waitSeconds, TimeUnit.SECONDS);
-            if (out[0] != null && !out[0].isEmpty()) {
-                pushTokenCache = out[0];
-            }
-        } catch (Throwable ignored) {
-        }
-        String token = pushTokenCache;
-        return token == null ? "" : token;
-    }
-
+    // 1.1.36 [cross-review F3]: no blocking token request here any more. getPushToken() returns
+    // the cached token only; a fresh token arrives asynchronously through onPushToken.
     private void fetchPushTokenAsync(final boolean notifyJs) {
         if (!firebaseAvailable()) {
             return;
@@ -1082,7 +1090,11 @@ public class MainActivity extends BridgeActivity {
         String url = null;
         try {
             Object v;
-            v = extras.get("google.message_id");
+            // 1.1.36 [cross-review F5]: our own message_id first, then the FCM google.message_id.
+            v = extras.get("message_id");
+            if (v == null) {
+                v = extras.get("google.message_id");
+            }
             if (v != null) msgId = String.valueOf(v);
             v = extras.get("channel_id");
             if (v != null) channelId = String.valueOf(v);
@@ -1311,6 +1323,10 @@ public class MainActivity extends BridgeActivity {
             if (!allowed()) {
                 return;
             }
+            // 1.1.36 [cross-review F4]: one rewarded request at a time.
+            if (pendingRewardedId != null) {
+                return;
+            }
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -1342,8 +1358,15 @@ public class MainActivity extends BridgeActivity {
                 boolean fb = firebaseAvailable();
                 out.put("available", fb);
                 out.put("permission", pushPermissionState());
-                String token = fb ? requestFcmToken(4) : "";
+                // 1.1.36 [cross-review F3]: return only the cached token immediately ("" when there
+                // is none yet). The first launch used to block this bridge call for up to 4s. A fresh
+                // token is fetched off the main thread and delivered only through the async
+                // window.__aihubNative.onPushToken callback (fetchPushTokenAsync).
+                String token = pushTokenCache;
                 out.put("token", token == null ? "" : token);
+                if (fb && (token == null || token.isEmpty())) {
+                    fetchPushTokenAsync(true);
+                }
             } catch (Exception ignored) {
             }
             return out.toString();
@@ -1388,7 +1411,15 @@ public class MainActivity extends BridgeActivity {
                 String name = sanitizeFileName(filename);
                 String mime = sanitizeMime(mimeType);
                 if (Build.VERSION.SDK_INT >= 29) {
-                    return DownloadsSaver.save(MainActivity.this, bytes, name, mime);
+                    String saved = DownloadsSaver.save(MainActivity.this, bytes, name, mime);
+                    try {
+                        JSONObject savedJson = new JSONObject(saved);
+                        if (savedJson.optBoolean("ok", false)) {
+                            rememberSavedUri(savedJson.optString("uri", ""));
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    return saved;
                 }
                 File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                 if (dir == null) {
@@ -1409,10 +1440,21 @@ public class MainActivity extends BridgeActivity {
                         try { fos.close(); } catch (Exception ignored) {}
                     }
                 }
+                // 1.1.36 [cross-review F2]: API 23-28 must not put a file:// URI into an Intent
+                // (FileUriExposedException on API 24+). Share the app's FileProvider content://
+                // URI instead; openFile adds FLAG_GRANT_READ_URI_PERMISSION so the viewer can read it.
+                String sharedUri;
+                try {
+                    sharedUri = FileProvider.getUriForFile(MainActivity.this,
+                            getPackageName() + ".fileprovider", dest).toString();
+                } catch (Exception fe) {
+                    return jsonError("provider failed");
+                }
+                rememberSavedUri(sharedUri);
                 JSONObject out = new JSONObject();
                 out.put("ok", true);
                 out.put("path", dest.getAbsolutePath());
-                out.put("uri", Uri.fromFile(dest).toString());
+                out.put("uri", sharedUri);
                 out.put("api", Build.VERSION.SDK_INT);
                 return out.toString();
             } catch (Exception e) {
@@ -1428,6 +1470,10 @@ public class MainActivity extends BridgeActivity {
             try {
                 if (uriString == null || uriString.isEmpty()) {
                     return jsonError("empty");
+                }
+                // 1.1.36 [cross-review]: only URIs that saveFile produced may be opened.
+                if (!isSavedUri(uriString)) {
+                    return jsonError("not allowed uri");
                 }
                 Uri uri = Uri.parse(uriString);
                 Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -1845,7 +1891,12 @@ REQUIRED_TOKENS = (
     "firebaseAvailable",
     "Manifest.permission.POST_NOTIFICATIONS",
     "onRequestPermissionsResult",
-    "requestFcmToken",
+    "fetchPushTokenAsync",
+    # 1.1.36 교차검토(F2·openFile 제한)
+    "FileProvider.getUriForFile",
+    "rememberSavedUri",
+    "isSavedUri",
+    "not allowed uri",
     "capturePushIntent",
     "deliverPendingPushTap",
     # 1.1.28 file save/open bridge
@@ -1867,6 +1918,10 @@ FORBIDDEN_JAVA_TOKENS = (
     "setRoomOrigins",
     "allowedRoomOrigins",
     "isShellPage",
+    # 1.1.36 교차검토(F2): API 24+ 에서 FileUriExposedException 을 내는 file:// URI 금지
+    "Uri.fromFile(",
+    # 1.1.36 교차검토(F3): 브리지 스레드에서 토큰을 기다리며 멈추게 하던 옛 블로킹 요청
+    "requestFcmToken",
 )
 
 # 화면에 보이는 한국어가 그대로(비ASCII) 들어가지 않았는지 확인한다.
@@ -1909,6 +1964,29 @@ MANIFEST_SECURITY_ATTRS = (
     'android:dataExtractionRules="@xml/data_extraction_rules"',
     'android:usesCleartextTraffic="false"',
 )
+
+# 1.1.36 교차검토(F2): Android 9 이하에서 saveFile 이 돌려주는 FileProvider(content://) URI
+# 경로 — 앱 자신의 AIHub 다운로드 폴더만 연다. (Capacitor 템플릿 기본 file_paths.xml 은
+# 외부 저장소 루트 전체를 가리키므로 이 내용으로 다시 쓴다.)
+FILE_PATHS_XML = """<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.1.36: FileProvider paths for AndroidBridge.saveFile/openFile on Android 9 and older.
+     Only the app's own AIHub download folders are exposed (no shared-storage root). -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-files-path name="aihub_downloads" path="Download/AIHub/" />
+    <files-path name="aihub_files" path="downloads/AIHub/" />
+</paths>
+"""
+
+FILE_PROVIDER_BLOCK = """        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+"""
 
 
 def log(message: str) -> None:
@@ -2022,6 +2100,58 @@ def patch_manifest_security(app_root: pathlib.Path) -> bool:
         print(f"[patch-main-activity][실패] 매니페스트에 보안 속성이 빠졌습니다: {missing}", file=sys.stderr)
         return False
     log("AndroidManifest 백업 차단(allowBackup=false)·cleartext 차단(https만) 적용")
+    return True
+
+
+def patch_file_provider(app_root: pathlib.Path) -> bool:
+    """1.1.36 교차검토(F2): Android 9 이하 파일 열기를 FileProvider(content://)로.
+
+    res/xml/file_paths.xml 을 앱 다운로드 폴더만 가리키도록 쓰고, 매니페스트에
+    androidx.core.content.FileProvider(권한 ${applicationId}.fileprovider)가 없으면 넣는다.
+    MainActivity 의 FileProvider.getUriForFile(pkg + ".fileprovider") 와 같은 권한을 쓴다.
+    """
+    manifest = app_root / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
+    if not manifest.is_file():
+        print(f"[patch-main-activity][실패] AndroidManifest.xml 이 없습니다: {manifest}", file=sys.stderr)
+        return False
+    text = manifest.read_text(encoding="utf-8")
+    changed = False
+    if "androidx.core.content.FileProvider" not in text:
+        end = text.find("</application>")
+        if end < 0:
+            print("[patch-main-activity][실패] 매니페스트에서 </application> 를 찾지 못했습니다.", file=sys.stderr)
+            return False
+        text = text[:end] + FILE_PROVIDER_BLOCK + text[end:]
+        changed = True
+        log("AndroidManifest 에 FileProvider(${applicationId}.fileprovider) 추가")
+    block = re.search(
+        r"<provider\b[^>]*androidx\.core\.content\.FileProvider[^>]*>.*?</provider>", text, re.S
+    )
+    if not block:
+        print("[patch-main-activity][실패] FileProvider 선언을 매니페스트에서 찾지 못했습니다.", file=sys.stderr)
+        return False
+    fixed = block.group(0)
+    fixed = re.sub(r'android:authorities="[^"]*"', 'android:authorities="${applicationId}.fileprovider"', fixed, count=1)
+    fixed = re.sub(r'android:resource="@xml/[^"]*"', 'android:resource="@xml/file_paths"', fixed, count=1)
+    if fixed != block.group(0):
+        text = text[: block.start()] + fixed + text[block.end():]
+        changed = True
+    if changed:
+        manifest.write_text(text, encoding="utf-8")
+
+    xml_dir = app_root / "android" / "app" / "src" / "main" / "res" / "xml"
+    xml_dir.mkdir(parents=True, exist_ok=True)
+    paths = xml_dir / "file_paths.xml"
+    if not paths.is_file() or paths.read_text(encoding="utf-8") != FILE_PATHS_XML:
+        paths.write_text(FILE_PATHS_XML, encoding="utf-8")
+        log("res/xml/file_paths.xml 을 앱 AIHub 다운로드 폴더 전용으로 설정")
+
+    written = manifest.read_text(encoding="utf-8")
+    if ("androidx.core.content.FileProvider" not in written
+            or 'android:authorities="${applicationId}.fileprovider"' not in written
+            or 'android:resource="@xml/file_paths"' not in written):
+        print("[patch-main-activity][실패] FileProvider 선언이 매니페스트에 제대로 들어가지 않았습니다.", file=sys.stderr)
+        return False
     return True
 
 
@@ -2253,6 +2383,8 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
         log(f"MainActivity 1.1.36 단일 웹 화면·AndroidBridge·광고·FCM 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
 
     if not patch_manifest_security(app_root):
+        return 1
+    if not patch_file_provider(app_root):
         return 1
     if not patch_android_sdk(app_root):
         return 1

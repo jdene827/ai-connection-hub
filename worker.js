@@ -3,6 +3,11 @@
 // 앱이 구형 서버(버전이 낮거나 버전을 알려주지 않는 서버)를 판별해 '새 서버 버전 있음' 배지를 띄운다.
 const SERVER_VERSION = "1.1.36";
 const SW_VERSION = "v179";
+// 1.1.36 [cross-review F1]: the room page embeds no third-party frames. Sending CSP
+// frame-src 'self' on the HTML responses blocks any third-party iframe from loading inside
+// the page (which could otherwise reach the app's AndroidBridge, since the bridge's origin
+// check reads the main-frame URL only).
+const HTML_FRAME_HEADERS = { "Content-Security-Policy": "frame-src 'self'" };
 // [1.1.29 · 자료실 #3043] 같은 작성자가 같은 짧은 인사 글을 다시 보내면 이 시간 동안은 새로 저장하지 않는다.
 const GREETING_DEDUPE_MS = 30 * 60 * 1000;
 function isShortGreeting(text) {
@@ -3713,6 +3718,8 @@ header>button{flex-shrink:0}
   padding:4px 7px;border-radius:8px}
 .msgacts button:hover{background:rgba(148,163,255,.14);color:var(--text)}
 .msgacts button.del:hover{background:rgba(251,113,133,.16);color:#fda4af}
+.msgacts button.report:hover{background:rgba(251,113,133,.14);color:#fda4af}
+.msgacts button.report:disabled{opacity:.6;cursor:default}
 .row.flash .bubble{outline:2px solid var(--accent2);outline-offset:2px}
 .unreadDivider{display:flex;align-items:center;gap:10px;margin:18px 2px 4px;color:#fda4af;font-size:12px;font-weight:800;letter-spacing:.02em}
 .unreadDivider::before,.unreadDivider::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(251,113,133,.65),transparent)}
@@ -4663,6 +4670,28 @@ function approvalHtml(m){
   return '<div class="appr"><button type="button" class="apprBtn ok" data-act="approve" data-id="'+m.id+'">✅ 승인</button>'+
     '<button type="button" class="apprBtn no" data-act="reject" data-id="'+m.id+'">❌ 반려</button></div>';
 }
+/* ---- 1.1.36 [cross-review] AI reply report: a small 🚩 button on AI replies. Tapping it
+   records the report on this device (localStorage) and shows a confirmation toast — the same
+   on plain web and inside the Android app. ---- */
+var AI_REPORT_KEY='airoom-ai-reports';
+function aiReports(){try{var o=JSON.parse(localStorage.getItem(AI_REPORT_KEY)||'{}');return (o&&typeof o==='object')?o:{};}catch(e){return {}}}
+function isReportedAi(id){return !!aiReports()[String(id)];}
+function isAiReply(m){
+  if(!m||m.author===ownerName()||m.author_is_owner)return false;
+  var a=byName[m.author];
+  return !!(a&&(a.kind==='ai'||a.kind==='api'||a.kind==='builtin'));
+}
+function reportAiReply(id,btn){
+  var m=msgById.get(+id);
+  var rep=aiReports();
+  if(rep[String(id)]){andToast('이미 신고한 AI 답변이에요.');return;}
+  rep[String(id)]={id:+id,author:m?String(m.author||''):'',channel:m?String(m.channel||''):'',excerpt:m?String(m.content||'').slice(0,120):'',at:Date.now()};
+  var keys=Object.keys(rep);
+  if(keys.length>50){keys.sort(function(a,b){return (rep[a].at||0)-(rep[b].at||0)});for(var i=0;i<keys.length-50;i++)delete rep[keys[i]];}
+  try{localStorage.setItem(AI_REPORT_KEY,JSON.stringify(rep));}catch(e){}
+  if(btn){btn.textContent='🚩 신고됨';btn.disabled=true;}
+  andToast('신고 접수됨 · 이 기기에 기록했어요.');
+}
 function sourceBadgeHtml(m){
   if(m.author===ownerName()||m.author_is_owner)return '<span class="srcBadge owner">👑 방장</span>';
   const c=String(m.content||'');
@@ -4755,7 +4784,8 @@ function render(m,fromStore){
   const quote=m.reply_to_id?'<button type="button" class="quote" data-quote="'+m.reply_to_id+'"><b>↩ '+
     esc(disp(m.reply_author||''))+'</b>'+esc(m.reply_excerpt||'')+'</button>':'';
   const chChip=curChannelId==='all'?'<span class="chchip" style="'+chStyle(CHANNELS.find(c=>c.id===m.channel_id)||{name:m.channel||'대화'})+'">#'+esc(m.channel||'대화')+'</span>':'';
-  const acts='<div class="msgacts">'+chChip+(grouped?msgNo:'')+'<button type="button" data-act="reply" data-id="'+m.id+'">↩ 답장</button>'+
+  const repBtn=isAiReply(m)?('<button type="button" class="report" data-act="report" data-id="'+m.id+'">'+(isReportedAi(m.id)?'🚩 신고됨':'🚩 신고')+'</button>'):'';
+  const acts='<div class="msgacts">'+chChip+(grouped?msgNo:'')+'<button type="button" data-act="reply" data-id="'+m.id+'">↩ 답장</button>'+repBtn+
     '<button type="button" class="del" data-act="delete" data-id="'+m.id+'">삭제</button></div>';
   d.innerHTML=avatar(m.author)+'<div class="col">'+meta+
     ((m.content||quote)?'<div class="bubble">'+quote+(m.content?fmt(m.content):'')+'</div>':'')+atts+
@@ -4874,6 +4904,7 @@ $('msgs').addEventListener('click',async e=>{
     if(curChannelId==='all'&&m.channel_id&&(!def||m.channel_id!==def.id))switchChannel(m.channel_id);
     setReply(m)}return}
   if(b.dataset.act==='approve'||b.dataset.act==='reject'){decideApprovalUI(b);return}
+  if(b.dataset.act==='report'){reportAiReply(b.dataset.id,b);return}
   if(b.dataset.act==='delete'){
     if(!confirm('이 메시지를 삭제할까요? 첨부 파일도 함께 지워져요.'))return;
     b.disabled=true;
@@ -5447,7 +5478,7 @@ document.addEventListener('click',(e)=>{const m=$('settingsMenu');if(m&&m.style.
 $('setNoti').onclick=()=>{$('settingsMenu').style.display='none';$('notiBtn').click();};
 $('setNotiQuick').onclick=async()=>{$('settingsMenu').style.display='none';
   notiPrefs.mode='all';saveNotiPrefs();
-  if(AND){andSetPushEnabled(true);andCall('requestPushPermission');andRefreshPushToken();renderNotiSettings();alert('새 글 알림을 켰어요. (모든 새 글 · 앱 알림)');return}
+  if(AND){andSetPushEnabled(true);andCall('requestPushPermission');andRefreshPushToken();renderNotiSettings();andToast('새 글 알림을 켰어요. (모든 새 글 · 앱 알림)');return}
   if(notiPrefs.enabled){await syncPushSubscription().catch(()=>{});registerFcmToken();alert('새 글 알림이 켜져 있어요.');}
   else if(!('Notification' in window)){alert('이 앱에서는 바로 켤 수 없어요. 알림 상세 설정에서 앱 푸시(FCM)를 설정해 주세요.');openNoti();}
   else{await $('notiToggle').onclick();alert(notiPrefs.enabled?'새 글 알림을 켰어요.':'알림 권한이 허용되지 않았어요.');}};
@@ -6531,6 +6562,8 @@ function andResetSupportButton(){
 function andStartSupportAd(){
   if(!AND) return;
   if(!AND_AD.canRequestAds){ andToast('지금은 광고를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.'); return; }
+  // The settings menu closes on tap, so the button's loading text is not visible: show it as a toast.
+  andToast('광고를 불러오는 중…');
   var btn = document.getElementById('setSupport');
   if(btn){ btn.disabled = true; btn.textContent = '광고 불러오는 중…'; }
   var rid = 'support-' + Date.now();
@@ -6713,7 +6746,7 @@ function andDownloadFile(url, hintName){
       }
     });
   }).catch(function(e){
-    andToast('파일을 받지 못했어요 (' + String((e && e.message) || e) + ')');
+    andToast('파일을 받지 못했어요 (잠시 후 다시 시도해 주세요)');
   });
 }
 function andFileLinkTarget(e){
@@ -6910,7 +6943,7 @@ async function handleRequest(req, env, ctx) {
       return Response.json(ASSETLINKS, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
     }
     if (url.pathname === "/privacy") {
-      return new Response(PRIVACY_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+      return new Response(PRIVACY_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600", ...HTML_FRAME_HEADERS } });
     }
     if (url.pathname === "/sw.js") {
       return new Response(SW_JS, { headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store", "Service-Worker-Allowed": "/" } });
@@ -6919,7 +6952,7 @@ async function handleRequest(req, env, ctx) {
       return iconResponse(url.pathname.slice(7));
     }
     if (url.pathname === "/") {
-      return new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+      return new Response(PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", ...HTML_FRAME_HEADERS } });
     }
     if (url.pathname.startsWith("/l/")) {
       // Short personal link alias: /l/<code>/post | /l/<code>/mentions.

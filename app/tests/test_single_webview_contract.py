@@ -63,8 +63,14 @@ def main():
     check("prepare-build 가 읽는 상수 유지", 'var ADMOB_USE_PROD = false;' in index and 'var FCM_ENABLED = false;' in index
           and 'var ADMOB_BANNER_PROD_ID = "ca-app-pub-1638720085697677/8256183242";' in index
           and 'var ADMOB_REWARDED_PROD_ID = "ca-app-pub-1638720085697677/4312748005";' in index)
+    check("다시 시도: 카드 유지 + 버튼 '연결 중…'(카드 숨기지 않음)",
+          "연결 중…" in index and "retryBtn.disabled = true" in index
+          and 'classList.remove("error")' not in index)
 
     print("== 3. worker.js PAGE (단일 웹 화면) ==")
+    check("HTTP 보안 헤더: HTML 응답에 CSP frame-src 'self'",
+          'HTML_FRAME_HEADERS = { "Content-Security-Policy": "frame-src \'self\'" }' in worker
+          and worker.count("...HTML_FRAME_HEADERS") >= 2)
     start = worker.index("const PAGE = `")
     end = worker.index("\n`;", start)
     page_src = worker[start:end]
@@ -87,6 +93,18 @@ def main():
     check("응원 광고 문구(한국어) 유지",
           "광고를 끝까지 봤어요. 응원해 주셔서 감사합니다 ☕" in page_src
           and "광고를 끝까지 보지 않아 응원이 전달되지 않았어요." in page_src)
+    check("AI 답변 신고 버튼: 🚩 신고 + 로컬 기록 + 확인 토스트",
+          'data-act="report"' in page_src and "🚩 신고" in page_src and "airoom-ai-reports" in page_src
+          and "function reportAiReply" in page_src and "function isAiReply" in page_src
+          and "신고 접수됨" in page_src)
+    check("UX: 응원 버튼 클릭 즉시 '광고를 불러오는 중…' 토스트",
+          "andToast('광고를 불러오는 중…')" in page_src)
+    check("UX: 알림 켜기 성공(브리지 경로)은 alert 대신 andToast",
+          "andToast('새 글 알림을 켰어요. (모든 새 글 · 앱 알림)')" in page_src
+          and "alert('새 글 알림을 켰어요. (모든 새 글 · 앱 알림)')" not in page_src)
+    check("UX: 파일 받기 실패 토스트는 쉬운 말(원문 오류 코드 없음)",
+          "andToast('파일을 받지 못했어요 (잠시 후 다시 시도해 주세요)')" in page_src
+          and "andToast('파일을 받지 못했어요 (' +" not in page_src)
 
     print("== 4. MainActivity 생성 (patch_main_activity.py) ==")
     gen = load_generator()
@@ -129,6 +147,51 @@ def main():
     check("FCM: FirebaseApp 없으면 비활성 · POST_NOTIFICATIONS 권한 · intent extras",
           "FirebaseApp.getApps" in java and "Manifest.permission.POST_NOTIFICATIONS" in java
           and 'extras.get("channel_id")' in java and '"new_message".equals(type)' in java)
+    # 1.1.36 교차검토 수정 사항
+    check("F1: 브리지 주석에 메인 프레임 출처 검사 한계·CSP frame-src 'self' 명시",
+          "frame-src 'self'" in java and "MAIN FRAME" in java and "HTML_FRAME_HEADERS" in java)
+    check("F2: Android 9 이하 saveFile 은 FileProvider content:// (Uri.fromFile 없음)",
+          "FileProvider.getUriForFile" in java and 'getPackageName() + ".fileprovider"' in java
+          and "Uri.fromFile(" not in java and "FLAG_GRANT_READ_URI_PERMISSION" in java)
+    check("openFile: saveFile 이 만든 URI 만 허용(allowlist)",
+          "isSavedUri(uriString)" in java and 'jsonError("not allowed uri")' in java
+          and "rememberSavedUri" in java)
+    get_pt_start = java.index("public String getPushToken()")
+    get_pt_end = java.index("@JavascriptInterface", get_pt_start)
+    get_pt_body = java[get_pt_start:get_pt_end]
+    check("F3: getPushToken 은 캐시된 토큰만 즉시 반환(블로킹 없음) · 비동기 onPushToken",
+          "pushTokenCache" in get_pt_body and "fetchPushTokenAsync(true)" in get_pt_body
+          and "await" not in get_pt_body and "requestFcmToken" not in java)
+    show_rw_start = java.index("public void showRewarded(final String requestId)")
+    show_rw_body = java[show_rw_start: java.index("@JavascriptInterface", show_rw_start)]
+    check("F4: showRewarded 맨 앞 pendingRewardedId 동시 호출 가드",
+          "if (pendingRewardedId != null) {" in show_rw_body
+          and java.count("if (pendingRewardedId != null) {") >= 2)
+    cap_start = java.index("private void capturePushIntent")
+    cap_body = java[cap_start: java.index("private void deliverPendingPushTap", cap_start)]
+    check("F5: FCM extras — message_id 먼저, 없을 때만 google.message_id",
+          cap_body.index('extras.get("message_id")') < cap_body.index('extras.get("google.message_id")')
+          and 'if (v == null) {' in cap_body)
+    # patch_file_provider: 템플릿 매니페스트에 provider 가 없으면 넣고 file_paths.xml 을 제한 경로로
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        mf = root / "android" / "app" / "src" / "main" / "AndroidManifest.xml"
+        mf.parent.mkdir(parents=True)
+        mf.write_text('<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                      '    <application android:label="x">\n        <activity android:name=".MainActivity" />\n    </application>\n</manifest>\n', encoding="utf-8")
+        ok1 = gen.patch_file_provider(root)
+        ok2 = gen.patch_file_provider(root)
+        man = mf.read_text(encoding="utf-8")
+        fp = root / "android" / "app" / "src" / "main" / "res" / "xml" / "file_paths.xml"
+        fptext = fp.read_text(encoding="utf-8") if fp.is_file() else ""
+        check("patch_file_provider: 매니페스트 provider 추가(멱등) · file_paths.xml",
+              ok1 and ok2 and man.count("androidx.core.content.FileProvider") == 1
+              and 'android:authorities="${applicationId}.fileprovider"' in man
+              and 'android:resource="@xml/file_paths"' in man
+              and "external-files-path" in fptext and "Download/AIHub/" in fptext
+              and "files-path" in fptext and "path=\".\"" not in fptext,
+              (ok1, ok2, man[-400:]))
     check("쿠키 영속 CookieManager.flush() onPause", "CookieManager.getInstance().flush()" in java)
     check("버전 주입", f'APP_VERSION = "{version}"' in java and f"APP_VERSION_CODE = {version_code}" in java)
     check("앱 빌드 deps 주입(play-services-ads · firebase-messaging)",
