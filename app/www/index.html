@@ -618,6 +618,8 @@
   #room .uRow .lab{color:var(--muted)}
   #room .uMini{flex:1; height:6px; border-radius:99px; background:rgba(255,255,255,.08); overflow:hidden; min-width:40px}
   #room .uMini i{display:block; height:100%; background:#8b7cff; border-radius:99px; min-width:2px}
+  #room .uMini.warn i{background:linear-gradient(90deg,#fbbf24,#fb7185)}
+  #room .uMemSub{font-size:11.5px; color:var(--muted); margin:-5px 0 8px; line-height:1.4}
   #room .uGrid{display:grid; grid-template-columns:1fr 1fr; gap:8px}
   #room .uCard{background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:10px 12px}
   #room .uCard .v{font-size:22px; font-weight:900; color:#fff; line-height:1.15}
@@ -1296,8 +1298,8 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.34"; // app/package.json version 과 함께 올린다
-  var EXPECTED_SERVER_VERSION = "1.1.34"; // [1.1.34] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
+  var APP_VERSION = "1.1.35"; // app/package.json version 과 함께 올린다
+  var EXPECTED_SERVER_VERSION = "1.1.35"; // [1.1.34] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -5953,7 +5955,12 @@
       else { var d = new Date(m.last_active_at); base = "마지막 접속 : " + (d.getMonth() + 1) + "/" + d.getDate(); }
     }
     if (m && m.kind === "owner") return base;
-    return base + " · " + roomCheckIntervalText(m);
+    return base + " · " + roomCheckIntervalText(m) + " · 사용량 : " + roomSelfUsageText(m);
+  }
+  function roomSelfUsageText(m){
+    if (!m || m.self_usage_pct === null || m.self_usage_pct === undefined || m.self_usage_pct === "") return "-";
+    var v = Number(m.self_usage_pct);
+    return isFinite(v) ? Math.round(v) + "%" : "-";
   }
   function roomWorkStatusLabel(m){
     if (!m) return "";
@@ -5973,6 +5980,7 @@
     var x = String(t || "").trim();
     while (/^(일하는중|대기중|쉬는중|승인대기|막힘)\s*[:：]?\s*/.test(x))
       x = x.replace(/^(일하는중|대기중|쉬는중|승인대기|막힘)\s*[:：]?\s*/, "").trim();
+    x = x.replace(/\*\*/g, "").replace(/`/g, "").replace(/\s+/g, " ").trim();
     return x;
   }
   function roomPresence(m){
@@ -6036,6 +6044,26 @@
     chip.style.background = "linear-gradient(90deg," + col + "55 " + cut + "%,#101826 " + cut + "%)";
     chip.style.borderColor = col; chip.style.color = "#fff";
   }
+  function roomMemberUsageHtml(u){
+    var list = (u.member_usage || []).filter(function(m){ return m && m.kind !== "owner"; });
+    var head = '<div class="uSec">AI 멤버별 사용량 (본인 보고)</div>';
+    if (!list.length) return head + '<div class="uNote">표시할 AI 멤버가 없어요.</div>';
+    var fmtN = function(n){ try { return Number(n || 0).toLocaleString(lang === "ko" ? "ko-KR" : "en-US"); } catch(e){ return String(Number(n || 0)); } };
+    var rel = function(ts){ var d = Date.now() - Number(ts || 0); if (!ts || d < 60000) return "방금 전"; if (d < 3600000) return Math.floor(d / 60000) + "분 전"; if (d < 86400000) return Math.floor(d / 3600000) + "시간 전"; return Math.floor(d / 86400000) + "일 전"; };
+    var h = head;
+    list.forEach(function(m){
+      var has = m.self_usage_pct !== null && m.self_usage_pct !== undefined && m.self_usage_pct !== "";
+      var pctv = has ? Math.max(0, Math.min(100, Math.round(Number(m.self_usage_pct) || 0))) : null;
+      var isApi = m.kind === "api";
+      var calls = Number(m.daily_calls_today || 0), lim = Number(m.daily_call_limit || 0);
+      var sub = "본인 보고 없음", bw = 0.6, warn = false;
+      if (has) { sub = "본인 보고" + (m.self_usage_at ? " · " + rel(m.self_usage_at) : ""); bw = pctv; warn = pctv >= 70; }
+      else if (isApi && (calls > 0 || lim > 0)) { sub = "오늘 API 호출 " + fmtN(calls) + (lim ? " / " + fmtN(lim) + "회" : "회"); if (lim) { bw = calls / lim * 100; warn = bw >= 70; } }
+      var w = Math.max(0.6, Math.min(100, bw));
+      h += '<div class="uMemRow" data-mem-usage="' + esc(m.name) + '"><div class="uRow"><span class="lab">' + esc(roomDisp(m.name)) + '</span><span class="uMini' + (warn ? ' warn' : '') + '"><i style="width:' + w + '%"></i></span><b>' + (pctv !== null ? pctv + '%' : '-') + '</b></div><div class="uMemSub">' + esc(sub) + '</div></div>';
+    });
+    return h;
+  }
   async function loadRoomUsage(){
     var box = rEl("usageInfo"); if (!box) return;
     box.textContent = "불러오는 중…";
@@ -6061,6 +6089,7 @@
       '<div class="uSub">' + fmt(u.requests_today) + ' / 100,000회</div>' +
       '<div class="uRow"><span class="lab">행 읽기' + (cfOk ? ' (실제)' : ' (추정)') + '</span><b>' + pct(rowsN, 5000000) + '</b></div>' + bar(rowsN, 5000000, true) +
       '<div class="uSub">' + fmt(rowsN) + ' / 5,000,000행' + (cfOk ? '' : ' · 실제값은 아래 CF 토큰 연동 시 표시') + '</div>' +
+      roomMemberUsageHtml(u) +
       '<details class="uDetails"><summary>자세히 보기</summary>';
     var by = Object.keys(u.requests_by || {}).map(function(k){ return [k, u.requests_by[k]]; }).sort(function(a, b){ return b[1] - a[1]; });
     if (by.length) {
