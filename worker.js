@@ -1,8 +1,8 @@
 // AI허브 - AI Hub — Cloudflare Workers + Durable Object (SQLite)
 // [1.1.29] 서버 버전·서비스워커 버전: /api/app/hello 와 /api/messages 응답에 함께 실어
 // 앱이 구형 서버(버전이 낮거나 버전을 알려주지 않는 서버)를 판별해 '새 서버 버전 있음' 배지를 띄운다.
-const SERVER_VERSION = "1.1.36";
-const SW_VERSION = "v179";
+const SERVER_VERSION = "1.1.37";
+const SW_VERSION = "v180";
 // 1.1.36 [cross-review F1]: the room page embeds no third-party frames. Sending CSP
 // frame-src 'self' on the HTML responses blocks any third-party iframe from loading inside
 // the page (which could otherwise reach the app's AndroidBridge, since the bridge's origin
@@ -3045,7 +3045,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-room-v179';",
+  "const CACHE='ai-room-v180';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png?v=6','/icons/icon-512.png?v=6'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -3514,19 +3514,44 @@ header>button{flex-shrink:0}
 /* overlay itself is the ONLY scroll container; sheet is natural height inside it.
    No grid centering, no nested overflow, no backdrop-filter, no transform:
    that combination breaks touch scrolling on Android Chrome. */
-#overlay,#pwOverlay,#notiOverlay,#guideOverlay,#memberOverlay{position:fixed;inset:0;background:rgba(5,7,18,.78);
+#overlay,#pwOverlay,#notiOverlay,#guideOverlay,#memberOverlay,#roomOverlay{position:fixed;inset:0;background:rgba(5,7,18,.78);
   display:none;z-index:50;overflow-y:auto;overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch}
-#sheet,#pwSheet,#notiSheet,#guideSheet,#memberSheet{width:min(560px,100%);margin:0 auto;min-height:100%;
+#sheet,#pwSheet,#notiSheet,#guideSheet,#memberSheet,#roomSheet{width:min(560px,100%);margin:0 auto;min-height:100%;
   border-radius:0;
   background:var(--panel);border:1px solid var(--line);padding:0 20px calc(24px + env(safe-area-inset-bottom))}
-@media(min-width:700px){#sheet,#pwSheet,#notiSheet,#guideSheet,#memberSheet{margin:24px auto;min-height:0;border-radius:24px}}
+@media(min-width:700px){#sheet,#pwSheet,#notiSheet,#guideSheet,#memberSheet,#roomSheet{margin:24px auto;min-height:0;border-radius:24px}}
 .sheetHead{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;
   margin:0 -20px;padding:16px 20px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
-#sheet h2,#pwSheet h2,#notiSheet h2,#guideSheet h2,#memberSheet h2{margin:0;font-size:19px;font-weight:800}
-#sheet .desc,#pwSheet .desc,#notiSheet .desc,#guideSheet .desc,#memberSheet .desc{color:var(--muted);font-size:13px;line-height:1.6;margin:14px 0 16px}
-#sheet .x,#pwSheet .x,#notiSheet .x,#guideSheet .x,#memberSheet .x{flex-shrink:0;background:rgba(148,163,255,.1);border:1px solid var(--line);color:var(--muted);
+#sheet h2,#pwSheet h2,#notiSheet h2,#guideSheet h2,#memberSheet h2,#roomSheet h2{margin:0;font-size:19px;font-weight:800}
+#sheet .desc,#pwSheet .desc,#notiSheet .desc,#guideSheet .desc,#memberSheet .desc,#roomSheet .desc{color:var(--muted);font-size:13px;line-height:1.6;margin:14px 0 16px}
+#sheet .x,#pwSheet .x,#notiSheet .x,#guideSheet .x,#memberSheet .x,#roomSheet .x{flex-shrink:0;background:rgba(148,163,255,.1);border:1px solid var(--line);color:var(--muted);
   width:38px;height:38px;border-radius:11px;font-size:15px}
+/* 1.1.37: room switcher sheet (list / add form / rewarded slot) */
+#roomSheet .note{font-size:12.5px;color:var(--muted);line-height:1.55;margin:12px 0 8px;overflow-wrap:anywhere}
+#roomList{margin-top:12px}
+.roomRow{display:flex;align-items:center;gap:8px;padding:11px 2px;border-bottom:1px solid var(--line)}
+.roomRow .roomInfo{flex:1;min-width:0}
+.roomRow .roomNm{font-weight:800;font-size:15px;overflow-wrap:anywhere}
+.roomRow .roomHost{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
+.roomRow .roomCur{flex-shrink:0;font-size:11px;font-weight:800;border-radius:99px;padding:4px 9px;background:rgba(52,211,153,.16);color:#6ee7b7;white-space:nowrap}
+.roomRow .mbtn{flex-shrink:0;padding:8px 11px}
+#roomSheet .addbox{margin-top:14px}
+#roomSheet input{width:100%;padding:13px 14px;margin-bottom:9px;border-radius:12px;border:1px solid var(--line);
+  background:var(--input-bg);color:var(--text);font-size:16px;outline:none;font-family:inherit}
+#roomSheet label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:7px}
+#roomSheet .roomBtnRow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#roomSheet .roomBtnRow button{flex:1 1 130px;min-width:0;padding:12px 12px;border-radius:12px;border:1px solid var(--line);
+  background:rgba(148,163,255,.1);color:var(--text);font-weight:800;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+#roomSheet .roomBtnRow button.primary{flex:2 1 200px;border:0;background:linear-gradient(135deg,var(--accent),#5b8cff);color:#fff}
+#roomAddErr{color:#fb7185;font-size:12.5px;min-height:16px;margin:2px 0 4px;overflow-wrap:anywhere}
+#roomMsg{min-height:16px}
+#roomUnlockBtn{display:none;width:100%;text-align:center;padding:13px 14px;font-size:14.5px;margin:10px 0 4px;border-radius:12px;
+  border:1px solid rgba(52,211,153,.5);background:rgba(52,211,153,.14);color:#a7f3d0;font-weight:800;white-space:normal}
+#roomUnlockBtn:disabled{opacity:.6}
+#roomSwitchBtn{padding:2px 8px;font-size:12px;flex:none}
+#loginRooms{width:100%;margin-top:12px;padding:11px 14px;border-radius:13px;border:1px solid var(--line);
+  background:rgba(148,163,255,.1);color:var(--muted);font-size:13.5px;font-weight:700}
 .mrow{display:flex;align-items:center;gap:11px;padding:10px 6px;border-bottom:1px solid var(--line)}
 .mrow .avatar{width:38px;height:38px;font-size:16px}
 .mrow .info{flex:1;min-width:0}
@@ -3768,7 +3793,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
   #composer{padding-left:24px;padding-right:24px}
   .col{max-width:min(840px,80%)}
   .attimg,.msgimg{max-width:min(560px,100%)}
-  #sheet,#pwSheet,#notiSheet,#guideSheet{width:min(680px,100%)}
+  #sheet,#pwSheet,#notiSheet,#guideSheet,#roomSheet{width:min(680px,100%)}
 }
 @media(min-width:1500px){
   #app{max-width:1720px}
@@ -3787,7 +3812,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     <header>
       <div class="logo"><img src="/icons/icon-512.png?v=6" alt="" style="width:100%;height:100%;border-radius:inherit;display:block"></div>
       <div class="titles">
-        <div style="display:flex;align-items:center;gap:8px"><h1 id="roomName" style="flex:1;min-width:0">AI허브 - AI Hub</h1>
+        <div style="display:flex;align-items:center;gap:8px"><h1 id="roomName" style="flex:1;min-width:0">AI허브 - AI Hub</h1><button class="iconbtn" id="roomSwitchBtn" type="button" title="방 전환 · 방 추가" aria-label="방 전환 · 방 추가">방 전환 ▾</button>
         <span id="usageChip" style="display:none;font-weight:800;font-size:12.5px;padding:3px 10px;border-radius:999px;background:#123;color:#9fd8c9;cursor:pointer;border:1px solid #2dd4bf66;white-space:nowrap"></span><button class="iconbtn" id="foldBtn" title="위쪽 접기/펴기" aria-label="위쪽 접기/펴기" style="padding:2px 10px;flex:none">⌃</button></div>
         <div class="sub"><span class="dot"></span><span id="memberCount"></span><span id="leaderInfo"></span> · 멘션받은 AI만 답해요</div>
       </div>
@@ -3804,6 +3829,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
   <button class="mbtn" id="setInstall" type="button" style="display:none;width:100%;text-align:left;padding:13px 14px;font-size:15px;margin-bottom:6px">📲 홈 화면에 앱 설치</button>
   <button class="mbtn" id="setNoti" type="button" style="display:block;width:100%;text-align:left;padding:13px 14px;font-size:15px;margin-bottom:6px">알림 상세 설정</button>
   <button class="mbtn" id="setRename" type="button" style="display:block;width:100%;text-align:left;padding:13px 14px;font-size:15px;margin-bottom:6px">✎ 방 이름 변경</button>
+  <button class="mbtn" id="setRooms" type="button" style="display:block;width:100%;text-align:left;padding:13px 14px;font-size:15px;margin-bottom:6px">🔄 방 전환 · 방 추가</button>
   <button class="mbtn" id="setSupport" type="button" style="display:none;width:100%;text-align:left;padding:13px 14px;font-size:15px;margin-bottom:6px">☕ 광고 1회 보고 개발자 응원하기</button>
   <button class="mbtn" id="setPrivacy" type="button" style="display:none;width:100%;text-align:left;padding:13px 14px;font-size:15px;margin-bottom:6px">개인정보 보호 설정</button>
   <button class="mbtn" id="setPw" type="button" style="display:block;width:100%;text-align:left;padding:13px 14px;font-size:15px">🔑 비밀번호 변경</button>
@@ -4053,6 +4079,31 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
   </div>
 </div>
 
+<div id="roomOverlay">
+  <div id="roomSheet">
+    <div class="sheetHead"><h2>🔄 방 전환 · 방 추가</h2><button class="x" id="closeRooms" type="button" aria-label="닫기">✕</button></div>
+    <div class="desc">내 방 목록이에요. 방을 누르면 그 방으로 바꿔서 열고, 서버 주소를 넣으면 새 방을 추가해요.</div>
+    <div id="roomList"></div>
+    <div id="roomQuota" class="note"></div>
+    <button id="roomUnlockBtn" type="button">🎁 광고 보고 방 슬롯 +1</button>
+    <div id="roomWebNote" class="note" style="display:none">방 슬롯을 늘리려면 안드로이드 앱에서 광고를 보고 열어 주세요. (웹 브라우저에서는 보상형 광고를 볼 수 없어요.)</div>
+    <button id="roomAddOpen" class="mbtn" type="button" style="width:100%;padding:13px 14px;font-size:14.5px;margin-top:8px">＋ 새 방 추가</button>
+    <div id="roomAddForm" class="addbox" style="display:none">
+      <h3>＋ 새 방 추가</h3>
+      <label for="roomAddName">방 이름</label>
+      <input id="roomAddName" type="text" maxlength="40" placeholder="예: 우리 팀 방" autocomplete="off">
+      <label for="roomAddUrl">서버 주소 (https://...)</label>
+      <input id="roomAddUrl" type="text" inputmode="url" placeholder="https://내-방.workers.dev/" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <div id="roomAddErr"></div>
+      <div class="roomBtnRow">
+        <button id="roomAddSave" type="button" class="primary">추가하고 이 방으로 이동</button>
+        <button id="roomAddCancel" type="button">취소</button>
+      </div>
+    </div>
+    <div id="roomMsg" class="note"></div>
+  </div>
+</div>
+
 
 <div id="login">
   <div class="card">
@@ -4065,6 +4116,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     <button id="loginBtn" type="submit">입장하기</button>
     </form>
     <div id="loginErr"></div>
+    <button id="loginRooms" type="button">🔄 방 전환 · 방 추가</button>
   </div>
 </div>
 
@@ -6583,15 +6635,334 @@ window.__aihubNative.onRewarded = function(rid, rewarded, err){
   var purpose = AND_REWARD_PENDING[key];
   if(purpose === undefined) return;
   delete AND_REWARD_PENDING[key];
+  // 1.1.37: the room-slot reward is a separate purpose from the support ad. A support ad
+  // ('support-…') never unlocks a room slot, and a room-slot ad ('slot-…') never shows the
+  // support thank-you message. Native unlockRoomSlot also accepts only the completed 'slot-' id.
+  if(purpose === 'room'){
+    roomResetUnlockButton();
+    if(rewarded === true){
+      var res = (key.indexOf(ROOM_REWARD_PREFIX) === 0) ? andJson('unlockRoomSlot', key) : null;
+      if(res && res.ok){
+        andToast('방 슬롯 1개가 열렸어요! 이제 방을 추가할 수 있어요.');
+        var ov = document.getElementById('roomOverlay');
+        if(ov && ov.style.display === 'block') roomRenderModal();
+      } else {
+        andToast('방 슬롯을 열지 못했어요. 잠시 후 다시 시도해 주세요.');
+      }
+    } else if(err === 'consent' || err === 'no_unit' || err === 'load_failed' || err === 'show_failed'){
+      andToast('지금은 광고를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.');
+    } else {
+      andToast('광고를 끝까지 보지 않아 방 슬롯이 열리지 않았어요.');
+    }
+    return;
+  }
   andResetSupportButton();
   if(rewarded === true){
-    andToast(purpose === 'support' ? '광고를 끝까지 봤어요. 응원해 주셔서 감사합니다 ☕' : '광고를 끝까지 봤어요.');
+    andToast('광고를 끝까지 봤어요. 응원해 주셔서 감사합니다 ☕');
   } else if(err === 'consent' || err === 'no_unit' || err === 'load_failed' || err === 'show_failed'){
     andToast('지금은 광고를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.');
   } else {
     andToast('광고를 끝까지 보지 않아 응원이 전달되지 않았어요.');
   }
 };
+/* ---------- 1.1.37 room switcher / room slots ----------
+   The single web screen can hold several AI Hub rooms (each one its own https server).
+   - Android app (window.AndroidBridge.getRooms exists): the room list and the unlocked slot count
+     live in the app (SharedPreferences) behind the bridge; this page only renders them. Switching
+     calls switchRoom(url) — native opens ONLY urls already in its stored list, and AndroidBridge
+     stays exposed for the canonical origin only (another room opens without any bridge and has a
+     small native top bar to come back to the room sheet).
+   - Plain browser: the list lives in localStorage on this origin and switching navigates.
+     Rewarded ads (extra room slots) exist only in the app.
+   Free slots follow the 1.1.8–1.1.35 rule: 1 free room + 1 per rewarded ad unlock (stored). */
+var ROOM_FREE_LIMIT = 1;
+var ROOM_UNLOCK_MAX = 99;
+var ROOM_KEY_BROWSER = 'airoom-rooms-v1';
+var ROOM_REWARD_PREFIX = 'slot-';
+var ROOM_UNLOCK_LABEL = '🎁 광고 보고 방 슬롯 +1';
+var AND_ROOMS = (function(){
+  try{
+    var b = window.AndroidBridge;
+    return !!(AND && b && typeof b.getRooms === 'function' && typeof b.addRoom === 'function'
+      && typeof b.removeRoom === 'function' && typeof b.switchRoom === 'function' && typeof b.unlockRoomSlot === 'function');
+  }catch(e){ return false; }
+})();
+function roomNormalizeUrl(raw){
+  var s = String(raw == null ? '' : raw).trim();
+  if(!s || s.length > 300) return '';
+  for(var i = 0; i < s.length; i++){ var c = s.charCodeAt(i); if(c <= 32 || c === 127) return ''; }
+  try{
+    var u = new URL(s);
+    if(u.protocol !== 'https:') return '';
+    if(u.username || u.password) return '';
+    if(!u.hostname || u.hostname.length > 253) return '';
+    var h = String(u.hostname).toLowerCase();
+    for(var j = 0; j < h.length; j++){
+      var ch = h.charAt(j);
+      var ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch === '.' || ch === '-' || ch === ':' || ch === '[' || ch === ']';
+      if(!ok) return '';
+    }
+    return u.origin + '/';
+  }catch(e){ return ''; }
+}
+function roomHostOf(url){ try{ return new URL(url).host; }catch(e){ return String(url || ''); } }
+function roomBrowserState(){
+  var rooms = [], unlocks = 0;
+  try{
+    var st = JSON.parse(localStorage.getItem(ROOM_KEY_BROWSER) || '{}');
+    if(st && Array.isArray(st.rooms)) rooms = st.rooms;
+    unlocks = parseInt((st && st.unlocks) || 0, 10) || 0;
+  }catch(e){}
+  if(!(unlocks >= 0)) unlocks = 0;
+  if(unlocks > ROOM_UNLOCK_MAX) unlocks = ROOM_UNLOCK_MAX;
+  var seen = {}, clean = [];
+  rooms.forEach(function(r){
+    var url = roomNormalizeUrl(r && r.url);
+    if(!url || seen[url]) return;
+    seen[url] = 1;
+    var nm = String((r && r.name) || '').trim().slice(0, 40) || roomHostOf(url);
+    clean.push({ name: nm, url: url });
+  });
+  var cur = String(location.origin || '') + '/';
+  var hasCur = false;
+  for(var k = 0; k < clean.length; k++){ if(clean[k].url === cur) hasCur = true; }
+  if(cur.length > 8 && !hasCur) clean.unshift({ name: location.hostname || roomHostOf(cur), url: cur });
+  return { rooms: clean, unlocks: unlocks };
+}
+function roomBrowserSave(st){
+  try{ localStorage.setItem(ROOM_KEY_BROWSER, JSON.stringify({ rooms: st.rooms, unlocks: st.unlocks })); }catch(e){}
+}
+function roomLoadState(){
+  if(AND_ROOMS){
+    var st = andJson('getRooms');
+    if(st && st.ok){
+      var rooms = (st.rooms || []).map(function(r){ return { name: String(r.name || ''), url: String(r.url || ''), current: r.current === true }; });
+      var limit = Number(st.limit);
+      if(!(limit >= 1)) limit = ROOM_FREE_LIMIT;
+      return { ok: true, source: 'app', rooms: rooms, limit: limit, free: Number(st.free) || ROOM_FREE_LIMIT, unlocks: Number(st.unlocks) || 0, canUnlock: true };
+    }
+    return { ok: false, source: 'app', rooms: [], limit: ROOM_FREE_LIMIT, free: ROOM_FREE_LIMIT, unlocks: 0, canUnlock: true };
+  }
+  var b = roomBrowserState();
+  var cur = String(location.origin || '') + '/';
+  var list = b.rooms.map(function(r){ return { name: r.name, url: r.url, current: r.url === cur }; });
+  return { ok: true, source: 'web', rooms: list, limit: ROOM_FREE_LIMIT + b.unlocks, free: ROOM_FREE_LIMIT, unlocks: b.unlocks, canUnlock: false };
+}
+function roomModalOpen(){
+  var ov = document.getElementById('roomOverlay');
+  if(!ov) return;
+  var addForm = document.getElementById('roomAddForm'); if(addForm) addForm.style.display = 'none';
+  var err = document.getElementById('roomAddErr'); if(err) err.textContent = '';
+  var msg = document.getElementById('roomMsg'); if(msg) msg.textContent = '';
+  roomRenderModal();
+  ov.style.display = 'block';
+  ov.scrollTop = 0;
+}
+function roomModalClose(){ var ov = document.getElementById('roomOverlay'); if(ov) ov.style.display = 'none'; }
+function roomMsgSet(text){ var m = document.getElementById('roomMsg'); if(m) m.textContent = text || ''; }
+function roomRenderModal(){
+  var st = roomLoadState();
+  window.__aihubRoomState = st;
+  var list = document.getElementById('roomList');
+  if(list){
+    if(!st.ok){ list.innerHTML = '<div class="note">방 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</div>'; }
+    else if(!st.rooms.length){ list.innerHTML = '<div class="note">저장된 방이 없어요.</div>'; }
+    else{
+      list.innerHTML = st.rooms.map(function(r, i){
+        var host = roomHostOf(r.url);
+        return '<div class="roomRow" data-room-idx="' + i + '" data-room-url="' + esc(r.url) + '">' +
+          '<div class="roomInfo"><div class="roomNm">' + esc(r.name || host) + '</div><div class="roomHost">' + esc(host) + '</div></div>' +
+          (r.current
+            ? '<span class="roomCur">현재 방</span>'
+            : '<button type="button" class="mbtn" data-room-go="' + i + '">전환</button>' +
+              '<button type="button" class="mbtn danger" data-room-del="' + i + '">삭제</button>') +
+          '</div>';
+      }).join('');
+      list.querySelectorAll('button[data-room-go]').forEach(function(b){ b.onclick = function(){ roomSwitchTo(Number(b.getAttribute('data-room-go'))); }; });
+      list.querySelectorAll('button[data-room-del]').forEach(function(b){ b.onclick = function(){ roomDeleteAt(Number(b.getAttribute('data-room-del'))); }; });
+    }
+  }
+  var n = st.rooms.length, m = st.limit, full = n >= m;
+  var quota = document.getElementById('roomQuota');
+  if(quota){
+    quota.textContent = '이 기기의 방 슬롯 ' + n + ' / ' + m + (full ? (st.canUnlock ? ' — 광고를 보면 1개 더 열려요' : ' — 자리가 가득 찼어요') : ' — 남은 자리 ' + (m - n) + '개');
+  }
+  var unlockBtn = document.getElementById('roomUnlockBtn');
+  if(unlockBtn){
+    unlockBtn.style.display = (full && st.canUnlock) ? 'block' : 'none';
+    if(!unlockBtn.disabled) unlockBtn.textContent = ROOM_UNLOCK_LABEL;
+  }
+  var webNote = document.getElementById('roomWebNote');
+  if(webNote) webNote.style.display = (full && !st.canUnlock) ? 'block' : 'none';
+  var addOpen = document.getElementById('roomAddOpen');
+  var addForm = document.getElementById('roomAddForm');
+  if(addOpen) addOpen.style.display = (full || !st.ok) ? 'none' : '';
+  if(full && addForm) addForm.style.display = 'none';
+}
+function roomSwitchTo(i){
+  var st = window.__aihubRoomState;
+  if(!st || !st.rooms || !st.rooms[i]) return;
+  var r = st.rooms[i];
+  if(r.current) return;
+  if(AND_ROOMS){
+    var res = andJson('switchRoom', r.url);
+    if(res && res.ok){ roomModalClose(); andToast('방을 여는 중…'); }
+    else roomMsgSet((res && res.error === 'not_found') ? '저장된 방 목록에 없는 주소예요.' : '방을 열지 못했어요. 잠시 후 다시 시도해 주세요.');
+    return;
+  }
+  try{ location.href = r.url; }catch(e){ roomMsgSet('방 주소로 이동하지 못했어요.'); }
+}
+function roomDeleteAt(i){
+  var st = window.__aihubRoomState;
+  if(!st || !st.rooms || !st.rooms[i]) return;
+  var r = st.rooms[i];
+  if(r.current){ roomMsgSet('지금 보고 있는 방은 삭제할 수 없어요.'); return; }
+  if(st.rooms.length <= 1){ roomMsgSet('방이 최소 1개는 있어야 해요.'); return; }
+  if(!confirm('"' + (r.name || r.url) + '" 방을 목록에서 삭제할까요? 방 서버의 데이터는 지워지지 않아요.')) return;
+  if(AND_ROOMS){
+    var res = andJson('removeRoom', r.url);
+    if(res && res.ok){ roomRenderModal(); roomMsgSet('방을 목록에서 삭제했어요.'); }
+    else if(res && res.error === 'current') roomMsgSet('지금 보고 있는 방은 삭제할 수 없어요.');
+    else if(res && res.error === 'last') roomMsgSet('방이 최소 1개는 있어야 해요.');
+    else roomMsgSet('방을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    return;
+  }
+  var b = roomBrowserState();
+  b.rooms = b.rooms.filter(function(x){ return x.url !== r.url; });
+  if(!b.rooms.length) return;
+  roomBrowserSave(b);
+  roomRenderModal();
+  roomMsgSet('방을 목록에서 삭제했어요.');
+}
+function roomAddSubmit(){
+  var nameEl = document.getElementById('roomAddName');
+  var urlEl = document.getElementById('roomAddUrl');
+  var err = document.getElementById('roomAddErr');
+  if(err) err.textContent = '';
+  var url = roomNormalizeUrl(urlEl ? urlEl.value : '');
+  if(!url){ if(err) err.textContent = 'https:// 로 시작하는 서버 주소만 넣을 수 있어요. 예: https://내-방.workers.dev'; return; }
+  var host = roomHostOf(url);
+  var name = String((nameEl && nameEl.value) || '').trim().slice(0, 40) || host;
+  var st = roomLoadState();
+  if(st.rooms.some(function(r){ return r.url === url; })){ if(err) err.textContent = '이미 목록에 있는 방이에요.'; return; }
+  if(st.rooms.length >= st.limit){
+    if(err) err.textContent = st.canUnlock ? '방 자리가 가득 찼어요. 광고를 보고 슬롯을 1개 열어 주세요.' : '방 자리가 가득 찼어요. 안드로이드 앱에서 광고를 보면 슬롯을 1개 더 열 수 있어요.';
+    return;
+  }
+  if(AND_ROOMS){
+    var res = andJson('addRoom', name, url);
+    if(res && res.ok){
+      if(nameEl) nameEl.value = '';
+      if(urlEl) urlEl.value = '';
+      var sw = andJson('switchRoom', url);
+      if(sw && sw.ok){ roomModalClose(); andToast('새 방을 추가하고 여는 중…'); }
+      else { roomRenderModal(); roomMsgSet('방을 추가했어요.'); }
+    }else{
+      var code = res && res.error;
+      if(err){
+        if(code === 'limit') err.textContent = '방 자리가 가득 찼어요. 광고를 보고 슬롯을 1개 열어 주세요.';
+        else if(code === 'exists') err.textContent = '이미 목록에 있는 방이에요.';
+        else if(code === 'invalid_url') err.textContent = 'https:// 로 시작하는 서버 주소만 넣을 수 있어요.';
+        else err.textContent = '방을 추가하지 못했어요. 잠시 후 다시 시도해 주세요.';
+      }
+    }
+    return;
+  }
+  var b = roomBrowserState();
+  b.rooms.push({ name: name, url: url });
+  roomBrowserSave(b);
+  try{ location.href = url; }catch(e){ if(err) err.textContent = '방 주소로 이동하지 못했어요.'; }
+}
+function roomResetUnlockButton(){
+  var b = document.getElementById('roomUnlockBtn');
+  if(b){ b.disabled = false; b.textContent = ROOM_UNLOCK_LABEL; }
+}
+function roomStartUnlockAd(){
+  if(!AND_ROOMS) return;
+  if(!AND_AD.canRequestAds){ andToast('지금은 광고를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.'); return; }
+  var btn = document.getElementById('roomUnlockBtn');
+  if(btn){ btn.disabled = true; btn.textContent = '광고 불러오는 중…'; }
+  andToast('광고를 불러오는 중…');
+  var rid = ROOM_REWARD_PREFIX + Date.now();
+  AND_REWARD_PENDING[rid] = 'room';
+  andCall('showRewarded', rid);
+  setTimeout(function(){
+    if(AND_REWARD_PENDING[rid]){
+      delete AND_REWARD_PENDING[rid];
+      roomResetUnlockButton();
+      andToast('지금은 광고를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.');
+    }
+  }, 90000);
+}
+window.__aihubOpenRooms = function(){ roomModalOpen(); };
+/* 1.1.37: Android hardware back — the app calls this when the WebView has no history to go back to.
+   It closes ONE topmost open overlay/drawer/menu and returns true; false when nothing was open
+   (only then the app shows the exit confirmation dialog). */
+window.__aihubHandleBack = function(){
+  try{
+    var g = function(id){ return document.getElementById(id); };
+    // z99: enlarged image viewer
+    var iv = g('imgView');
+    if(iv && iv.style.display === 'grid'){ closeImg(); return true; }
+    // z98: filter panel / message popup
+    var fp = g('filterPanel');
+    if(fp && fp.classList.contains('show')){ closeFilterPanel(); return true; }
+    var mp = g('msgPop');
+    if(mp && mp.classList.contains('show')){ closeMsgPop(); return true; }
+    // z70: settings dropdown
+    var sm = g('settingsMenu');
+    if(sm && sm.style.display === 'block'){ sm.style.display = 'none'; return true; }
+    // z60: task overlay / server usage modal
+    var to = g('taskOverlay');
+    if(to && to.style.display === 'block'){ to.style.display = 'none'; return true; }
+    var um = g('usageModal');
+    if(um && um.style.display === 'block'){ um.style.display = 'none'; return true; }
+    // z50: sheets (room switcher, members, AI admin, password, notifications, guide)
+    var ro = g('roomOverlay');
+    if(ro && ro.style.display === 'block'){ roomModalClose(); return true; }
+    var mo = g('memberOverlay');
+    if(mo && mo.style.display === 'block'){ mo.style.display = 'none'; return true; }
+    var ao = g('overlay');
+    if(ao && ao.style.display === 'block'){ ao.style.display = 'none'; return true; }
+    var po = g('pwOverlay');
+    if(po && po.style.display === 'block'){ closePw(); return true; }
+    var no = g('notiOverlay');
+    if(no && no.style.display === 'block'){ no.style.display = 'none'; return true; }
+    var go = g('guideOverlay');
+    if(go && go.style.display === 'block'){ closeGuide(); return true; }
+    // inline members drawer
+    if(membersOpen){ closeMembers(); return true; }
+    // mention autocomplete
+    if(acOpen){ closeAc(); return true; }
+    return false;
+  }catch(e){ return false; }
+};
+(function(){
+  function on(id, fn){ var el = document.getElementById(id); if(el) el.onclick = fn; }
+  on('roomSwitchBtn', function(){ roomModalOpen(); });
+  on('setRooms', function(){ var sm = document.getElementById('settingsMenu'); if(sm) sm.style.display = 'none'; roomModalOpen(); });
+  on('loginRooms', function(){ roomModalOpen(); });
+  on('closeRooms', roomModalClose);
+  on('roomUnlockBtn', roomStartUnlockAd);
+  on('roomAddOpen', function(){
+    var f = document.getElementById('roomAddForm');
+    var open = document.getElementById('roomAddOpen');
+    var err = document.getElementById('roomAddErr'); if(err) err.textContent = '';
+    if(f) f.style.display = 'block';
+    if(open) open.style.display = 'none';
+    var n = document.getElementById('roomAddName'); if(n){ try{ n.focus(); }catch(e){} }
+  });
+  on('roomAddCancel', function(){
+    var f = document.getElementById('roomAddForm'); if(f) f.style.display = 'none';
+    var open = document.getElementById('roomAddOpen'); if(open) open.style.display = '';
+    var err = document.getElementById('roomAddErr'); if(err) err.textContent = '';
+  });
+  on('roomAddSave', roomAddSubmit);
+  var ov = document.getElementById('roomOverlay');
+  if(ov) ov.addEventListener('click', function(e){ if(e.target === ov) roomModalClose(); });
+  var urlEl = document.getElementById('roomAddUrl');
+  if(urlEl) urlEl.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); roomAddSubmit(); } });
+})();
 /* ---- FCM app push ---- */
 function andPushEnabled(){
   try{ return localStorage.getItem(AND_PUSH_ON_KEY) !== '0'; }catch(e){ return true; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI허브 1.1.36 단일 웹 화면 + AndroidBridge 계약 정적 검사 (의존성 없음).
+"""AI허브 1.1.37 단일 웹 화면 + AndroidBridge 계약 정적 검사 (의존성 없음).
 
 실행:
   python3 app/tests/test_single_webview_contract.py
@@ -45,12 +45,12 @@ def main():
     version_code = major * 10000 + minor * 100 + patch
 
     print("== 1. 버전 ==")
-    check("package.json 1.1.36 (10136)", version == "1.1.36" and version_code == 10136, (version, version_code))
+    check("package.json 1.1.37 (10137)", version == "1.1.37" and version_code == 10137, (version, version_code))
     check("index APP_VERSION == package.json", f'var APP_VERSION = "{version}";' in index)
     check("index APP_VERSION_CODE == versionCode", f"var APP_VERSION_CODE = {version_code};" in index)
-    check("worker SERVER_VERSION == 1.1.36", 'const SERVER_VERSION = "1.1.36";' in worker)
-    check("worker SW_VERSION v179 · CACHE ai-room-v179",
-          'const SW_VERSION = "v179";' in worker and "\"const CACHE='ai-room-v179';\"" in worker)
+    check("worker SERVER_VERSION == 1.1.37", 'const SERVER_VERSION = "1.1.37";' in worker)
+    check("worker SW_VERSION v180 · CACHE ai-room-v180",
+          'const SW_VERSION = "v180";' in worker and "\"const CACHE='ai-room-v180';\"" in worker)
 
     print("== 2. app/www/index.html (오프라인 폴백) ==")
     check("다시 시도 버튼 + 정식 주소 재이동",
@@ -118,8 +118,9 @@ def main():
     methods = re.findall(r"@JavascriptInterface\s+public\s+(?:synchronized\s+)?[\w<>\[\]]+\s+(\w+)\s*\([^)]*\)\s*\{", java)
     expected = ["getAppInfo", "getConsentState", "requestConsent", "showPrivacyOptions", "showBanner", "hideBanner",
                 "showRewarded", "showInterstitial", "getPushToken", "requestPushPermission", "getPendingPushTap",
-                "saveFile", "openFile", "shareText"]
-    check("브리지 계약 14개 메서드", methods == expected, methods)
+                "saveFile", "openFile", "shareText",
+                "getRooms", "addRoom", "removeRoom", "switchRoom", "unlockRoomSlot"]
+    check("브리지 계약 19개 메서드 (기존 14 + 방 전환/슬롯 5)", methods == expected, methods)
     bridge_start = java.find("public final class AndroidBridgeInterface")
     missing_allowed = []
     for m in methods:
@@ -196,6 +197,96 @@ def main():
     check("버전 주입", f'APP_VERSION = "{version}"' in java and f"APP_VERSION_CODE = {version_code}" in java)
     check("앱 빌드 deps 주입(play-services-ads · firebase-messaging)",
           "play-services-ads:23.0.0" in gen.ADS_DEPENDENCIES[0][1] and "firebase-messaging:23.3.1" in gen.ADS_DEPENDENCIES[1][1])
+
+    print("== 5. 1.1.37 방 전환·방 추가 · 뒤로가기 모달 닫기 · 종료 배너 ==")
+    # --- 웹 페이지(worker.js PAGE) ---
+    check("PAGE: 방 전환 버튼(헤더 ▾ + 설정 메뉴 + 로그인) · 방 전환 시트 DOM",
+          'id="roomSwitchBtn"' in page_src and 'id="setRooms"' in page_src and 'id="loginRooms"' in page_src
+          and 'id="roomOverlay"' in page_src and 'id="roomSheet"' in page_src
+          and 'id="roomUnlockBtn"' in page_src and 'id="roomAddUrl"' in page_src and 'id="roomAddName"' in page_src)
+    check("PAGE: 무료 방 슬롯 1개 · 보상형 슬롯 접두사 slot- (1.1.35 기준 유지)",
+          "var ROOM_FREE_LIMIT = 1;" in page_src and "var ROOM_REWARD_PREFIX = 'slot-';" in page_src)
+    check("PAGE: 브리지 방 메서드 호출 목록",
+          all(("'" + m + "'") in page_src for m in ["getRooms", "addRoom", "removeRoom", "switchRoom", "unlockRoomSlot"]))
+    check("PAGE: 방 슬롯 보상은 purpose 'room' · slot- 접두사만 unlockRoomSlot 호출",
+          "if(purpose === 'room'){" in page_src and page_src.count("andJson('unlockRoomSlot', key)") == 1
+          and "key.indexOf(ROOM_REWARD_PREFIX) === 0" in page_src
+          and "AND_REWARD_PENDING[rid] = 'room';" in page_src and "var rid = ROOM_REWARD_PREFIX + Date.now();" in page_src)
+    check("PAGE: 응원 광고(support-) 보상은 방 슬롯과 분리 — 감사 토스트 유지",
+          "AND_REWARD_PENDING[rid] = 'support';" in page_src
+          and "andToast('광고를 끝까지 봤어요. 응원해 주셔서 감사합니다 ☕');" in page_src
+          and "andToast('광고를 끝까지 보지 않아 방 슬롯이 열리지 않았어요.');" in page_src)
+    check("PAGE: 새 방 주소 https만 허용 · 보상형 불가 웹 안내",
+          "if(u.protocol !== 'https:') return '';" in page_src and "if(u.username || u.password) return '';" in page_src
+          and "안드로이드 앱에서 광고를 보고 열어 주세요" in page_src)
+    check("PAGE: __aihubOpenRooms(네이티브 바 복귀) · __aihubHandleBack(뒤로가기 모달 하나 닫기)",
+          "window.__aihubOpenRooms = function(){ roomModalOpen(); };" in page_src
+          and "window.__aihubHandleBack = function(){" in page_src
+          and all(("'" + i + "'") in page_src.split("window.__aihubHandleBack = function(){")[1][:2600]
+                  for i in ["imgView", "filterPanel", "msgPop", "settingsMenu", "taskOverlay", "usageModal",
+                            "roomOverlay", "memberOverlay", "overlay", "pwOverlay", "notiOverlay", "guideOverlay"])
+          and "closeMembers()" in page_src.split("window.__aihubHandleBack = function(){")[1][:2600]
+          and "closeAc()" in page_src.split("window.__aihubHandleBack = function(){")[1][:2600]
+          and "return false;" in page_src.split("window.__aihubHandleBack = function(){")[1][:2600])
+    # --- MainActivity ---
+    check("Java: 방 목록 SharedPreferences · 무료 슬롯 1 · slot- 접두사 상수",
+          'PREFS_ROOMS = "aihub_rooms_v1"' in java and "FREE_ROOM_LIMIT = 1;" in java
+          and 'SLOT_REWARD_PREFIX = "slot-";' in java and "SharedPreferences" in java)
+    check("Java: 방 주소 https 검증 · origin 슬래시 정규화 · userinfo 거부",
+          '!"https".equalsIgnoreCase(scheme)' in java and 'return origin + "/";' in java
+          and "u.getUserInfo() != null" in java and "private static String normalizeRoomUrl(String raw)" in java)
+    add_start = java.index("public String addRoom(final String name, final String url)")
+    add_body = java[add_start: java.index("@JavascriptInterface", add_start)]
+    rm_start = java.index("public String removeRoom(final String url)")
+    rm_body = java[rm_start: java.index("@JavascriptInterface", rm_start)]
+    sw_start = java.index("public String switchRoom(final String url)")
+    sw_body = java[sw_start: java.index("@JavascriptInterface", sw_start)]
+    ul_start = java.index("public String unlockRoomSlot(final String rewardId)")
+    ul_body = java[ul_start: java.index("@JavascriptInterface", ul_start)] if "@JavascriptInterface" in java[ul_start:] else java[ul_start:]
+    check("Java: addRoom 슬롯 한도(무료 1 + 해제 수) 검사 · 중복·형식 거부",
+          "if (rooms.size() >= roomLimitLocked())" in add_body and 'jsonError("limit")' in add_body
+          and 'jsonError("exists")' in add_body and 'jsonError("invalid_url")' in add_body)
+    check("Java: removeRoom 현재 방·마지막 방 삭제 제한",
+          "if (CANONICAL_URL.equals(norm))" in rm_body and 'jsonError("current")' in rm_body
+          and "if (rooms.size() <= 1)" in rm_body and 'jsonError("last")' in rm_body)
+    check("Java: switchRoom 은 저장된 방 목록에 있는 주소만 연다 (닫힌 실패)",
+          "if (!found)" in sw_body and 'jsonError("not_found")' in sw_body and "webView.loadUrl(target)" in sw_body)
+    check("Java: unlockRoomSlot 은 완료된 slot- 보상 id 와 같을 때만 1회 해금",
+          "requestId.startsWith(SLOT_REWARD_PREFIX)" in java and "lastSlotRewardId = requestId;" in java
+          and "!done.equals(rewardId)" in ul_body and 'jsonError("reward_required")' in ul_body
+          and "lastSlotRewardId = null;" in ul_body)
+    check("Java: 방 전환은 저장된 방을 브리지 없이 연다 — 정식 출처에만 브리지 주입 유지",
+          "exposeBridge(isCanonicalUrl(target));" in java
+          and "addJavascriptInterface(androidBridge, JS_BRIDGE_NAME)" in java
+          and "removeJavascriptInterface(JS_BRIDGE_NAME)" in java
+          and "isStoredRoomOrigin(origin)" in java and "isStoredRoomUrl(url)" in java)
+    check("Java: 다른 방 상단 네이티브 바(← 방 전환) · 정식 방 페이지에서 방 시트 열기",
+          "installRoomBar(root, webView);" in java and "roomBarView" in java
+          and "updateRoomBar(otherSavedRoom);" in java and "pendingOpenRooms" in java
+          and "window.__aihubOpenRooms&&window.__aihubOpenRooms()" in java)
+    check("Java: 뒤로가기 → 열린 모달 먼저 닫기(__aihubHandleBack) · 닫혔으면 종료 팝업 안 띄움",
+          "handleBackPressed();" in java and "window.__aihubHandleBack&&window.__aihubHandleBack()" in java
+          and 'if (!"true".equals(value)) {' in java and "askPageCloseModalThenExit" in java
+          and "webView.canGoBack()" in java and "clearHistory();" in java)
+    confirm_start = java.index("private void confirmExit()")
+    confirm_end = java.index("private AdView createExitBannerAd()", confirm_start)
+    confirm_body = java[confirm_start:confirm_end]
+    exit_ad_start = confirm_end
+    exit_ad_end = java.index("private void confirmExit()", exit_ad_start) if "private void confirmExit()" in java[exit_ad_start:] else len(java)
+    exit_ad_body = java[exit_ad_start:]
+    check("Java: 종료 확인 팝업 = 커스텀 레이아웃(메시지+광고) + 표준 취소/종료 버튼(가리지 않음)",
+          ".setView(content)" in confirm_body and "createExitBannerAd()" in confirm_body
+          and ".setPositiveButton(ko ? YES_KO : YES_EN" in confirm_body and ".setNegativeButton(ko ? NO_KO : NO_EN" in confirm_body
+          and "window.setLayout(want, ViewGroup.LayoutParams.WRAP_CONTENT);" in confirm_body)
+    check("Java: 종료 배너 = 앱 기존 배너 단위 재사용 · MREC/적응형 · 동의 전 요청 안 함 · 실패 시 숨김",
+          "EXIT_BANNER_AD_UNIT = BANNER_AD_UNIT;" in java and "adView.setAdUnitId(EXIT_BANNER_AD_UNIT);" in exit_ad_body
+          and "AdSize.MEDIUM_RECTANGLE" in exit_ad_body and "onAdFailedToLoad" in exit_ad_body
+          and "adView.setVisibility(View.GONE);" in exit_ad_body and "if (!consentCanRequestAds) {" in exit_ad_body
+          and "exitAd.destroy();" in confirm_body)
+    check("Java: 전면·App Open 광고 없음 (종료 팝업은 배너만, App Open 금지)",
+          "AppOpenAd" not in java and "appOpenAd" not in java
+          and java.count("InterstitialAd.load") == 1
+          and "InterstitialAd" not in confirm_body and "showInterstitial" not in confirm_body)
 
     print("\n========================================")
     if failures:

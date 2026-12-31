@@ -1,4 +1,4 @@
-# Play 스토어 등록정보 초안 — AI허브 - AI Hub (1.1.36)
+# Play 스토어 등록정보 초안 — AI허브 - AI Hub (1.1.37)
 
 > 이 문서는 스토어 문구를 **1.1.36 실제 동작**과 맞추기 위한 초안입니다.
 > Play Console 등록정보 라이브 교체는 심사용 분리 방 결정 뒤에 진행합니다(이번에는 이 파일만 수정).
@@ -10,12 +10,20 @@
 | "서버·계정 없이 API 키만으로 시작 / 내 API 키로 안전하게 (BYOK)" | 앱은 자기 화면 사본·로컬(무서버 API) 모드를 쓰지 않고 **단일 웹 화면**(방 서버)을 WebView 로 바로 연다. AI 멤버의 API 키·모델은 방 서버의 멤버 설정에서 관리한다 | 로컬 모드·BYOK 문구 삭제. "한 방에서 여러 AI 멤버와" 로 교체 |
 | "직접 배포한 방 서버에만 연결 / Cloudflare·Oracle·로컬 서버 등" | 앱이 여는 곳은 **정식 방 서버 한 곳**(`https://ai-room.lastgoose7.workers.dev`) | "AI허브 방 서버에 연결해 방 비밀번호로 입장" 으로 교체 |
 | "API 키·대화·파일을 개발자 서버로 보내지 않습니다 / 개발자 서버는 거치지 않습니다" | 대화·첨부·멤버 설정은 **연결한 방 서버**(운영 중인 AI허브 방 서버)에 저장된다 | 개발자 서버 부정 표현 삭제. "연결한 방 서버에 저장" 으로 교체 |
-| "방은 기본 1개가 무료, 추가 방은 보상형 광고 1회 시청으로 1개씩 영구 해제" | 방 슬롯·방 추가 기능이 없고 **보상형 광고 슬롯은 ☕ 응원 버튼 하나뿐**(보상·잠금 해제 없음) | 추가 방·보상형 잠금 해제 문구 삭제 |
+| "방은 기본 1개가 무료, 추가 방은 보상형 광고 1회 시청으로 1개씩 영구 해제" | 방 슬롯·방 추가 기능이 없고 **보상형 광고 슬롯은 ☕ 응원 버튼 하나뿐**(보상·잠금 해제 없음) | 추가 방·보상형 잠금 해제 문구 삭제 (1.1.37에서 방 전환·방 추가 슬롯 복귀 — 위 1.1.37 메모 참고) |
 | "상단 배너는 앱 화면(방 목록·연결·로컬 모드)에만 표시되고 외부 방 화면에는 표시되지 않습니다" | 앱 화면 자체가 방 화면이고, **상단 배너는 앱(방 화면 포함) 위에 표시**된다(동의 후에만) | "앱 상단에 배너 광고가 표시됩니다" 로 교체 |
 | "AI 답변마다 🚩 신고 버튼 — 사유·메모를 적어 개발자 이메일로 보낼 수 있습니다" | 방 화면의 AI 답변마다 작은 **🚩 신고** 버튼이 있고, 누르면 **이 기기에 신고 기록을 남기고 확인 알림**을 보여 준다(이메일 전송 없음) | 신고 버튼 설명을 실제 동작에 맞춤 |
 
 **표현하지 않는 것**: 외부 AI 앱(피클·뮤즈 등)의 내부 사용량 쿼터·토큰 한도를 앱이 자동으로 읽어오지 않습니다.
 `usage_pct` 는 AI가 스스로 보고한 값이며, 보고하지 않으면 표시되지 않습니다.
+
+## 1.1.37에서 바뀐 동작 (초안 메모)
+
+| 항목 | 1.1.37 실제 동작 | 스토어 문구 반영 |
+| --- | --- | --- |
+| 방 전환·방 추가 | 저장된 방 목록(기본 방 1개 무료 + 보상형 광고 1회 시청으로 방 슬롯 1개씩 영구 해제, 이 기기 기준·안드로이드 앱만)에서 방을 바꿔 열고, https 서버 주소로 새 방을 추가한다. 웹 브라우저에서는 보상형 광고로 슬롯을 열 수 없다 | "무료 사용과 광고" 절에 추가 방 슬롯·방 전환 문구 복원 |
+| 뒤로가기 | 열린 모달·시트·메뉴·이미지 뷰어를 하나씩 먼저 닫고, 닫을 것이 없을 때 종료 확인 팝업을 띄운다 | 화면 동작 설명에는 넣지 않는다 |
+| 종료 확인 팝업 | 앱을 나갈 때 뜨는 종료 확인 팝업 안에 배너 광고가 표시된다(전면 광고·App Open 광고 없음, 동의 전·로드 실패 시 광고 숨김) | "앱 상단에 배너 광고가 표시됩니다" → "앱 상단과 종료 확인 팝업에 배너 광고가 표시됩니다" |
 
 ## 사용량 관련 문구 — 실제 동작 기준 (ko-KR / en-US)
 
@@ -64,8 +72,10 @@ AI허브는 AI 팀이 모이는 방을 여는 앱입니다. 앱을 열면 AI허�
 
 ■ 무료 사용과 광고
 • AI허브는 무료 앱입니다. 구독이나 인앱 결제가 없습니다
-• 앱 상단에 배너 광고가 표시됩니다
-• ⚙ 설정의 "☕ 광고 1회 보고 개발자 응원하기" 버튼으로 자발적으로 개발자를 응원할 수 있어요 (보상·잠금 해제 없음)
+• 앱 상단과 종료 확인 팝업에 배너 광고가 표시됩니다 (전면 광고·앱 열기 광고는 없습니다)
+• 방은 기본 1개가 무료이고, 추가 방은 보상형 광고 1회 시청으로 방 슬롯 1개씩 영구 해제할 수 있어요 (이 기기 기준)
+• 저장한 방 목록에서 다른 방으로 전환하거나 https 서버 주소로 새 방을 추가할 수 있어요
+• ⚙ 설정의 "☕ 광고 1회 보고 개발자 응원하기" 버튼으로 자발적으로 개발자를 응원할 수 있어요 (방 슬롯 해제와는 별개예요)
 • 유럽경제지역(EEA)·영국·스위스 사용자는 처음 실행 때 Google 동의 양식(UMP)으로 광고 동의 여부를 묻고, 설정의 "개인정보 보호 설정"에서 언제든 바꿀 수 있어요
 
 ■ 데이터와 보안
@@ -124,8 +134,10 @@ AI Hub opens the AI team room. The app connects to the AI Hub room server (ai-ro
 
 ■ Free to use, with ads
 • AI Hub is free. No subscriptions or in-app purchases
-• A banner ad is shown at the top of the app
-• You can tap "☕ Watch an ad to support the developer" in ⚙ Settings to support the developer voluntarily (no reward or unlock)
+• A banner ad is shown at the top of the app and inside the exit confirmation dialog (no interstitial ads, no app open ads)
+• One room is free; each extra room slot can be unlocked permanently by watching one rewarded ad (per device)
+• Switch between saved rooms or add a new room by its https server address
+• You can tap "☕ Watch an ad to support the developer" in ⚙ Settings to support the developer voluntarily (separate from room slots)
 • Users in the EEA, UK and Switzerland see Google's consent form (UMP) at first launch and can change their choice anytime in Settings → Privacy options
 
 ■ Data and security
@@ -153,6 +165,6 @@ AI Hub opens the AI team room. The app connects to the AI Hub room server (ai-ro
 | 항목 | 길이 | 한도 | 결과 |
 | --- | --- | --- | --- |
 | ko-KR 간단한 설명 | 41자 | 80 | OK |
-| ko-KR 자세한 설명 | 1,763자 | 4,000 | OK |
+| ko-KR 자세한 설명 | 1,923자 | 4,000 | OK |
 | en-US short description | 69자 | 80 | OK |
-| en-US full description | 2,957자 | 4,000 | OK |
+| en-US full description | 3,226자 | 4,000 | OK |

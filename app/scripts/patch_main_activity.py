@@ -65,7 +65,17 @@ CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들�
      SSL 오류)면 `https://localhost/index.html?code=..&error=..` 로 앱 내장 폴백 화면을
      띄운다(다시 시도 → 정식 주소로 이동). 그 화면에서는 브리지를 제거하고 배너를 숨긴다.
    * 쿠키(로그인 세션)는 onPause 마다 CookieManager.flush() 로 디스크에 남긴다.
-   * 뒤로가기: WebView 히스토리를 먼저 되돌리고, 더 없으면 "종료하시겠습니까?" 확인.
+   * **1.1.37 방 전환·방 추가 + 뒤로가기/종료 팝업**:
+       - 저장된 방 목록·방 슬롯(무료 1 + 보상형 1회당 +1, 최대 99)을 SharedPreferences 에 둔다.
+         브리지 메서드 getRooms / addRoom / removeRoom / switchRoom / unlockRoomSlot 을 추가하고
+         모두 allowed() 로 정식 출처를 확인한다. switchRoom 은 저장된 목록에 있는 https URL 만 연다.
+       - 정식 출처가 아닌 저장된 방은 AndroidBridge 없이 WebView 로 열고(출처 잠금 유지), 상단
+         네이티브 바("← 방 전환")로 정식 방 페이지로 돌아가 방 시트를 연다.
+       - unlockRoomSlot(rewardId) 은 보상형 콜백이 완료된 'slot-' 요청 id 와 정확히 같을 때만 1회 슬롯을
+         연다 — 응원 광고('support-') 보상으로는 슬롯이 늘지 않는다.
+       - 뒤로가기: WebView 히스토리 → 페이지의 window.__aihubHandleBack() 으로 열린 모달 하나 닫기
+         → 다 없을 때만 종료 확인 다이얼로그(커스텀 레이아웃 + 배너 광고 EXIT_BANNER_AD_UNIT, 앱 기존
+         배너 단위 재사용, 동의 전·로드 실패 시 숨김, 전면 광고·App Open 광고 없음).
 
 2) AndroidManifest 백업 차단(1.1.9)
    * `android:allowBackup="false"`, `android:fullBackupContent="@xml/backup_rules"`,
@@ -126,6 +136,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -147,11 +158,15 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.SslErrorHandler;
+import android.webkit.ValueCallback;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.RequiresApi;
@@ -168,6 +183,7 @@ import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdSize;
 import com.google.android.gms.ads.AdView;
@@ -245,8 +261,31 @@ public class MainActivity extends BridgeActivity {
     private static final String BANNER_AD_UNIT = "__BANNER_AD_UNIT__";
     private static final String REWARDED_AD_UNIT = "__REWARDED_AD_UNIT__";
     private static final String INTERSTITIAL_AD_UNIT = "__INTERSTITIAL_AD_UNIT__";
+    // 1.1.37: banner shown inside the custom exit confirmation dialog (a banner inside a custom
+    // dialog is allowed by AdMob; a full-screen interstitial on back press is not, and is never
+    // used). It reuses this app's existing top banner unit (no separate exit unit is registered
+    // for AI Hub); change this one line if a dedicated unit is created later.
+    private static final String EXIT_BANNER_AD_UNIT = BANNER_AD_UNIT;
 
     private static final int REQ_PUSH_PERMISSION = 7351;
+
+    // 1.1.37: saved room list + room slots. The list lives in SharedPreferences and is reachable
+    // only from the canonical page through AndroidBridge (getRooms / addRoom / removeRoom /
+    // switchRoom / unlockRoomSlot). Another saved room opens in the WebView WITHOUT AndroidBridge
+    // (the origin lock is unchanged) and shows a small native top bar ("<- Rooms") that returns to
+    // the canonical room page and opens the room sheet there.
+    private static final String PREFS_ROOMS = "aihub_rooms_v1";
+    private static final String KEY_ROOMS = "rooms";
+    private static final String KEY_LAST_ROOM = "last_url";
+    private static final String KEY_ROOM_UNLOCKS = "unlocks";
+    private static final int FREE_ROOM_LIMIT = 1;
+    private static final int MAX_ROOM_UNLOCKS = 99;
+    private static final String SLOT_REWARD_PREFIX = "slot-";
+    private final Object roomLock = new Object();
+    private TextView roomBarView = null;
+    private boolean pendingOpenRooms = false;
+    private boolean initialHistoryCleared = false;
+    private volatile String lastSlotRewardId = null;
 
     private AlertDialog exitDialog;
     private String shellOrigin = "";
@@ -320,16 +359,7 @@ public class MainActivity extends BridgeActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                Bridge bridge = getBridge();
-                WebView webView = bridge != null ? bridge.getWebView() : null;
-
-                if (webView != null && webView.canGoBack()) {
-                    webView.goBack();
-                    return;
-                }
-
-                // Nothing left in the WebView history: ask before closing the app.
-                confirmExit();
+                handleBackPressed();
             }
         });
 
@@ -361,6 +391,91 @@ public class MainActivity extends BridgeActivity {
     }
 
     // ------------------------------------------------------------------
+    // 1.1.37: Android back button.
+    //   1) WebView history first (goBack).
+    //   2) Inside another saved room with no history: go back to the canonical room page.
+    //   3) On the canonical page: ask the page to close ONE open modal/sheet/drawer/
+    //      (window.__aihubHandleBack() -> true when it closed something). Only when nothing was
+    //      open does the exit confirmation dialog appear.
+    // ------------------------------------------------------------------
+    private void handleBackPressed() {
+        Bridge bridge = getBridge();
+        final WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) {
+            confirmExit();
+            return;
+        }
+        if (webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        String curUrl = webView.getUrl();
+        String curOrigin = originOf(Uri.parse(curUrl == null ? "" : curUrl));
+        if (!isCanonicalPageNow() && (shellOrigin == null || !shellOrigin.equals(curOrigin))
+                && isStoredRoomOrigin(curOrigin)) {
+            try {
+                webView.loadUrl(CANONICAL_URL);
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
+        if (!isCanonicalPageNow()) {
+            confirmExit();
+            return;
+        }
+        askPageCloseModalThenExit();
+    }
+
+    // evaluateJavascript result arrives asynchronously on the UI thread. If the page does not
+    // answer within 700ms (detached WebView, busy page) fall back to the exit dialog.
+    private void askPageCloseModalThenExit() {
+        final boolean[] settled = new boolean[] { false };
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Bridge bridge = getBridge();
+                    final WebView webView = bridge != null ? bridge.getWebView() : null;
+                    if (webView == null) {
+                        settled[0] = true;
+                        confirmExit();
+                        return;
+                    }
+                    webView.postDelayed(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (settled[0]) {
+                                return;
+                            }
+                            settled[0] = true;
+                            confirmExit();
+                        }
+                    }, 700);
+                    webView.evaluateJavascript(
+                            "(function(){try{return !!(window.__aihubHandleBack&&window.__aihubHandleBack())}catch(e){return false}})()",
+                            new ValueCallback<String>() {
+                                @Override
+                                public void onReceiveValue(String value) {
+                                    if (settled[0]) {
+                                        return;
+                                    }
+                                    settled[0] = true;
+                                    if (!"true".equals(value)) {
+                                        confirmExit();
+                                    }
+                                }
+                            });
+                } catch (Throwable t) {
+                    if (!settled[0]) {
+                        settled[0] = true;
+                        confirmExit();
+                    }
+                }
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------
     // 1.1.36: load the single canonical web UI right after the Capacitor bridge has set up.
     // ------------------------------------------------------------------
     private void startCanonicalPage() {
@@ -369,12 +484,17 @@ public class MainActivity extends BridgeActivity {
         if (webView == null) {
             return;
         }
+        // 1.1.37: open the room the user used last (default: the canonical room). AndroidBridge is
+        // exposed only for the canonical origin; another saved room opens without it.
+        String target;
+        synchronized (roomLock) {
+            target = lastRoomUrlLocked(loadRoomsLocked());
+        }
         // The Capacitor bridge starts loading the bundled fallback page (www/index.html, which
-        // draws nothing without an error query); replace it with the canonical web UI at once
-        // and expose AndroidBridge for that origin only.
-        exposeBridge(true);
+        // draws nothing without an error query); replace it with the room URL at once.
+        exposeBridge(isCanonicalUrl(target));
         try {
-            webView.loadUrl(CANONICAL_URL);
+            webView.loadUrl(target);
         } catch (Throwable ignored) {
         }
     }
@@ -473,6 +593,325 @@ public class MainActivity extends BridgeActivity {
         return url != null && CANONICAL_ORIGIN.equals(originOf(Uri.parse(url)));
     }
 
+    // ------------------------------------------------------------------
+    // 1.1.37: room list + room slots (SharedPreferences behind AndroidBridge).
+    // ------------------------------------------------------------------
+    private static final class RoomEntry {
+        final String name;
+        final String url;
+        RoomEntry(String name, String url) {
+            this.name = name;
+            this.url = url;
+        }
+    }
+
+    private static String defaultRoomName() {
+        // "AI Hub - default room" in Korean (unicode-escaped to keep this file ASCII)
+        return "AI\\uD5C8\\uBE0C \\uAE30\\uBCF8 \\ubc29";
+    }
+
+    private SharedPreferences roomPrefs() {
+        return getSharedPreferences(PREFS_ROOMS, Context.MODE_PRIVATE);
+    }
+
+    // https only, no user info, origin + "/" (trailing slash normalised). "" = rejected.
+    private static String normalizeRoomUrl(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String s = raw.trim();
+        if (s.isEmpty() || s.length() > 300) {
+            return "";
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c <= 32 || c == 127) {
+                return "";
+            }
+        }
+        Uri u;
+        try {
+            u = Uri.parse(s);
+        } catch (Exception e) {
+            return "";
+        }
+        String scheme = u.getScheme();
+        if (scheme == null || !"https".equalsIgnoreCase(scheme)) {
+            return "";
+        }
+        if (u.getUserInfo() != null) {
+            return "";
+        }
+        String host = u.getHost();
+        if (host == null || host.isEmpty() || host.length() > 253) {
+            return "";
+        }
+        host = host.toLowerCase(Locale.ROOT);
+        for (int i = 0; i < host.length(); i++) {
+            char c = host.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-'
+                    || c == ':' || c == '[' || c == ']';
+            if (!ok) {
+                return "";
+            }
+        }
+        int port = u.getPort();
+        if (port > 65535) {
+            return "";
+        }
+        String origin = "https://" + host + (port > 0 && port != 443 ? ":" + port : "");
+        return origin + "/";
+    }
+
+    private static String sanitizeRoomName(String raw, String url) {
+        String s = raw == null ? "" : raw;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length() && sb.length() < 40; i++) {
+            char c = s.charAt(i);
+            if (c < 32 || c == 127) {
+                continue;
+            }
+            sb.append(c);
+        }
+        String name = sb.toString().trim();
+        if (name.length() > 40) {
+            name = name.substring(0, 40).trim();
+        }
+        if (name.isEmpty()) {
+            name = url;
+            try {
+                String h = Uri.parse(url).getHost();
+                if (h != null && !h.isEmpty()) {
+                    name = h;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return name;
+    }
+
+    private java.util.List<RoomEntry> loadRoomsLocked() {
+        java.util.List<RoomEntry> out = new java.util.ArrayList<RoomEntry>();
+        String raw = "[]";
+        try {
+            raw = roomPrefs().getString(KEY_ROOMS, "[]");
+        } catch (Throwable ignored) {
+        }
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(raw == null ? "[]" : raw);
+            int cap = FREE_ROOM_LIMIT + MAX_ROOM_UNLOCKS;
+            for (int i = 0; i < arr.length() && out.size() < cap; i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) {
+                    continue;
+                }
+                String url = normalizeRoomUrl(o.optString("url", ""));
+                if (url.isEmpty()) {
+                    continue;
+                }
+                boolean dup = false;
+                for (int j = 0; j < out.size(); j++) {
+                    if (out.get(j).url.equals(url)) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (dup) {
+                    continue;
+                }
+                out.add(new RoomEntry(sanitizeRoomName(o.optString("name", ""), url), url));
+            }
+        } catch (Throwable ignored) {
+        }
+        if (out.isEmpty()) {
+            out.add(new RoomEntry(defaultRoomName(), CANONICAL_URL));
+        }
+        return out;
+    }
+
+    private void saveRoomsLocked(java.util.List<RoomEntry> rooms) {
+        org.json.JSONArray arr = new org.json.JSONArray();
+        for (int i = 0; i < rooms.size(); i++) {
+            RoomEntry r = rooms.get(i);
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("name", r.name);
+                o.put("url", r.url);
+                arr.put(o);
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            roomPrefs().edit().putString(KEY_ROOMS, arr.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private int roomUnlocksLocked() {
+        int n = 0;
+        try {
+            n = roomPrefs().getInt(KEY_ROOM_UNLOCKS, 0);
+        } catch (Throwable ignored) {
+        }
+        if (n < 0) {
+            n = 0;
+        }
+        if (n > MAX_ROOM_UNLOCKS) {
+            n = MAX_ROOM_UNLOCKS;
+        }
+        return n;
+    }
+
+    private int roomLimitLocked() {
+        return FREE_ROOM_LIMIT + roomUnlocksLocked();
+    }
+
+    private String lastRoomUrlLocked(java.util.List<RoomEntry> rooms) {
+        String saved = "";
+        try {
+            saved = normalizeRoomUrl(roomPrefs().getString(KEY_LAST_ROOM, ""));
+        } catch (Throwable ignored) {
+        }
+        for (int i = 0; i < rooms.size(); i++) {
+            if (rooms.get(i).url.equals(saved)) {
+                return saved;
+            }
+        }
+        return rooms.get(0).url;
+    }
+
+    private String roomsStateJsonLocked(java.util.List<RoomEntry> rooms) {
+        JSONObject out = new JSONObject();
+        try {
+            out.put("ok", true);
+            out.put("bridge", 1);
+            out.put("free", FREE_ROOM_LIMIT);
+            out.put("unlocks", roomUnlocksLocked());
+            out.put("limit", roomLimitLocked());
+            out.put("current", CANONICAL_URL);
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (int i = 0; i < rooms.size(); i++) {
+                RoomEntry r = rooms.get(i);
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("name", r.name);
+                o.put("url", r.url);
+                o.put("current", CANONICAL_URL.equals(r.url));
+                arr.put(o);
+            }
+            out.put("rooms", arr);
+        } catch (Exception ignored) {
+        }
+        return out.toString();
+    }
+
+    private boolean isStoredRoomUrl(String url) {
+        String norm = normalizeRoomUrl(url);
+        if (norm.isEmpty()) {
+            return false;
+        }
+        synchronized (roomLock) {
+            java.util.List<RoomEntry> rooms = loadRoomsLocked();
+            for (int i = 0; i < rooms.size(); i++) {
+                if (rooms.get(i).url.equals(norm)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isStoredRoomOrigin(String origin) {
+        if (origin == null || origin.isEmpty()) {
+            return false;
+        }
+        synchronized (roomLock) {
+            java.util.List<RoomEntry> rooms = loadRoomsLocked();
+            for (int i = 0; i < rooms.size(); i++) {
+                if (originOf(Uri.parse(rooms.get(i).url)).equals(origin)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // 1.1.37: small native top bar shown only while the WebView displays another saved room
+    // (where AndroidBridge is not injected). Tapping it goes back to the canonical room page and
+    // opens the room sheet there.
+    private void installRoomBar(ViewGroup root, WebView webView) {
+        if (roomBarView != null) {
+            return;
+        }
+        TextView bar = new TextView(this);
+        bar.setText(preferKorean() ? "\\u2190 \\ubc29 \\uc804\\ud658" : "\\u2190 Rooms");
+        bar.setTextColor(0xFFEEF1FF);
+        bar.setTextSize(13f);
+        bar.setBackgroundColor(0xFF101826);
+        float density = getResources().getDisplayMetrics().density;
+        int padH = Math.round(14 * density);
+        int padV = Math.round(10 * density);
+        bar.setPadding(padH, padV, padH, padV);
+        bar.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        bar.setClickable(true);
+        CoordinatorLayout.LayoutParams lp = new CoordinatorLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        bar.setLayoutParams(lp);
+        bar.setVisibility(View.GONE);
+        bar.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openRoomSheetFromNative();
+            }
+        });
+        roomBarView = bar;
+        root.addView(bar);
+    }
+
+    private void updateRoomBar(final boolean show) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (roomBarView == null) {
+                    return;
+                }
+                int want = show ? View.VISIBLE : View.GONE;
+                if (roomBarView.getVisibility() != want) {
+                    roomBarView.setVisibility(want);
+                }
+                Bridge bridge = getBridge();
+                WebView webView = bridge != null ? bridge.getWebView() : null;
+                if (webView != null && webView.getParent() instanceof ViewGroup) {
+                    scheduleBannerOffsetUpdate((ViewGroup) webView.getParent(), webView);
+                }
+            }
+        });
+    }
+
+    private void openRoomSheetFromNative() {
+        if (isCanonicalPageNow()) {
+            evaluateJs("window.__aihubOpenRooms&&window.__aihubOpenRooms()");
+            return;
+        }
+        pendingOpenRooms = true;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Bridge bridge = getBridge();
+                WebView webView = bridge != null ? bridge.getWebView() : null;
+                if (webView == null) {
+                    pendingOpenRooms = false;
+                    return;
+                }
+                try {
+                    webView.loadUrl(CANONICAL_URL);
+                } catch (Throwable t) {
+                    pendingOpenRooms = false;
+                }
+            }
+        });
+    }
+
     // Called from the Java bridge thread: hop to the UI thread to read WebView.getUrl().
     private boolean isCanonicalPageBlocking(final WebView target) {
         if (target == null) {
@@ -518,6 +957,12 @@ public class MainActivity extends BridgeActivity {
         if ((scheme.equals("https") || scheme.equals("http")) && CANONICAL_ORIGIN.equals(origin)) {
             return false;
         }
+        // 1.1.37: a room the user saved stays inside the WebView (AndroidBridge is still injected
+        // for the canonical origin only, so another saved room runs without any bridge). Every
+        // other site still opens in the system browser.
+        if (scheme.equals("https") && isStoredRoomOrigin(origin)) {
+            return false;
+        }
         openExternally(uri);
         return true;
     }
@@ -535,10 +980,17 @@ public class MainActivity extends BridgeActivity {
     // Called on the UI thread from AllowedNavigationClient.
     private void onPageStartedNative(String url) {
         pageReady = false;
+        lastSlotRewardId = null;
+        String origin = originOf(Uri.parse(url == null ? "" : url));
         if (isCanonicalUrl(url)) {
             exposeBridge(true);
+            updateRoomBar(false);
         } else {
             hideBannerNow();
+            // The "<- Rooms" bar is shown only inside another saved room (never on the bundled
+            // offline fallback page).
+            boolean otherSavedRoom = !shellOrigin.isEmpty() && !shellOrigin.equals(origin) && isStoredRoomOrigin(origin);
+            updateRoomBar(otherSavedRoom);
             // Remove AndroidBridge once the WebView has actually settled on the non-canonical
             // page: a late callback from an earlier (cancelled) local load must never strip the
             // bridge from the canonical page that is loading. Every bridge method also checks
@@ -560,14 +1012,41 @@ public class MainActivity extends BridgeActivity {
 
     // Called on the UI thread from AllowedNavigationClient.
     private void onPageFinishedNative(String url) {
+        // 1.1.37: the Capacitor start loads the bundled fallback page once before the room page.
+        // Drop that stale back entry on the first room page so back works as documented
+        // (history -> modal -> exit) instead of landing on the blank localhost page.
+        if (!initialHistoryCleared && (isCanonicalUrl(url) || isStoredRoomUrl(url))) {
+            initialHistoryCleared = true;
+            Bridge bridge = getBridge();
+            final WebView wv = bridge != null ? bridge.getWebView() : null;
+            if (wv != null && wv.canGoBack()) {
+                wv.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            wv.clearHistory();
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                });
+            }
+        }
         if (!isCanonicalUrl(url)) {
             return;
         }
         exposeBridge(true);
         pageReady = true;
+        // 1.1.37: coming back from another saved room (banner was hidden there) -> show it again.
+        if (consentCanRequestAds) {
+            showBannerIfAllowed();
+        }
         startConsentFlow();
         fetchPushTokenAsync(true);
         deliverPendingPushTap();
+        if (pendingOpenRooms) {
+            pendingOpenRooms = false;
+            evaluateJs("window.__aihubOpenRooms&&window.__aihubOpenRooms()");
+        }
     }
 
     // 1.1.36: main-frame load failure (offline, DNS, timeout, 5xx, SSL) -> bundled fallback
@@ -583,6 +1062,7 @@ public class MainActivity extends BridgeActivity {
             return; // already showing the bundled fallback page
         }
         pageReady = false;
+        pendingOpenRooms = false;
         hideBannerNow();
         String fallback = shellOrigin + "/index.html?code=" + code + "&error=" + Uri.encode(desc == null ? "" : desc);
         try {
@@ -892,6 +1372,12 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         rewardedCallbackDone = true;
+        // 1.1.37: only a completed room-slot reward ('slot-' prefix) may unlock a room slot; the
+        // support advertisement ('support-' prefix) never does. unlockRoomSlot accepts only this
+        // one-shot id and consumes it.
+        if (rewarded && requestId.startsWith(SLOT_REWARD_PREFIX)) {
+            lastSlotRewardId = requestId;
+        }
         evaluateJs("window." + JS_NATIVE_CALLBACK + "&&window." + JS_NATIVE_CALLBACK
                 + ".onRewarded&&window." + JS_NATIVE_CALLBACK + ".onRewarded("
                 + JSONObject.quote(requestId) + "," + (rewarded ? "true" : "false") + ","
@@ -1511,6 +1997,160 @@ public class MainActivity extends BridgeActivity {
                 return jsonError("no app");
             }
         }
+
+        // ---- 1.1.37 room list + room slots (canonical origin only, every call re-checks allowed()) ----
+
+        @JavascriptInterface
+        public String getRooms() {
+            if (!allowed()) {
+                return jsonError("not allowed");
+            }
+            synchronized (roomLock) {
+                return roomsStateJsonLocked(loadRoomsLocked());
+            }
+        }
+
+        @JavascriptInterface
+        public String addRoom(final String name, final String url) {
+            if (!allowed()) {
+                return jsonError("not allowed");
+            }
+            String norm = normalizeRoomUrl(url);
+            if (norm.isEmpty()) {
+                return jsonError("invalid_url");
+            }
+            synchronized (roomLock) {
+                java.util.List<RoomEntry> rooms = loadRoomsLocked();
+                for (int i = 0; i < rooms.size(); i++) {
+                    if (rooms.get(i).url.equals(norm)) {
+                        return jsonError("exists");
+                    }
+                }
+                if (rooms.size() >= roomLimitLocked()) {
+                    return jsonError("limit");
+                }
+                rooms.add(new RoomEntry(sanitizeRoomName(name, norm), norm));
+                saveRoomsLocked(rooms);
+                return roomsStateJsonLocked(rooms);
+            }
+        }
+
+        @JavascriptInterface
+        public String removeRoom(final String url) {
+            if (!allowed()) {
+                return jsonError("not allowed");
+            }
+            String norm = normalizeRoomUrl(url);
+            if (norm.isEmpty()) {
+                return jsonError("invalid_url");
+            }
+            // the room currently shown by the bridge (canonical) cannot be removed
+            if (CANONICAL_URL.equals(norm)) {
+                return jsonError("current");
+            }
+            synchronized (roomLock) {
+                java.util.List<RoomEntry> rooms = loadRoomsLocked();
+                int idx = -1;
+                for (int i = 0; i < rooms.size(); i++) {
+                    if (rooms.get(i).url.equals(norm)) {
+                        idx = i;
+                        break;
+                    }
+                }
+                if (idx < 0) {
+                    return jsonError("not_found");
+                }
+                if (rooms.size() <= 1) {
+                    return jsonError("last");
+                }
+                rooms.remove(idx);
+                saveRoomsLocked(rooms);
+                try {
+                    if (norm.equals(normalizeRoomUrl(roomPrefs().getString(KEY_LAST_ROOM, "")))) {
+                        roomPrefs().edit().putString(KEY_LAST_ROOM, rooms.get(0).url).apply();
+                    }
+                } catch (Throwable ignored) {
+                }
+                return roomsStateJsonLocked(rooms);
+            }
+        }
+
+        @JavascriptInterface
+        public String switchRoom(final String url) {
+            if (!allowed()) {
+                return jsonError("not allowed");
+            }
+            String norm = normalizeRoomUrl(url);
+            if (norm.isEmpty()) {
+                return jsonError("invalid_url");
+            }
+            // closed failure: only a URL already stored in the room list can be opened. The page
+            // can never make the WebView load an arbitrary address.
+            synchronized (roomLock) {
+                java.util.List<RoomEntry> rooms = loadRoomsLocked();
+                boolean found = false;
+                for (int i = 0; i < rooms.size(); i++) {
+                    if (rooms.get(i).url.equals(norm)) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    return jsonError("not_found");
+                }
+                try {
+                    roomPrefs().edit().putString(KEY_LAST_ROOM, norm).apply();
+                } catch (Throwable ignored) {
+                }
+            }
+            final String target = norm;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Bridge bridge = getBridge();
+                    WebView webView = bridge != null ? bridge.getWebView() : null;
+                    if (webView == null) {
+                        return;
+                    }
+                    try {
+                        webView.loadUrl(target);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            JSONObject out = new JSONObject();
+            try {
+                out.put("ok", true);
+                out.put("url", norm);
+            } catch (Exception ignored) {
+            }
+            return out.toString();
+        }
+
+        @JavascriptInterface
+        public String unlockRoomSlot(final String rewardId) {
+            if (!allowed()) {
+                return jsonError("not allowed");
+            }
+            // one-shot: accepted only for the exact request id of a completed 'slot-' rewarded ad
+            String done = lastSlotRewardId;
+            if (rewardId == null || done == null || !done.equals(rewardId)) {
+                return jsonError("reward_required");
+            }
+            synchronized (roomLock) {
+                int n = roomUnlocksLocked();
+                if (n >= MAX_ROOM_UNLOCKS) {
+                    return jsonError("max");
+                }
+                try {
+                    roomPrefs().edit().putInt(KEY_ROOM_UNLOCKS, n + 1).apply();
+                } catch (Throwable ignored) {
+                    return jsonError("save_failed");
+                }
+                lastSlotRewardId = null;
+                return roomsStateJsonLocked(loadRoomsLocked());
+            }
+        }
     }
 
     // Delegates everything except URL loading to Capacitor's BridgeWebViewClient so
@@ -1602,6 +2242,10 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         final ViewGroup root = (ViewGroup) parent;
+
+        // 1.1.37: create the hidden "<- Rooms" bar for other saved rooms (TOP child, pushed down
+        // below the status bar by the same banner-offset logic as the ad banner).
+        installRoomBar(root, webView);
 
         // CoordinatorLayout.setOnHierarchyChangeListener keeps its own internal listener and
         // stores this one alongside it, so behavior changes keep working.
@@ -1758,8 +2402,38 @@ public class MainActivity extends BridgeActivity {
         }
 
         final boolean ko = preferKorean();
+        float density = getResources().getDisplayMetrics().density;
+        // 1.1.37: custom exit dialog with a banner ad inside it (AdMob allows a banner inside a
+        // custom dialog; a full-screen interstitial on back press is forbidden and never used).
+        // The message sits above the ad and the standard AlertDialog button bar (Cancel / Exit)
+        // stays below everything, so the ad can never cover the buttons. When the ad cannot be
+        // requested (consent not granted, no unit) or fails to load, the ad view is hidden.
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int padH = Math.round(16 * density);
+        content.setPadding(padH, Math.round(10 * density), padH, 0);
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        TextView msg = new TextView(this);
+        msg.setText(ko ? MSG_KO : MSG_EN);
+        msg.setTextSize(17f);
+        // keep the dialog theme text colour (readable in both light and dark dialogs)
+        msg.setGravity(Gravity.CENTER);
+        content.addView(msg, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final AdView exitAd = createExitBannerAd();
+        if (exitAd != null) {
+            FrameLayout adBox = new FrameLayout(this);
+            adBox.setPadding(0, Math.round(12 * density), 0, 0);
+            adBox.addView(exitAd, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL));
+            content.addView(adBox, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
         exitDialog = new AlertDialog.Builder(this)
-                .setMessage(ko ? MSG_KO : MSG_EN)
+                .setView(content)
                 .setPositiveButton(ko ? YES_KO : YES_EN, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
@@ -1769,6 +2443,71 @@ public class MainActivity extends BridgeActivity {
                 .setNegativeButton(ko ? NO_KO : NO_EN, null)
                 .setCancelable(true)
                 .show();
+        // Keep the dialog wide enough for the 300dp banner but inside every screen.
+        try {
+            Window window = exitDialog.getWindow();
+            if (window != null) {
+                int screenW = getResources().getDisplayMetrics().widthPixels;
+                int want = Math.min(screenW, Math.round(352 * density));
+                window.setLayout(want, ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+        } catch (Throwable ignored) {
+        }
+        exitDialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface dialog) {
+                exitDialog = null;
+                if (exitAd != null) {
+                    try {
+                        exitAd.destroy();
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        });
+    }
+
+    // 1.1.37: exit-dialog banner. Reuses this app's existing banner ad unit (EXIT_BANNER_AD_UNIT =
+    // BANNER_AD_UNIT). Never requested before consent (canRequestAds). On load failure the view
+    // hides itself so the dialog shrinks back and the Cancel / Exit buttons stay uncovered.
+    private AdView createExitBannerAd() {
+        if (!consentCanRequestAds) {
+            return null;
+        }
+        if (EXIT_BANNER_AD_UNIT == null || EXIT_BANNER_AD_UNIT.isEmpty()) {
+            return null;
+        }
+        try {
+            initMobileAdsIfNeeded();
+            float density = getResources().getDisplayMetrics().density;
+            int dialogW = Math.min(getResources().getDisplayMetrics().widthPixels, Math.round(352 * density));
+            // dialog background insets (about 24dp each side) are subtracted so the 300dp MREC never clips
+            int availPx = Math.max(Math.round(120 * density), dialogW - Math.round(48 * density));
+            AdSize size;
+            if (availPx >= Math.round(300 * density)) {
+                size = AdSize.MEDIUM_RECTANGLE;
+            } else {
+                int availDp = Math.max(120, Math.round(availPx / (density > 0 ? density : 1f)));
+                size = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, availDp);
+            }
+            final AdView adView = new AdView(this);
+            adView.setAdUnitId(EXIT_BANNER_AD_UNIT);
+            adView.setAdSize(size);
+            adView.setAdListener(new AdListener() {
+                @Override
+                public void onAdFailedToLoad(LoadAdError adError) {
+                    try {
+                        adView.setVisibility(View.GONE);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+            adView.loadAd(new AdRequest.Builder().build());
+            return adView;
+        } catch (Throwable t) {
+            Log.w(CONSENT_TAG, "Exit banner failed: " + t.getMessage());
+            return null;
+        }
     }
 }
 """
@@ -1911,6 +2650,33 @@ REQUIRED_TOKENS = (
     "jsonError",
     "ACTION_SEND",
     "ACTION_VIEW",
+    # 1.1.37 room switcher / room slots / back-closes-modal / exit banner
+    "PREFS_ROOMS",
+    "FREE_ROOM_LIMIT = 1",
+    "SLOT_REWARD_PREFIX",
+    "getRooms",
+    "addRoom",
+    "removeRoom",
+    "switchRoom",
+    "unlockRoomSlot",
+    "lastSlotRewardId",
+    "normalizeRoomUrl",
+    "isStoredRoomOrigin",
+    "roomBarView",
+    "installRoomBar",
+    "updateRoomBar",
+    "openRoomSheetFromNative",
+    "__aihubOpenRooms",
+    "__aihubHandleBack",
+    "handleBackPressed",
+    "askPageCloseModalThenExit",
+    "clearHistory",
+    "EXIT_BANNER_AD_UNIT",
+    "createExitBannerAd",
+    "AdSize.MEDIUM_RECTANGLE",
+    "AdListener",
+    "onAdFailedToLoad",
+    "window.setLayout",
 )
 
 # 1.1.36: 옛 셸 전용 브리지(다중 방 출처 목록)는 더 이상 만들지 않는다.
@@ -1922,6 +2688,9 @@ FORBIDDEN_JAVA_TOKENS = (
     "Uri.fromFile(",
     # 1.1.36 교차검토(F3): 브리지 스레드에서 토큰을 기다리며 멈추게 하던 옛 블로킹 요청
     "requestFcmToken",
+    # 1.1.37: App Open ads are explicitly unwanted ("오프닝광고는 내가싫어") - never use them
+    "AppOpenAd",
+    "appOpenAd",
 )
 
 # 화면에 보이는 한국어가 그대로(비ASCII) 들어가지 않았는지 확인한다.
@@ -2380,7 +3149,7 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        log(f"MainActivity 1.1.36 단일 웹 화면·AndroidBridge·광고·FCM 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
+        log(f"MainActivity 1.1.37 단일 웹 화면·AndroidBridge·방 전환/슬롯·종료 배너 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
 
     if not patch_manifest_security(app_root):
         return 1
