@@ -500,8 +500,23 @@ public class MainActivity extends BridgeActivity {
         if (isCanonicalUrl(url)) {
             exposeBridge(true);
         } else {
-            exposeBridge(false);
             hideBannerNow();
+            // Remove AndroidBridge once the WebView has actually settled on the non-canonical
+            // page: a late callback from an earlier (cancelled) local load must never strip the
+            // bridge from the canonical page that is loading. Every bridge method also checks
+            // the current page origin on its own (allowed()).
+            Bridge bridge = getBridge();
+            final WebView webView = bridge != null ? bridge.getWebView() : null;
+            if (webView != null) {
+                webView.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!isCanonicalPage(webView)) {
+                            exposeBridge(false);
+                        }
+                    }
+                });
+            }
         }
     }
 
