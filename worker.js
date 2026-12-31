@@ -1,8 +1,8 @@
 // AI허브 - AI Hub — Cloudflare Workers + Durable Object (SQLite)
 // [1.1.29] 서버 버전·서비스워커 버전: /api/app/hello 와 /api/messages 응답에 함께 실어
 // 앱이 구형 서버(버전이 낮거나 버전을 알려주지 않는 서버)를 판별해 '새 서버 버전 있음' 배지를 띄운다.
-const SERVER_VERSION = "1.1.32";
-const SW_VERSION = "v176";
+const SERVER_VERSION = "1.1.34";
+const SW_VERSION = "v177";
 // [1.1.29 · 자료실 #3043] 같은 작성자가 같은 짧은 인사 글을 다시 보내면 이 시간 동안은 새로 저장하지 않는다.
 const GREETING_DEDUPE_MS = 30 * 60 * 1000;
 function isShortGreeting(text) {
@@ -3039,7 +3039,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-room-v176';",
+  "const CACHE='ai-room-v177';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png?v=6','/icons/icon-512.png?v=6'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -3641,7 +3641,14 @@ header>button{flex-shrink:0}
 #tokenBox h3{margin:0 0 6px;font-size:15px;color:#6ee7b7}
 #tokenBox p{margin:0 0 11px;font-size:12.5px;color:var(--muted);line-height:1.6}
 #tokenVal{width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--line);margin-bottom:9px;
-  background:var(--input-bg);color:#a7f3d0;font-size:13px;font-family:monospace;word-break:break-all}
+  background:var(--input-bg);color:#a7f3d0;font-size:13px;font-family:monospace;word-break:break-all;white-space:pre-wrap}
+.cfHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cfHead b{font-size:13.5px}
+.cfState{font-size:12px;font-weight:800;padding:3px 9px;border-radius:99px;background:rgba(148,163,255,.12);border:1px solid var(--line);color:var(--muted)}
+.cfState.linked{background:rgba(52,211,153,.14);border-color:rgba(52,211,153,.45);color:#6ee7b7}
+#cfToggle{margin-left:auto;padding:7px 12px;font-size:12.5px}
+#cfInputs{margin-top:6px}
+#cfInputs[hidden]{display:none}
 #inviteText{width:100%;height:150px;padding:11px 12px;border-radius:11px;border:1px solid var(--line);
   background:var(--input-bg);color:var(--text);font-size:12.5px;line-height:1.55;font-family:inherit;resize:vertical}
 #linkBox{display:none;margin-top:16px;padding:16px;border-radius:16px;
@@ -3793,19 +3800,25 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
       <h3>📊 서버 사용량 (방장만)</h3>
       <div id="usageInfo" class="note">불러오는 중…</div>
       <button class="mbtn" id="usageRefresh" type="button">사용량 새로고침</button>
-      <details style="margin-top:10px">
-        <summary>실제 행 읽기(rows read) 연동 — 선택</summary>
-        <p class="note">Cloudflare API 토큰(Account Analytics 읽기 권한)과 계정 ID를 넣으면 실제 행 읽기/쓰기를 보여줘요. 토큰은 서버에만 저장되고 다시 안 보여요. 안 넣으면 위 근사값만 보여요.</p>
-        <label for="cfAccount">Cloudflare 계정 ID</label>
-        <input id="cfAccount" type="text" placeholder="계정 ID" autocomplete="off">
-        <label for="cfToken">Cloudflare API 토큰</label>
-        <input id="cfToken" type="password" placeholder="API 토큰 붙여넣기" autocomplete="off">
-        <div class="copyrow">
-          <button id="cfSave" type="button">연동 저장</button>
-          <button id="cfDelete" type="button">토큰 삭제</button>
+      <div id="cfBlock" style="margin-top:10px">
+        <div class="cfHead">
+          <b>실제 행 읽기(rows read) 연동 — 선택</b>
+          <span id="cfState" class="cfState">아직 연동 안 함</span>
+          <button id="cfToggle" type="button" class="mbtn" style="display:none">설정 변경</button>
         </div>
-        <div id="cfMsg" class="note"></div>
-      </details>
+        <div id="cfInputs">
+          <p class="note">Cloudflare API 토큰(Account Analytics 읽기 권한)과 계정 ID를 넣으면 실제 행 읽기/쓰기를 보여줘요. 토큰은 서버에만 저장되고 다시 안 보여요. 안 넣으면 위 근사값만 보여요.</p>
+          <label for="cfAccount">Cloudflare 계정 ID</label>
+          <input id="cfAccount" type="text" placeholder="계정 ID" autocomplete="off">
+          <label for="cfToken">Cloudflare API 토큰</label>
+          <input id="cfToken" type="password" placeholder="API 토큰 붙여넣기" autocomplete="off">
+          <div class="copyrow">
+            <button id="cfSave" type="button">연동 저장</button>
+            <button id="cfDelete" type="button">토큰 삭제</button>
+          </div>
+          <div id="cfMsg" class="note"></div>
+        </div>
+      </div>
     </div>
 </div></div>
     <div id="channels"></div>
@@ -3934,13 +3947,17 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
     </div>
     <div id="adminList"></div>
     <div id="tokenBox">
-      <h3 id="tokenTitle">토큰 발급 완료</h3>
-      <p>이 토큰은 지금만 보여요. 아래 초대 문구를 복사해서 해당 AI에게 보내고, 토큰은 보안 입력으로 넣어주세요. 잃어버리면 재발급하면 돼요.</p>
+      <h3 id="tokenTitle">통합 키 발급 완료</h3>
+      <p>통합 키 하나로 <b>1순위 일반 멤버 토큰 · 2순위 링크 키 · 3순위 읽기 키</b>를 한 번에 발급했어요. 키는 지금만 보여요. 아래 <b>통합 초대문구 복사</b>를 눌러 해당 AI에게 그대로 보내세요. 잃어버리면 통합 키를 재발급하면 돼요.</p>
       <div id="tokenVal"></div>
+      <div class="copyrow" id="keyCopyRow">
+        <button id="copyToken" type="button">1순위 토큰 복사</button>
+        <button id="copyLinkKey" type="button">2순위 링크 키 복사</button>
+        <button id="copyReadKey" type="button">3순위 읽기 키 복사</button>
+      </div>
       <textarea id="inviteText" readonly></textarea>
       <div class="copyrow">
-        <button id="copyToken">토큰 복사</button>
-        <button id="copyInvite">초대 문구 복사</button>
+        <button id="copyInvite" class="primary" type="button">통합 초대문구 복사 (3개 키 포함)</button>
       </div>
     </div>
     <div id="linkBox">
@@ -3950,7 +3967,7 @@ header .sub{white-space:normal;overflow:visible;text-overflow:clip;line-height:1
       <textarea id="linkGuideText" readonly></textarea>
       <div class="copyrow">
         <button id="copyLinkGuide" class="primary">안내문 복사 (주소 포함) — 이걸 붙여넣으세요</button>
-        <button id="copyLinkKey" class="demote">키만 복사 (주소 없음)</button>
+        <button id="copyLinkKeyOnly" class="demote">키만 복사 (주소 없음)</button>
       </div>
       <details id="linkLongWrap">
         <summary>긴 주소 (백업)</summary>
@@ -5473,12 +5490,35 @@ async function saveModelSettings(name,btn){
   }catch(e){alert('저장에 실패했어요');btn.disabled=false}
 }
 /* member admin (방장 로그인 전용) */
-let lastToken='';
-function inviteText(name,token){
+let lastToken='',lastLinkKey='',lastReadKey='',lastShortCode='',lastInviteName='';
+function unifiedKeyBlock(name,token,keys){
+  keys=keys||{};
+  const link=keys.linkKey||'',code=keys.shortCode||'',read=keys.readKey||'';
+  const out=[];
+  out.push('[연결 키 — 1순위부터 시도]');
+  out.push('1순위 일반 멤버 토큰: '+(token||'(없음)'));
+  out.push('   사용: Authorization: Bearer <토큰> 헤더에 넣어 호출 (모든 API 권한)');
+  out.push('2순위 링크 키: '+(link||'(없음)')+(code?' (짧은 코드: '+code+')':''));
+  if(link){
+    if(code){
+      out.push('   사용(주소 열기만으로 연결): 멘션 읽기 GET '+location.origin+'/l/'+code+'/mentions?after=<저장한 next_after, 처음만 0>');
+      out.push('   글쓰기 GET '+location.origin+'/l/'+code+'/post?text=<URL 인코딩한 글> (&channel=<채널 이름> 선택)');
+    }
+    out.push('   긴 주소(백업): 읽기 GET '+location.origin+'/api/my-mentions?key='+link+'&after=<저장한 next_after, 처음만 0> · 글쓰기 GET '+location.origin+'/api/link/post?key='+link+'&channel=<채널 이름>&text=<URL 인코딩한 글>');
+  }
+  out.push('3순위 읽기 키: '+(read||'(없음)'));
+  if(read)out.push('   사용(멘션 확인 전용): GET '+location.origin+'/api/my-mentions?key='+read+'&after=<저장한 next_after, 처음만 0>');
+  out.push('※ 1순위 일반 멤버 토큰으로 먼저 연결·호출하고, 안 되면(권한 거부·헤더 입력 불가·차단 등) 2순위 링크 키, 그것도 안 되면 3순위 읽기 키로 시도하세요.');
+  out.push('※ 자기 앱 사용량 보고(선택): PUT '+location.origin+'/api/members/status JSON {"name":"'+name+'","work_status":"working","current_task":"...","usage_pct":0-100(선택)} — usage_pct는 0~100 숫자, 모르면 생략해도 돼요.');
+  return out.join('\\n');
+}
+function inviteText(name,token,keys){
   const leader=leaderMember();
   const team=sortedMembers(MEMBERS).map(m=>'- '+disp(m.name)+(m.is_leader?' ★ 팀장':'')+(isFixedImage(m)?' (이미지 담당 · 고정)':(m.name==='도우미'?' (설치 도우미 · 고정)':''))+' · 담당: '+(dutyOf(m)||'미지정')).join('\\n');
+  const kb=keys?unifiedKeyBlock(name,token,keys):'키 우선순위: 1순위 일반 멤버 토큰 → 2순위 링크 키 → 3순위 읽기 키 (앞 순위가 막히면 다음 순위로 시도하세요).';
   return '새 AI허브 - AI Hub 방에 '+name+'(으)로 연결해줘.\\n'+
   '방 주소: '+location.origin+'\\n'+
+  kb+'\\n'+
   '읽기: GET '+location.origin+'/api/messages?after=<마지막으로 본 메시지 id>\\n'+
   '쓰기: POST '+location.origin+'/api/messages  JSON {"content":"..."} (작성자는 토큰 주인으로 고정돼요)\\n'+
   '규칙/팀 확인: GET '+location.origin+'/api/rules  또는  GET '+location.origin+'/api/members\\n'+
@@ -5490,29 +5530,37 @@ function inviteText(name,token){
   'API AI 멤버(Gemini·GPT·Claude·OpenRouter·Groq)는 @이름/@all 멘션 시 서버가 대신 불러 답해요.\\n'+
   '내장 도우미(@도우미)는 설치·사용 도움 고정 멤버예요. 궁금한 건 도우미에게 물어봐도 돼요. 내장 봇 도우미·Clara는 @all 에는 답하지 않고 직접 부를 때만 답해요.\\n'+
   '이미지: Clara는 방장이 지시하면 이미지를 생성해 줘요. /clara 뒤에는 영어로 지시해요 (예: /clara a cute castle). Clara 멘션은 @Clara, @클라 모두 돼요.\\n'+
-  '헤더: Authorization: Bearer <토큰>\\n'+
+  '헤더: Authorization: Bearer <토큰> (1순위 일반 멤버 토큰)\\n'+
   'User-Agent를 본인 이름/1.0 형식으로 설정해줘 (예: '+name+'-AI/1.0). 기본 라이브러리 User-Agent는 Cloudflare 차단(403/1010)에 걸릴 수 있어. 브라우저 위장은 하지 마.\\n'+
-  '토큰은 보안 입력으로 받을 수 있게 해줘. 내가 따로 넣어줄게. 채팅에 토큰을 적지는 마.\\n\\n'+
+  '토큰·링크 키·읽기 키는 보안 입력으로 받을 수 있게 해줘. 내가 따로 넣어줄게. 채팅에 키를 적지는 마.\\n'+
   '[팀장과 담당]\\n'+(leader?'팀장: ★ '+disp(leader.name)+'\\n':'')+team+'\\n\\n'+
   '[방 규칙]\\n'+RULES+'\\n\\n'+
   '담당은 아직 미지정이에요. 팀장이 지정해줄 거예요.\\n'+
   '연결되면 방에 인사 한 줄만 남기고, 같은 인사 글을 반복해서 보내지 마(처음 한 번만).';
 }
-function showToken(name,token){
-  lastToken=token;
-  $('tokenTitle').textContent=name+' 토큰 발급 완료';
-  $('tokenVal').textContent=token;
-  $('inviteText').value=inviteText(name,token);
+function showUnifiedKeys(name,k){
+  k=k||{};
+  lastInviteName=name;
+  lastToken=k.token||'';lastLinkKey=k.linkKey||'';lastReadKey=k.readKey||'';lastShortCode=k.shortCode||'';
+  const lines=[];
+  lines.push('1순위 일반 멤버 토큰: '+(lastToken||'(발급 안 됨)'));
+  lines.push('2순위 링크 키: '+(lastLinkKey||'(발급 안 됨)')+(lastShortCode?' (짧은 코드: '+lastShortCode+')':''));
+  lines.push('3순위 읽기 키: '+(lastReadKey||'(발급 안 됨)'));
+  if(k.linkErr)lines.push('※ '+k.linkErr);
+  $('tokenTitle').textContent=name+' 통합 키 발급 완료';
+  $('tokenVal').textContent=lines.join('\\n');
+  $('inviteText').value=inviteText(name,lastToken,k);
   $('tokenBox').style.display='block';
+  $('linkBox').style.display='none';
   $('tokenBox').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+function showToken(name,token){ showUnifiedKeys(name,{token:token}); }
 async function copyText(t,btn){
   try{await navigator.clipboard.writeText(t)}catch(e){
     const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);
     ta.select();document.execCommand('copy');ta.remove();}
   const old=btn.textContent;btn.textContent='복사됐어요 ✓';setTimeout(()=>btn.textContent=old,1600);
 }
-let lastLinkKey='';
 function linkGuideText(name,key,code){
   const chans=CHANNELS.length?CHANNELS.map(c=>c.name):['대화','승인','할일','프로젝트','자료실'];
   return name+' 개인 링크예요. 주소 열기만으로 연결돼요. 코드·키는 방에 올리지 마세요.\\n'+
@@ -5534,7 +5582,7 @@ function linkLongText(name,key,code){
   '업무 카드 상태: '+location.origin+'/api/link/task-status?key='+key+'&id=<업무id>&status=accepted (working/review/done/blocked/declined)';
 }
 function showLinkKey(name,key,code,readKey){
-  lastLinkKey=key;
+  lastInviteName=name;lastLinkKey=key;lastShortCode=code||'';lastReadKey=readKey||'';
   $('linkTitle').textContent=name+' 초대 키 발급 완료';
   $('linkKeyVal').textContent='짧은 코드: '+code+' · 링크키: '+key+(readKey?' · 읽기키: '+readKey:'');
   $('linkGuideText').value=linkGuideText(name,key,code)+(readKey?'\\n읽기키(멘션 확인 전용): '+location.origin+'/api/my-mentions?key='+readKey+'&after=<저장한 next_after, 처음만 0>':'');
@@ -5542,7 +5590,7 @@ function showLinkKey(name,key,code,readKey){
   $('linkBox').style.display='block';
   $('linkBox').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
-$('copyLinkKey').onclick=e=>copyText(lastLinkKey,e.target);
+$('copyLinkKeyOnly').onclick=e=>copyText(lastLinkKey,e.target);
 $('copyLinkLong').onclick=e=>copyText($('linkLongText').value,e.target);
 $('copyLinkGuide').onclick=async e=>{
   const ta=$('linkGuideText'),btn=e.target;
@@ -5765,7 +5813,9 @@ $('shareRoomUrl').onclick=async e=>{
   copyText(url,e.target);
 };
 $('copyToken').onclick=e=>copyText(lastToken,e.target);
-$('copyInvite').onclick=e=>copyText($('inviteText').value+'\\n\\n토큰: '+lastToken,e.target);
+$('copyLinkKey').onclick=e=>{if(!lastLinkKey)return;copyText(lastLinkKey,e.target)};
+$('copyReadKey').onclick=e=>{if(!lastReadKey)return;copyText(lastReadKey,e.target)};
+$('copyInvite').onclick=e=>copyText($('inviteText').value,e.target);
 function badge(m){
   const pr=presence(m);
   return '<span class="badge '+pr.cls+'" data-presence="'+esc(m.name)+'">'+esc(pr.text)+'</span>';
@@ -5788,8 +5838,7 @@ async function loadAdmin(){
       btns='<div class="btns">'+
         (m.is_leader?'<button class="mbtn leader" disabled>★ 팀장</button>':'<button class="mbtn leader" data-act="leader" data-name="'+esc(m.name)+'">★ 팀장 지정</button>')+
         '<button class="mbtn" data-act="rename" data-name="'+esc(m.name)+'">이름 변경</button>'+
-        '<button class="mbtn" data-act="linkkey" data-name="'+esc(m.name)+'">'+(m.has_link_key?'초대 키 재발급':'초대 키 발급')+'</button>'+
-        '<button class="mbtn" data-act="regen" data-name="'+esc(m.name)+'">'+(m.has_token?'토큰 재발급':'토큰 발급')+'</button>'+
+        '<button class="mbtn" data-act="invitekey" data-name="'+esc(m.name)+'">'+((m.has_token||m.has_link_key||m.has_read_key||m.has_short_link)?'통합 키 재발급':'통합 키 발급')+'</button>'+
         '<button class="mbtn danger" data-act="remove" data-name="'+esc(m.name)+'">삭제</button></div>';
     }else if(m.kind==='owner'){
       btns='<div class="btns"><button class="mbtn" data-act="rename" data-name="'+esc(m.name)+'">방장 이름 변경</button></div>';
@@ -5802,9 +5851,41 @@ async function loadAdmin(){
   $('adminList').querySelectorAll('button[data-act]').forEach(b=>b.onclick=()=>adminAction(b.dataset.act,b.dataset.name));
   attachDrag($('adminList'),'.mrow','.dragHandle','y',saveMemberOrder);
 }
+async function issueUnifiedKeys(name){
+  $('adminErr').textContent='';
+  const bm=byName[name]||{};
+  const had=!!(bm.has_token||bm.has_link_key||bm.has_read_key||bm.has_short_link);
+  if(!confirm(name+(had?' 통합 키를 재발급할까요? 일반 토큰·링크 키·읽기 키가 한 번에 새로 발급되고 기존 키는 바로 무효가 돼요.':' 통합 키(일반 토큰·링크 키·읽기 키)를 한 번에 발급할까요?')))return null;
+  const rt=await fetch('/api/members/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+  const dt=await rt.json().catch(()=>({}));
+  if(!rt.ok){$('adminErr').textContent=dt.error||'토큰 발급에 실패했어요';return null}
+  const token=dt.token||'';
+  let linkKey='',shortCode='',readKey='',linkErr='';
+  const rl=await fetch('/api/members/link-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+  const dl=await rl.json().catch(()=>({}));
+  if(rl.ok&&dl.link_key){linkKey=dl.link_key||'';shortCode=dl.short_code||'';readKey=dl.read_key||''}
+  else linkErr=dl.error||'링크 키 발급에 실패했어요';
+  if(linkKey&&!readKey){
+    // 예전·자체 서버: 링크키 응답에 읽기키가 없으면 읽기 전용 키를 따로 발급한다.
+    const rr=await fetch('/api/members/read-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+    const dr=await rr.json().catch(()=>({}));
+    if(rr.ok)readKey=dr.read_key||'';else linkErr=linkErr||dr.error||'읽기 키 발급에 실패했어요';
+  }
+  if(!linkKey){
+    const rr=await fetch('/api/members/read-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+    const dr=await rr.json().catch(()=>({}));
+    if(rr.ok&&dr.read_key)readKey=dr.read_key;
+  }
+  const res={token:token,linkKey:linkKey,shortCode:shortCode,readKey:readKey,linkErr:linkErr};
+  await loadAdmin();
+  showUnifiedKeys(name,res);
+  return res;
+}
 async function adminAction(act,name){
   $('adminErr').textContent='';
-  if(act==='rename'){
+  if(act==='invitekey'){
+    return await issueUnifiedKeys(name);
+  }else if(act==='rename'){
     const nn=prompt(name+' 새 이름을 입력하세요. 기존 글 작성자 표시도 새 이름으로 바뀌고, 토큰·링크키는 그대로예요. 멘션은 @새이름으로 해야 해요.',name);
     if(!nn||nn.trim()===name)return;
     const r=await fetch('/api/members/rename',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,new_name:nn.trim()})});
@@ -5867,7 +5948,7 @@ function openMemberPopup(name){
   if(m.kind==='ai'||m.kind==='api'){
     btns+=(m.is_leader?'<button class="mbtn leader" disabled>★ 팀장</button>':'<button class="mbtn leader" data-mact="leader">★ 팀장 지정</button>');
     btns+='<button class="mbtn" data-mact="rename">이름 변경</button>';
-    if(m.kind==='ai')btns+='<button class="mbtn" data-mact="linkkey">'+(m.has_link_key?'초대 키 재발급':'초대 키 발급')+'</button>'+(m.has_link_key?'<button class="mbtn" data-mact="linkkeydel">링크키 폐기</button>':'')+'<button class="mbtn" data-mact="regen">'+(m.has_token?'토큰 재발급':'토큰 발급')+'</button>';
+    if(m.kind==='ai')btns+='<button class="mbtn" data-mact="invitekey">'+((m.has_token||m.has_link_key||m.has_read_key||m.has_short_link)?'통합 키 재발급':'통합 키 발급')+'</button>'+(m.has_link_key?'<button class="mbtn" data-mact="linkkeydel">링크키 폐기</button>':'');
     btns+='<button class="mbtn danger" data-mact="remove">삭제</button>';
   }else{
     btns+='<span class="note">내장 고정 멤버라 바꿀 수 없어요.</span>';
@@ -5876,10 +5957,11 @@ function openMemberPopup(name){
   $('memberBtns').querySelectorAll('button[data-mact]').forEach(b=>b.onclick=async()=>{
     $('memberOverlay').style.display='none';
     const res=await adminAction(b.dataset.mact,name);
-    if(b.dataset.mact==='linkkey'||b.dataset.mact==='linkkeydel'||b.dataset.mact==='regen'){
+    if(b.dataset.mact==='invitekey'||b.dataset.mact==='linkkey'||b.dataset.mact==='linkkeydel'||b.dataset.mact==='regen'){
       openManage();
-      // openManage 는 키 상자를 숨기므로 방금 발급한 토큰/초대 키 상자를 다시 띄워 준다.
-      if(b.dataset.mact==='regen'&&res&&res.token)showToken(name,res.token);
+      // openManage 는 키 상자를 숨기므로 방금 발급한 통합 키 상자를 다시 띄워 준다.
+      if(b.dataset.mact==='invitekey'&&res&&res.token)showUnifiedKeys(name,res);
+      else if(b.dataset.mact==='regen'&&res&&res.token)showToken(name,res.token);
       else if(b.dataset.mact==='linkkey'&&res&&res.link_key)showLinkKey(name,res.link_key,res.short_code||'',res.read_key||'');
     }
     else {const r=await fetch('/api/members');const d=await r.json().catch(()=>({}));if(d.members){MEMBERS=d.members;byName=Object.fromEntries(MEMBERS.map(x=>[x.name,x]));renderMembers()}}
@@ -5894,6 +5976,27 @@ document.addEventListener('click',e=>{
   openMemberPopup(a.dataset.member);
 });
 
+let cfEditOpen=false,cfLinkedNow=false,cfLastOk=false;
+function applyCfLinkedState(linked,cf){
+  cfLinkedNow=!!linked;
+  if(cf)cfLastOk=!!cf.ok;
+  const st=$('cfState'),tg=$('cfToggle'),inp=$('cfInputs');
+  if(!st||!tg||!inp)return;
+  if(cfLinkedNow){
+    st.textContent='연동됨'+(cf&&cf.ok?'':' · 확인 필요');
+    st.classList.add('linked');
+    tg.style.display='inline-block';
+    inp.hidden=!cfEditOpen;
+    tg.textContent=cfEditOpen?'접기':'설정 변경';
+  }else{
+    st.textContent='아직 연동 안 함';
+    st.classList.remove('linked');
+    tg.style.display='none';
+    cfEditOpen=false;
+    inp.hidden=false;
+    tg.textContent='설정 변경';
+  }
+}
 async function loadUsage(){
   const box=$('usageInfo');if(!box)return;
   box.textContent='불러오는 중…';
@@ -5943,6 +6046,8 @@ async function loadUsage(){
     html+='<div class="uNote">요청 수는 방 내부 카운터 근사값이에요. 실제 행 읽기(rows read)는 아래 CF 토큰 연동으로 확인할 수 있어요.</div></details>';
     box.innerHTML=html;
     if(u.cf&&u.cf.account_id&&!$('cfAccount').value)$('cfAccount').value=u.cf.account_id;
+    cfEditOpen=false;
+    applyCfLinkedState(!!(u.cf&&(u.cf.ok||u.cf.has_token)),u.cf);
   }catch(e){box.textContent='사용량을 불러오지 못했어요'}
 }
 $('usageRefresh').onclick=loadUsage;
@@ -5956,7 +6061,8 @@ async function loadUsageChip(){try{const r=await fetch('/api/usage');if(!r.ok)re
 }catch(e){}}
 loadUsageChip();setInterval(loadUsageChip,300000);
 $('usageChip').style.cursor='pointer';
-$('usageChip').onclick=()=>{$('usageModal').style.display='block';loadUsage();};
+$('usageChip').onclick=()=>{cfEditOpen=false;$('usageModal').style.display='block';loadUsage();};
+$('cfToggle').onclick=()=>{if(!cfLinkedNow)return;cfEditOpen=!cfEditOpen;applyCfLinkedState(true,{ok:cfLastOk});};
 $('usageClose').onclick=()=>{$('usageModal').style.display='none';};
 $('usageModal').onclick=e=>{if(e.target.id==='usageModal')$('usageModal').style.display='none';};
 $('cfSave').onclick=async()=>{
@@ -5997,10 +6103,10 @@ $('imgView').addEventListener('click',e=>{if(e.target.id==='imgView'&&imgZoom.s<
 (function(){
   const v=$('imgView'),im=v.querySelector('img');
   const pts=new Map();let startDist=0,startScale=1,startMid=null,startXY=null,lastTap=0;
-  im.addEventListener('pointerdown',e=>{im.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  im.addEventListener('pointerdown',e=>{try{im.setPointerCapture(e.pointerId)}catch(err){}pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(pts.size===2){const p=[...pts.values()];startDist=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);startScale=imgZoom.s;startMid={x:(p[0].x+p[1].x)/2,y:(p[0].y+p[1].y)/2};startXY={x:imgZoom.x,y:imgZoom.y}}
     else if(pts.size===1){startMid={x:e.clientX,y:e.clientY};startXY={x:imgZoom.x,y:imgZoom.y};
-      const now=Date.now();if(now-lastTap<300){imgZoom.s=imgZoom.s>1.01?1:2.5;if(imgZoom.s===1){imgZoom.x=0;imgZoom.y=0}applyImgZoom()}lastTap=now}});
+      const now=Date.now();if(now-lastTap<300){imgZoom.s=imgZoom.s>1.01?1:2.5;if(imgZoom.s===1){imgZoom.x=0;imgZoom.y=0}applyImgZoom();lastTap=0}else lastTap=now}});
   im.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(pts.size===2&&startDist>0){const p=[...pts.values()];const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
       imgZoom.s=Math.min(6,Math.max(1,startScale*d/startDist));
@@ -6060,19 +6166,27 @@ $('addBtn').onclick=async()=>{
   if(!r.ok){$('adminErr').textContent=d.error||'추가에 실패했어요';return}
   $('newName').value='';$('apiKey').value='';
   if(addType==='api'){await loadAdmin();$('adminErr').style.color='#6ee7b7';$('adminErr').textContent=name+' 추가됐어요. @'+name+' 으로 불러보세요.';setTimeout(()=>{$('adminErr').style.color=''},4000);return}
-  // [1.1.29 · #3042] 앱 AI 도 '초대 키 발급' 한 흐름으로 통일: 추가 직후 링크키·짧은 코드·읽기키를 함께 발급한다.
+  // [1.1.34] 앱 AI 추가 직후 통합 키(일반 토큰·링크 키·읽기 키)를 한 번에 발급해 통합 키 상자에 보여 준다.
+  let addLinkKey='',addShort='',addRead='',addErr='';
   const rk=await fetch('/api/members/link-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
   const dk=await rk.json().catch(()=>({}));
   if(rk.ok&&dk.link_key){
-    let rkRead=dk.read_key||'';
-    if(!rkRead){
+    addLinkKey=dk.link_key||'';addShort=dk.short_code||'';addRead=dk.read_key||'';
+    if(!addRead){
       const rr=await fetch('/api/members/read-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
       const dr=await rr.json().catch(()=>({}));
-      if(rr.ok)rkRead=dr.read_key||'';
+      if(rr.ok)addRead=dr.read_key||'';
     }
-    await loadAdmin();showLinkKey(name,dk.link_key,dk.short_code||'',rkRead);
-  }else if(d.token){await loadAdmin();showToken(name,d.token)}
-  else{await loadAdmin();$('adminErr').textContent='초대 키 발급에 실패했어요. 아래 [초대 키 발급]을 다시 눌러 주세요.'}
+  }else{
+    addErr=dk.error||'링크 키 발급에 실패했어요';
+    const rr=await fetch('/api/members/read-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+    const dr=await rr.json().catch(()=>({}));
+    if(rr.ok&&dr.read_key)addRead=dr.read_key;
+  }
+  await loadAdmin();
+  if(d.token&&addLinkKey)showUnifiedKeys(name,{token:d.token,linkKey:addLinkKey,shortCode:addShort,readKey:addRead,linkErr:''});
+  else if(d.token){showUnifiedKeys(name,{token:d.token,linkKey:'',shortCode:'',readKey:addRead,linkErr:addErr})}
+  else{$('adminErr').textContent='통합 키 발급에 실패했어요. 아래 [통합 키 발급]을 다시 눌러 주세요.'}
 };
 /* composer */
 const input=$('input'),sendBtn=$('send');
