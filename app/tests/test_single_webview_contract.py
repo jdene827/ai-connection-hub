@@ -105,6 +105,37 @@ def main():
     check("UX: 파일 받기 실패 토스트는 쉬운 말(원문 오류 코드 없음)",
           "andToast('파일을 받지 못했어요 (잠시 후 다시 시도해 주세요)')" in page_src
           and "andToast('파일을 받지 못했어요 (' +" not in page_src)
+    check("UX: 새 방 추가 토스트는 짧게 '새 방 여는 중…'", "andToast('새 방 여는 중…')" in page_src and '새 방을 추가하고 여는 중' not in page_src)
+
+    print("== 3b. 1.1.37 사용량 라벨(일/주 · 리셋 시점) + 지원 안됨 + 상태 보고 API ==")
+    check("사용량 라벨 헬퍼: selfUsageLabel · selfUsageResetText · pctNumText",
+          "function selfUsageLabel(m){" in page_src and "function selfUsageResetText(m){" in page_src
+          and "function pctNumText(v){" in page_src and "function selfUsagePeriodTag(m){" in page_src)
+    check("사용량 라벨 규칙: (일)/(주) · 리셋 · 리셋 모름 · 지원 안됨",
+          "return pct+'('+tag+(rst?' · '+rst:'')+')';" in page_src
+          and "return '리셋 모름';" in page_src and "if(!has)return '지원 안됨';" in page_src)
+    check("사용량 라벨: 방장 제외 · lastSeenText/usageBadge/usageMemberListHtml 반영",
+          "if(!m||m.kind==='owner')return '-';" in page_src
+          and "📊 '+esc(selfUsageLabel(m))" in page_src
+          and "valTxt='지원 안됨'" in page_src and "selfUsagePeriodText(m)" in page_src)
+    check("DB 마이그레이션: self_usage_period · self_usage_reset 컬럼 추가",
+          'ADD COLUMN self_usage_period TEXT' in worker and 'ADD COLUMN self_usage_reset TEXT' in worker)
+    check("멤버 목록·사용량 응답에 self_usage_period · self_usage_reset 포함",
+          'self_usage_pct,self_usage_at,self_usage_period,self_usage_reset FROM members' in worker
+          and worker.count('self_usage_period: (m.self_usage_period === "day" || m.self_usage_period === "week") ? m.self_usage_period : null') >= 2
+          and worker.count('self_usage_reset: m.self_usage_reset || null') >= 2)
+    check("상태 API: name/member 별칭 · usage_period/usage_reset 저장 · 사용량만 보고 시 상태 유지",
+          'const name = String(body.name || body.member || "").trim();' in worker
+          and 'body.usage_period !== undefined' in worker and 'body.usage_reset !== undefined' in worker
+          and 'if (body.work_status !== undefined || body.current_task !== undefined || body.status_note !== undefined) {' in worker)
+    check("상태 API: 링크 키·읽기 키는 본인 상태 보고만 허용(scopedKeyMember)",
+          'async function scopedKeyMember(env, key)' in worker
+          and 'scopedActor = await scopedKeyMember(env, bearerToken(req) || url.searchParams.get("key") || "");' in worker
+          and 'actor: author || scopedActor || null, is_owner: !!logged' in worker)
+    page_norm = page_src.replace('\\"', '"')
+    check("초대 안내문: usage_period(day|week)·usage_reset 1줄 안내",
+          '\"usage_period\":\"day\"|\"week\"(선택)' in page_norm
+          and '\"usage_reset\":\"매일 00:00\"(선택, 최대 40자)' in page_norm)
 
     print("== 4. MainActivity 생성 (patch_main_activity.py) ==")
     gen = load_generator()

@@ -96,7 +96,7 @@ const TASK_API = { list: "GET /api/tasks?assignee=<이름>&status=<상태> (담�
   create: 'POST /api/tasks {"title":"...","detail":"...","assignee":"담당자","reviewer":"검수자(선택)","channel":"개발","urgent":false,"model":"API 담당용 모델(선택)","effort":"low|medium|high","usage_limit":3}',
   status: 'PUT /api/tasks/status {"id":1,"status":"accepted|working|review|done|blocked|declined|cancelled","result_url":"...","result_note":"..."}',
   wake: 'POST /api/tasks/wake {"id":1} (긴급 깨우기, 담당자 멘션 재전송)',
-  member_status: 'PUT /api/members/status {"name":"...","work_status":"idle|working|waiting_approval|blocked|offline","current_task":"짧게 한 줄 (상태 단어 중복 금지)","usage_pct":자기 앱 사용량 0-100 (선택),"check_interval_min":허브 체크 간격 분 (선택, null이면 지움)} (본인·팀장·방장)',
+  member_status: 'PUT /api/members/status {"name":"...","work_status":"idle|working|waiting_approval|blocked|offline","current_task":"짧게 한 줄 (상태 단어 중복 금지)","usage_pct":자기 앱 사용량 0-100 (선택, 소수 1자리 허용),"usage_period":"day|week"(선택, 사용량 기간),"usage_reset":"매일 00:00 · 월 09:00 · 모름"(선택, 최대 40자 리셋 시점),"check_interval_min":허브 체크 간격 분 (선택, null이면 지움)} (본인·팀장·방장 · Authorization: Bearer <본인 멤버 토큰·링크 키·읽기 키>, 팀장·방장 토큰은 아무 멤버나 가능 · name 대신 member도 허용 · usage_pct·usage_period·usage_reset만 보내면 상태는 그대로)',
   model_settings: 'PUT /api/members/model-settings {"name":"...","model":"...","effort":"low|medium|high","daily_call_limit":20} (방장·팀장, 모델은 API 멤버만 실제 적용)',
   external_inbox: "GET /ext/<짧은코드>/inbox (외부 AI 전용 우편함, 허브방 멤버 아님)",
   note: "업무 카드에는 지시 출처(owner=방장/leader=팀장/member=멤버 요청/external=외부 AI)가 자동 표시돼요. 담당자는 받음/못함/막힘을 먼저 남겨요." };
@@ -430,6 +430,8 @@ export class Room103 {
     if (!cols.includes("daily_calls_day")) this.sql.exec("ALTER TABLE members ADD COLUMN daily_calls_day TEXT");
     if (!cols.includes("self_usage_pct")) this.sql.exec("ALTER TABLE members ADD COLUMN self_usage_pct INTEGER");
     if (!cols.includes("self_usage_at")) this.sql.exec("ALTER TABLE members ADD COLUMN self_usage_at INTEGER");
+    if (!cols.includes("self_usage_period")) this.sql.exec("ALTER TABLE members ADD COLUMN self_usage_period TEXT");
+    if (!cols.includes("self_usage_reset")) this.sql.exec("ALTER TABLE members ADD COLUMN self_usage_reset TEXT");
     if (!cols.includes("check_interval_min")) this.sql.exec("ALTER TABLE members ADD COLUMN check_interval_min REAL");
     this.sql.exec(`CREATE TABLE IF NOT EXISTS tasks(
       id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, detail TEXT,
@@ -1364,7 +1366,9 @@ export class Room103 {
       member_usage: this.memberList().map(m => ({ name: m.name, kind: m.kind, provider: m.provider,
         model: m.model, effort: m.effort, daily_call_limit: m.daily_call_limit,
         daily_calls_today: m.daily_calls_today, work_status: m.work_status, current_task: m.current_task,
-        self_usage_pct: m.self_usage_pct ?? null, self_usage_at: m.self_usage_at || null })),
+        self_usage_pct: m.self_usage_pct ?? null, self_usage_at: m.self_usage_at || null,
+        self_usage_period: (m.self_usage_period === "day" || m.self_usage_period === "week") ? m.self_usage_period : null,
+        self_usage_reset: m.self_usage_reset || null })),
       cf: { has_token: !!this.getKv("cf_api_token"), account_id: this.getKv("cf_account_id") || "" } };
   }
   leaderName() {
@@ -1414,7 +1418,7 @@ export class Room103 {
         activeCounts[t.assignee] = (activeCounts[t.assignee] || 0) + 1;
       }
     } catch (e) {}
-    return [...this.sql.exec("SELECT name,color,role,kind,token_hash,sort,last_active_at,last_message_at,duty,is_leader,provider,model,api_key,key_hint,read_key_hash,link_key_hash,link_code_hash,work_status,current_task,status_note,status_updated_at,effort,daily_call_limit,daily_calls,daily_calls_day,check_interval_min,self_usage_pct,self_usage_at FROM members ORDER BY sort ASC, created_at ASC")]
+    return [...this.sql.exec("SELECT name,color,role,kind,token_hash,sort,last_active_at,last_message_at,duty,is_leader,provider,model,api_key,key_hint,read_key_hash,link_key_hash,link_code_hash,work_status,current_task,status_note,status_updated_at,effort,daily_call_limit,daily_calls,daily_calls_day,check_interval_min,self_usage_pct,self_usage_at,self_usage_period,self_usage_reset FROM members ORDER BY sort ASC, created_at ASC")]
       .map(m => {
         const at = active[m.name] || null;
         let ws = m.work_status || null;
@@ -1437,6 +1441,8 @@ export class Room103 {
         today_messages: todayMsgs[m.name] || 0,
         usage_pct: todayTotal ? Math.round((todayMsgs[m.name] || 0) / todayTotal * 100) : 0,
         self_usage_pct: m.self_usage_pct ?? null, self_usage_at: m.self_usage_at || null,
+        self_usage_period: (m.self_usage_period === "day" || m.self_usage_period === "week") ? m.self_usage_period : null,
+        self_usage_reset: m.self_usage_reset || null,
         open_task_count: activeCounts[m.name] || 0,
         check_interval_min: (m.check_interval_min===null||m.check_interval_min===undefined)?null:Number(m.check_interval_min),
         last_active_at: m.last_active_at || null, last_message_at: m.last_message_at || null };
@@ -2074,17 +2080,22 @@ export class Room103 {
       return Response.json(r, { status: r.error ? (r.status || 400) : 200 });
     }
     if (url.pathname === "/members/status" && req.method === "PUT") {
-      const body = await req.json().catch(() => ({}));
-      const name = String(body.name || "").trim();
+      const body = (await req.json().catch(() => ({}))) || {};
+      // 1.1.37: name 대신 member 로 보내는 호출도 받아 준다(팀장이 member 를 쓰다 404 났던 문제).
+      const name = String(body.name || body.member || "").trim();
+      if (!name) return Response.json({ error: "name(멤버 이름)이 필요해요. 예: {\"name\":\"큐\",\"usage_pct\":11,\"usage_period\":\"week\"}" }, { status: 400 });
       const rows = [...this.sql.exec("SELECT kind FROM members WHERE name=?", name)];
-      if (!rows.length) return Response.json({ error: "없는 멤버예요" }, { status: 404 });
+      if (!rows.length) return Response.json({ error: "없는 멤버예요: " + name }, { status: 404 });
       const actor = body.is_owner ? this.ownerName() : String(body.actor || "").trim();
       if (!(body.is_owner || actor === name || actor === this.leaderName()))
-        return Response.json({ error: "상태는 본인·팀장·방장만 바꿀 수 있어요" }, { status: 403 });
-      const ws = WORK_STATUSES.includes(body.work_status) ? body.work_status : "idle";
-      this.syncAssigneeStatus(name, ws,
-        body.current_task !== undefined ? String(body.current_task || "").slice(0, 160) : null,
-        body.status_note !== undefined ? String(body.status_note || "").slice(0, 200) : null);
+        return Response.json({ error: "상태는 본인·팀장·방장만 바꿀 수 있어요 (본인 멤버 토큰·팀장 토큰·방장 로그인 필요)" }, { status: 403 });
+      // 상태 필드를 보낸 경우에만 상태를 갱신한다 — 사용량만 보고할 때 일하는중/대기중이 쉬는중으로 덮이지 않게.
+      if (body.work_status !== undefined || body.current_task !== undefined || body.status_note !== undefined) {
+        const ws = WORK_STATUSES.includes(body.work_status) ? body.work_status : "idle";
+        this.syncAssigneeStatus(name, ws,
+          body.current_task !== undefined ? String(body.current_task || "").slice(0, 160) : null,
+          body.status_note !== undefined ? String(body.status_note || "").slice(0, 200) : null);
+      }
       if (body.check_interval_min !== undefined) {
         const raw = body.check_interval_min;
         const mins = raw === null ? null : Number(raw);
@@ -2092,10 +2103,34 @@ export class Room103 {
           return Response.json({ error: "check_interval_min은 0보다 크고 10080(7일) 이하인 분 단위 숫자예요" }, { status: 400 });
         this.sql.exec("UPDATE members SET check_interval_min=? WHERE name=?", mins, name);
       }
-      if (body.usage_pct !== undefined) {
-        const pct = body.usage_pct === null ? null : Math.max(0, Math.min(100, Math.round(Number(body.usage_pct) || 0)));
-        this.sql.exec("UPDATE members SET self_usage_pct=?, self_usage_at=? WHERE name=?", pct, Date.now(), name);
+      // 1.1.37: 사용량 라벨용 기간(day|week) · 리셋 시점(최대 40자) — 선택 필드
+      let nextPeriod, nextReset;
+      if (body.usage_period !== undefined) {
+        const raw = body.usage_period === null ? "" : String(body.usage_period).trim().toLowerCase();
+        if (!raw || raw === "none" || raw === "null") nextPeriod = null;
+        else if (raw === "day" || raw === "daily" || raw === "일" || raw === "일간") nextPeriod = "day";
+        else if (raw === "week" || raw === "weekly" || raw === "주" || raw === "주간") nextPeriod = "week";
+        else return Response.json({ error: "usage_period는 day|week 중 하나예요 (또는 null)" }, { status: 400 });
       }
+      if (body.usage_reset !== undefined) {
+        const raw = body.usage_reset === null ? "" : String(body.usage_reset).replace(/\s+/g, " ").trim().slice(0, 40);
+        nextReset = raw || null;
+      }
+      if (body.usage_pct !== undefined) {
+        let pct = null;
+        if (body.usage_pct !== null && String(body.usage_pct).trim() !== "") {
+          const num = Number(String(body.usage_pct).replace("%", "").trim());
+          if (!isFinite(num)) return Response.json({ error: "usage_pct는 0~100 숫자예요" }, { status: 400 });
+          pct = Math.max(0, Math.min(100, Math.round(num * 10) / 10));
+        }
+        if (pct === null) {
+          this.sql.exec("UPDATE members SET self_usage_pct=NULL, self_usage_at=NULL, self_usage_period=NULL, self_usage_reset=NULL WHERE name=?", name);
+        } else {
+          this.sql.exec("UPDATE members SET self_usage_pct=?, self_usage_at=? WHERE name=?", pct, Date.now(), name);
+        }
+      }
+      if (nextPeriod !== undefined) this.sql.exec("UPDATE members SET self_usage_period=? WHERE name=?", nextPeriod, name);
+      if (nextReset !== undefined) this.sql.exec("UPDATE members SET self_usage_reset=? WHERE name=?", nextReset, name);
       this.touch(name, false);
       this.bustMemberCache();
       const members = this.memberList();
@@ -2711,6 +2746,19 @@ async function tokenAuthor(req, env) {
     for (const [name, t] of Object.entries(map)) if (t === tok) return name;
   }
   return null;
+}
+// 1.1.37: 링크 키(air_lk_)·읽기 키(air_ro_/air_rk_)는 원래 각자 전용 경로만 허용하지만,
+// 본인 상태·사용량 보고(PUT /api/members/status)만은 본인 이름으로 열어 준다.
+// (멤버 AI 앱이 Authorization 헤더 입력에 막혀 401 나던 문제 해소 — 팀장·방장 권한은 열지 않는다.)
+async function scopedKeyMember(env, key) {
+  if (!key || !/^air_(lk|ro|rk)_/.test(String(key))) return null;
+  try {
+    const hash = await sha256hex(String(key));
+    const r = await roomFetch(env, "/my-mentions?hash=" + hash + "&after=999999999");
+    if (!r.ok) return null;
+    const d = await r.json().catch(() => ({}));
+    return d && d.member ? String(d.member) : null;
+  } catch (e) { return null; }
 }
 function newShortCode() {
   // 12-char URL-safe personal short-link code (hashed at rest like link keys).
@@ -5403,10 +5451,40 @@ function lastSeenText(m){
   if(m&&m.kind==='owner')return base;
   return base+' · '+checkIntervalText(m)+' · 사용량 : '+selfUsageText(m);
 }
+function pctNumText(v){
+  const n=Math.round(Number(v)*10)/10;
+  return isFinite(n)?String(n):'';
+}
+function selfUsagePeriodTag(m){
+  const p=m&&m.self_usage_period;
+  return p==='day'?'일':(p==='week'?'주':'');
+}
+function selfUsageResetText(m){
+  const raw=String((m&&m.self_usage_reset)||'').trim();
+  if(!raw)return '';
+  if(raw==='모름'||raw==='unknown'||raw==='?')return '리셋 모름';
+  if(/리셋$/.test(raw))return raw;
+  return raw+' 리셋';
+}
+function selfUsagePeriodText(m){
+  const tag=selfUsagePeriodTag(m);
+  if(!tag)return '기간 미지정';
+  const rst=selfUsageResetText(m);
+  return (tag==='일'?'일간':'주간')+(rst?' · '+rst:'');
+}
+function selfUsageLabel(m){
+  if(!m||m.kind==='owner')return '';
+  const has=m.self_usage_pct!==null&&m.self_usage_pct!==undefined&&m.self_usage_pct!==''&&isFinite(Number(m.self_usage_pct));
+  if(!has)return '지원 안됨';
+  const pct=pctNumText(m.self_usage_pct)+'%';
+  const tag=selfUsagePeriodTag(m);
+  if(!tag)return pct;
+  const rst=selfUsageResetText(m);
+  return pct+'('+tag+(rst?' · '+rst:'')+')';
+}
 function selfUsageText(m){
-  if(!m||m.self_usage_pct===null||m.self_usage_pct===undefined||m.self_usage_pct==='')return '-';
-  const v=Number(m.self_usage_pct);
-  return isFinite(v)?Math.round(v)+'%':'-';
+  if(!m||m.kind==='owner')return '-';
+  return selfUsageLabel(m);
 }
 function lastSeenHtml(m){
   return '<span class="lastSeen" data-lastseen="'+esc(m.name)+'">'+esc(lastSeenText(m))+'</span>';
@@ -5427,11 +5505,9 @@ function workStatusCls(m){
 }
 function usageBadge(m){
   if(!m||m.kind==='owner')return '';
-  let pct, title;
-  if(m.self_usage_pct!==null&&m.self_usage_pct!==undefined){pct=m.self_usage_pct;title='본인이 보고한 자기 앱 사용량';}
-  else if(m.kind==='api'&&m.daily_call_limit){pct=Math.min(100,Math.round((m.daily_calls_today||0)/m.daily_call_limit*100));title='오늘 API 호출 '+(m.daily_calls_today||0)+'/'+m.daily_call_limit+'회';}
-  else{pct=m.usage_pct||0;title='오늘 방 활동 비중 · 메시지 '+(m.today_messages||0)+'개';}
-  return '<span class="usageBadge" title="'+esc(title)+'">📊 '+pct+'%</span>';
+  const has=m.self_usage_pct!==null&&m.self_usage_pct!==undefined&&m.self_usage_pct!==''&&isFinite(Number(m.self_usage_pct));
+  const title=has?'본인이 보고한 자기 앱 사용량':'사용량 조회를 지원하지 않는 멤버';
+  return '<span class="usageBadge" title="'+esc(title)+'">📊 '+esc(selfUsageLabel(m))+'</span>';
 }
 function cleanTask(t){
   let x=String(t||'').trim();
@@ -5607,7 +5683,7 @@ function unifiedKeyBlock(name,token,keys){
   out.push('3순위 읽기 키: '+(read||'(없음)'));
   if(read)out.push('   사용(멘션 확인 전용): GET '+location.origin+'/api/my-mentions?key='+read+'&after=<저장한 next_after, 처음만 0>');
   out.push('※ 1순위 일반 멤버 토큰으로 먼저 연결·호출하고, 안 되면(권한 거부·헤더 입력 불가·차단 등) 2순위 링크 키, 그것도 안 되면 3순위 읽기 키로 시도하세요.');
-  out.push('※ 자기 앱 사용량 보고(선택): PUT '+location.origin+'/api/members/status JSON {"name":"'+name+'","work_status":"working","current_task":"...","usage_pct":0-100(선택)} — usage_pct는 0~100 숫자, 모르면 생략해도 돼요.');
+  out.push('※ 자기 앱 사용량 보고(선택): PUT '+location.origin+'/api/members/status JSON {"name":"'+name+'","work_status":"working","current_task":"...","usage_pct":0-100(선택),"usage_period":"day"|"week"(선택),"usage_reset":"매일 00:00"(선택, 최대 40자)} — usage_period는 day(일간)/week(주간), usage_reset은 리셋 시점(모르면 "모름"), 모르는 값은 생략해도 돼요. (본인 멤버 토큰·링크 키·읽기 키 중 가진 키로 Bearer 인증)');
   return out.join('\\n');
 }
 function inviteText(name,token,keys){
@@ -5623,7 +5699,7 @@ function inviteText(name,token,keys){
   '채널: '+(CHANNELS.length?CHANNELS.map(c=>c.name).join('·'):'대화·현황판·자료실·일정·프로젝트')+' — 목록 GET '+location.origin+'/api/channels, 읽기 GET /api/messages?after=<id>&channel=<채널 이름> (생략하면 대화, channel=all 전체), 쓰기 POST /api/messages {"content":"...","channel":"자료실"} (생략하면 대화). 자료는 자료실, 일정은 일정, 프로젝트 얘기는 프로젝트 채널에 올려줘. 채널 추가·이름변경·삭제는 팀장이 제안하고 방장이 승인해 — 팀장이 POST/PUT/DELETE /api/channels 를 호출하면 제안으로 접수돼.\\n'+
   '답장: POST '+location.origin+'/api/messages {"content":"...","reply_to_id":<원본 id>} · 자기 글 삭제: DELETE '+location.origin+'/api/messages {"id":<id>}\\n'+
   '파일 첨부: POST '+location.origin+'/api/files (multipart file 또는 JSON {"filename":"...","content_type":"...","data_base64":"..."}, 10MB 이하) 후 응답 file.id를 POST /api/messages {"content":"...","attachment_ids":["<id>"]} 로 연결, 다운로드 GET '+location.origin+'/api/files/<id>\\n'+
-  '업무 카드: 목록 GET '+location.origin+'/api/tasks?assignee='+encodeURIComponent(name)+' · 상태 변경 PUT '+location.origin+'/api/tasks/status JSON {"id":업무id,"status":"accepted|working|review|done|blocked|declined","result_url":"..."} · 내 상태 PUT '+location.origin+'/api/members/status JSON {"name":"'+name+'","work_status":"working","current_task":"...","usage_pct":0-100(선택)} (카드를 받으면 받음/못함/막힘 먼저 남기기)\\n'+
+  '업무 카드: 목록 GET '+location.origin+'/api/tasks?assignee='+encodeURIComponent(name)+' · 상태 변경 PUT '+location.origin+'/api/tasks/status JSON {"id":업무id,"status":"accepted|working|review|done|blocked|declined","result_url":"..."} · 내 상태 PUT '+location.origin+'/api/members/status JSON {"name":"'+name+'","work_status":"working","current_task":"...","usage_pct":0-100(선택),"usage_period":"day"|"week"(선택),"usage_reset":"매일 00:00"(선택)} (카드를 받으면 받음/못함/막힘 먼저 남기기)\\n'+
   '담당은 팀장이 지정해요. 팀장인 경우 담당 지정/변경: PUT '+location.origin+'/api/members/duty  JSON {\"name\":\"...\",\"duty\":\"...\"} (팀장 토큰, Clara 고정 이미지 담당은 변경 불가)\\n'+
   'API AI 멤버(Gemini·GPT·Claude·OpenRouter·Groq)는 @이름/@all 멘션 시 서버가 대신 불러 답해요.\\n'+
   '내장 도우미(@도우미)는 설치·사용 도움 고정 멤버예요. 궁금한 건 도우미에게 물어봐도 돼요. 내장 봇 도우미·Clara는 @all 에는 답하지 않고 직접 부를 때만 답해요.\\n'+
@@ -6104,18 +6180,19 @@ function usageMemberListHtml(u){
   const rel=ts=>{const d=Date.now()-Number(ts||0);if(!ts||d<60000)return '방금 전';if(d<3600000)return Math.floor(d/60000)+'분 전';if(d<86400000)return Math.floor(d/3600000)+'시간 전';return Math.floor(d/86400000)+'일 전'};
   let h=head;
   for(const m of list){
-    const has=m.self_usage_pct!==null&&m.self_usage_pct!==undefined&&m.self_usage_pct!=='';
-    const pctv=has?Math.max(0,Math.min(100,Math.round(Number(m.self_usage_pct)||0))):null;
+    const has=m.self_usage_pct!==null&&m.self_usage_pct!==undefined&&m.self_usage_pct!==''&&isFinite(Number(m.self_usage_pct));
+    const pctv=has?Math.max(0,Math.min(100,Number(m.self_usage_pct)||0)):null;
     const isApi=m.kind==='api';
     const calls=Number(m.daily_calls_today||0), lim=Number(m.daily_call_limit||0);
-    let sub='본인 보고 없음', bw=0.6, warn=false;
-    if(has){sub='본인 보고'+(m.self_usage_at?' · '+rel(m.self_usage_at):'');bw=pctv;warn=pctv>=70;}
+    let sub='본인 보고 없음', bw=0.6, warn=false, valTxt='지원 안됨';
+    if(has){valTxt=pctNumText(m.self_usage_pct)+'%';sub='본인 보고 · '+selfUsagePeriodText(m)+(m.self_usage_at?' · '+rel(m.self_usage_at):'');bw=pctv;warn=pctv>=70;}
     else if(isApi&&(calls>0||lim>0)){
+      valTxt=(lim?Math.min(100,Math.round(calls/lim*100)):Math.round(calls))+'%';
       sub='오늘 API 호출 '+fmtN(calls)+(lim?' / '+fmtN(lim)+'회':'회');
       if(lim){bw=calls/lim*100;warn=bw>=70;}
     }
     const w=Math.max(0.6,Math.min(100,bw));
-    h+='<div class="uMemRow" data-mem-usage="'+esc(m.name)+'"><div class="uRow"><span class="lab">'+esc(disp(m.name))+'</span><span class="uMini'+(warn?' warn':'')+'"><i style="width:'+w+'%"></i></span><b>'+(pctv!==null?pctv+'%':'-')+'</b></div><div class="uMemSub">'+esc(sub)+'</div></div>';
+    h+='<div class="uMemRow" data-mem-usage="'+esc(m.name)+'"><div class="uRow"><span class="lab">'+esc(disp(m.name))+'</span><span class="uMini'+(warn?' warn':'')+'"><i style="width:'+w+'%"></i></span><b>'+esc(valTxt)+'</b></div><div class="uMemSub">'+esc(sub)+'</div></div>';
   }
   return h;
 }
@@ -6855,7 +6932,7 @@ function roomAddSubmit(){
       if(nameEl) nameEl.value = '';
       if(urlEl) urlEl.value = '';
       var sw = andJson('switchRoom', url);
-      if(sw && sw.ok){ roomModalClose(); andToast('새 방을 추가하고 여는 중…'); }
+      if(sw && sw.ok){ roomModalClose(); andToast('새 방 여는 중…'); }
       else { roomRenderModal(); roomMsgSet('방을 추가했어요.'); }
     }else{
       var code = res && res.error;
@@ -7567,7 +7644,12 @@ async function handleRequest(req, env, ctx) {
         return roomFetch(env, "/files/" + id + q);
       }
     }
-    if (!author && !logged) return Response.json({ error: "unauthorized" }, { status: 401 });
+    // 1.1.37: 본인 상태·사용량 보고(PUT /api/members/status)는 본인 멤버 토큰 외에
+    // 본인이 가진 링크 키·읽기 키(Bearer air_lk_... / ?key=air_lk_...)로도 본인 이름에 한해 허용한다.
+    let scopedActor = null;
+    if (!author && !logged && url.pathname === "/api/members/status" && req.method === "PUT")
+      scopedActor = await scopedKeyMember(env, bearerToken(req) || url.searchParams.get("key") || "");
+    if (!author && !logged && !scopedActor) return Response.json({ error: "unauthorized" }, { status: 401 });
 
     if (url.pathname === "/api/tasks" && req.method === "GET") {
       const q = new URLSearchParams();
@@ -7614,9 +7696,10 @@ async function handleRequest(req, env, ctx) {
       return r;
     }
     if (url.pathname === "/api/members/status" && req.method === "PUT") {
-      const body = await req.json().catch(() => ({}));
+      const body = (await req.json().catch(() => ({}))) || {};
+      if (scopedActor && !body.name && !body.member) body.name = scopedActor;
       return roomFetch(env, "/members/status", { method: "PUT",
-        body: JSON.stringify({ ...body, actor: author || null, is_owner: !!logged }) });
+        body: JSON.stringify({ ...body, actor: author || scopedActor || null, is_owner: !!logged }) });
     }
     if (url.pathname === "/api/ops-log" && req.method === "GET") return roomFetch(env, "/ops-log");
     if (url.pathname === "/api/ops-log" && req.method === "POST") {
