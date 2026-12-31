@@ -52,6 +52,7 @@ Android 웹 자산 미러 (1.1.25):
   복사 결과가 원본과 바이트 단위로 같은지 확인한다(닫힌 실패).
 """
 
+import json
 import os
 import pathlib
 import re
@@ -370,6 +371,29 @@ def sync_launcher_icons(post_sync: bool) -> None:
     )
 
 
+def check_app_version(index_text: str) -> None:
+    """1.1.36: www/index.html 의 APP_VERSION 이 package.json version 과 같은지 확인한다(닫힌 실패).
+
+    1.1.36 부터 www/index.html 은 오프라인 폴백 화면만 담당하지만, 버전 표시와
+    MainActivity(scripts/patch_main_activity.py 가 package.json 에서 읽어 넣는다)가
+    어긋나지 않도록 빌드 때마다 두 값을 맞춰 본다.
+    """
+    pkg = root / "package.json"
+    try:
+        pkg_version = str(json.loads(pkg.read_text(encoding="utf-8")).get("version", "")).strip()
+    except Exception as exc:  # noqa: BLE001 - 어떤 이유든 버전을 확인하지 못하면 빌드를 멈춘다
+        failed.append(f"package.json 을 읽지 못해 버전을 확인할 수 없습니다: {exc}")
+        return
+    index_version = index_const(index_text, "APP_VERSION")
+    if not index_version:
+        failed.append("www/index.html 에서 'var APP_VERSION = \"...\";' 표시를 찾지 못했습니다")
+        return
+    if pkg_version and pkg_version != index_version:
+        failed.append(f"버전 불일치: package.json {pkg_version} != www/index.html {index_version}")
+        return
+    notes.append(f"앱 버전 일치: package.json = www/index.html = {index_version}")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     post_sync = "--post-sync" in args or (os.environ.get("CAP_POST_SYNC") or "").strip() == "1"
@@ -380,6 +404,7 @@ def main(argv: list[str] | None = None) -> int:
     notes.append("실행 시점: " + ("cap sync 뒤 (--post-sync)" if post_sync else "postinstall (npm install)"))
     sync_launcher_icons(post_sync)
     index_text = index_html.read_text(encoding="utf-8")
+    check_app_version(index_text)
     use_prod, app_id = resolve_admob_mode(index_text)
     patch_admob_manifest(app_id, use_prod)
     new_index = patch_admob_mode(index_text, use_prod)

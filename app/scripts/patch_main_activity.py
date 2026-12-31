@@ -6,70 +6,86 @@ CI 는 매번 `npx cap add android` 로 android/ 를 새 템플릿으로 만들�
 (워크플로에서 `npx cap add android`·`cap sync` 뒤에 도는
 `scripts/configure-signing.py` 가 이 스크립트를 먼저 호출한다.)
 
-1) MainActivity (1.1.4·1.1.5·1.1.7·1.1.9·1.1.10)
-   * 뒤로가기: WebView 히스토리를 먼저 되돌리고, 더 없으면(첫 화면 = 방 목록)
-     "종료하시겠습니까?" AlertDialog 로 확인한다.
-   * 배너 여백(1.1.7): 상단 AdMob 배너 컨테이너의 실제 아래 끝만큼 BridgeWebView 의
-     topMargin 을 내려 방 화면 상단 버튼 줄을 가리지 않게 한다.
-   * 상태바·내비바 인셋(1.1.10): targetSdk 36 은 Android 15/16 에서 edge-to-edge 를 강제해
-     WebView 가 상태바·내비게이션 바 밑까지 그려진다. ViewCompat.setOnApplyWindowInsetsListener 로
-     systemBars() | displayCutout() / ime() 인셋을 받아 BridgeWebView 의 topMargin 을
-     Math.max(statusBarTopPx, bannerBottomPx) 로, bottomMargin 을 Math.max(navBarBottomPx, imeBottomPx) 로,
-     좌우 여백을 displayCutout 좌우 인셋으로 맞춘다(배너가 숨겨진 방 화면에서도 상단 버튼 줄이
-     상태바 아래에서 시작). 상단 배너 자체도 상태바 아래로 내리고(status bar 만큼 topMargin),
-     루트 배경을 앱 다크 배경(#0b0e1a)으로 칠하고 WindowCompat 로 밝은 상태바/내비바 아이콘을
-     강제한다(DayNight 테마의 밝은 모드에서 어두운 아이콘이 어두운 배경에 묻히지 않게).
-   * styles.xml(1.1.10): AppTheme.NoActionBar 에 android:windowBackground·statusBarColor·
-     navigationBarColor 를 #0b0e1a 로 넣는다.
-   * 내비게이션 가드(1.1.9): `allowNavigation: ['*']` 를 없앴다. WebView 안에서 허용하는
-     출처는 **앱 셸(https://localhost)** 과 **사용자가 저장한 방 출처(https)** 뿐이다.
-     그 외 링크(임의의 외부 사이트·http)는 WebView 에서 열지 않고 시스템 브라우저(Intent)로
-     보낸다 → 외부 사이트에 Capacitor 브리지/앱 권한이 노출되지 않는다.
-     앱 셸은 `window.AIHubNative.setRoomOrigins(json)` 로 저장된 방 출처 목록을 넘기고,
-     네이티브는 "현재 페이지가 앱 셸일 때만" 그 목록을 받아들인다.
+1) MainActivity — 1.1.36 "단일 웹 화면 + 네이티브 브리지"
+   * 앱은 자기 화면 사본(app/www/index.html)을 더 이상 쓰지 않고, **단일 웹 화면
+     `https://ai-room.lastgoose7.workers.dev/`** 를 WebView 로 바로 연다. www/index.html 은
+     오프라인·연결 오류 때만 보이는 폴백 화면(다시 시도 버튼 + 앱 버전)이다.
+   * **보안 잠금(CRITICAL)**: JS→네이티브 브리지 `window.AndroidBridge` 는 WebView 가
+     **정확히 `https://ai-room.lastgoose7.workers.dev` 출처일 때만** 주입한다
+     (onPageStarted·onPageFinished·시작 로드에서 add/remove). 그 밖의 페이지
+     (로컬 폴백 https://localhost, 외부 사이트)에는 넣지 않고, 브리지의 **모든 메서드도
+     호출 시점에 현재 페이지 출처를 다시 확인**한다(isCanonicalPageBlocking — 닫힌 실패).
+     외부 링크는 WebView 에서 열지 않고 시스템 브라우저(Intent)로 보낸다.
+     Capacitor 자체 브리지(window.Capacitor 플러그인)는 Capacitor 설정대로 앱 로컬 출처
+     (https://localhost, 번들 자산)에만 주입되므로 이 외부 웹 화면에는 닿지 않는다.
+   * 브리지 계약(window.AndroidBridge, bridgeVersion 1):
+       getAppInfo() → {app, bridge:1, platform:'android', version, versionCode, fcm}
+       getConsentState() → {finished, canRequestAds, privacyOptionsRequired,
+                            privacyFormRunning, privacyFormDoneCount}
+       requestConsent() · showPrivacyOptions()
+       showBanner() · hideBanner()
+       showRewarded(requestId) → JS callback window.__aihubNative.onRewarded(id, ok, err)
+       showInterstitial(requestId) → JS callback window.__aihubNative.onInterstitial(id, ok, err)
+       getPushToken() → {available, permission, token}
+       requestPushPermission() → JS callback window.__aihubNative.onPushPermission(state)
+       getPendingPushTap() → JSON or "" (one-shot, 알림 탭으로 앱이 열렸을 때)
+       saveFile(base64, filename, mime) → {ok, path, uri} | {ok:false, error}
+       openFile(uri, mime) → {ok} | {ok:false, error}
+       shareText(text) → {ok} | {ok:false, error}
+     앱→JS 콜백: window.__aihubNative.onRewarded / onInterstitial / onPushToken /
+       onPushPermission / onPushTap  (evaluateJavascript)
+   * **AdMob**: 1.1.24 UMP 동의(user-messaging-platform 4.0.0)는 네이티브가 그대로 담당하고,
+     광고는 이제 Capacitor 플러그인 JS 대신 네이티브 SDK(play-services-ads)로 직접 요청한다
+     (외부 웹 화면에는 Capacitor 플러그인 JS 가 없으므로). 동의(canRequestAds) 전에는
+     초기화·배너·보상형을 절대 요청하지 않는다. 상단 배너는 CoordinatorLayout 의 TOP 자식으로
+     붙고, 1.1.7·1.1.10 의 배너/인셋 오프셋 로직(installBannerOffset·updateBannerOffset·
+     applyWindowInsets)이 그 높이만큼 WebView 의 topMargin 을 내려 화면을 가리지 않게 한다.
+     광고 단위 ID 는 빌드 때 scripts/prepare-build.py 가 www/index.html 에 써 둔
+     `ADMOB_USE_PROD` 로 정한다 — CI(운영) 빌드는 운영 단위, 로컬 디버그 빌드는 Google 공식
+     테스트 단위. 전면(interstitial)은 등록된 AdMob 단위가 없어 운영 빌드에서는 비활성
+     (no_unit)이고, 화면에 전면 광고를 쓰는 곳도 아직 없다(브리지만 제공).
+   * **FCM 푸시**: FirebaseMessaging 으로 토큰을 읽어(브리지 getPushToken·onPushToken)
+     웹 화면이 기존 `/api/push/register` 로 방 서버에 등록한다. Android 13+ 알림 권한
+     (POST_NOTIFICATIONS)은 브리지 requestPushPermission() 으로 요청한다. 알림 탭으로 앱이
+     열리면 intent extras(channel_id·message_id·type·room_hint·url)를 읽어
+     getPendingPushTap()·onPushTap 으로 넘겨 그 채널을 연다. google-services.json 이 없는
+     빌드는 FirebaseApp 이 없어 자동으로 꺼진다(fcm:false, 앱은 정상 동작).
+   * **파일 저장/열기·공유**(1.1.28 을 AndroidBridge 로 이동): saveFile 은 Android 10+ 에서
+     MediaStore.Downloads → Download/AIHub/<파일명>(권한 없음, IS_PENDING), 9 이하는 앱 전용
+     외부 Downloads 폴더. openFile 은 ACTION_VIEW + FLAG_GRANT_READ_URI_PERMISSION.
+     shareText 는 ACTION_SEND 선택창.
+   * **오프라인 폴백**: 메인 프레임 로드 실패(onReceivedError·5xx onReceivedHttpError·
+     SSL 오류)면 `https://localhost/index.html?code=..&error=..` 로 앱 내장 폴백 화면을
+     띄운다(다시 시도 → 정식 주소로 이동). 그 화면에서는 브리지를 제거하고 배너를 숨긴다.
+   * 쿠키(로그인 세션)는 onPause 마다 CookieManager.flush() 로 디스크에 남긴다.
+   * 뒤로가기: WebView 히스토리를 먼저 되돌리고, 더 없으면 "종료하시겠습니까?" 확인.
 
 2) AndroidManifest 백업 차단(1.1.9)
    * `android:allowBackup="false"`, `android:fullBackupContent="@xml/backup_rules"`,
      `android:dataExtractionRules="@xml/data_extraction_rules"`,
      `android:usesCleartextTraffic="false"` 를 넣고 두 xml 을 만든다.
-     로컬 모드 API 키(localStorage)가 클라우드 백업으로 새지 않게 하고, http cleartext 도 막는다.
 
 3) targetSdk/compileSdk 36 (1.1.9) · minSdk 23 (1.1.24)
-   * `android/variables.gradle` 의 compileSdkVersion·targetSdkVersion 을 36 으로 바꾼다.
-   * 1.1.24: `user-messaging-platform:4.0.0` 이 minSdk 23 이상을 요구해 템플릿 기본
-     minSdkVersion 22 를 23 으로 올린다(그보다 높으면 그대로 둠).
+   * `android/variables.gradle` 의 compileSdkVersion·targetSdkVersion 을 36 으로.
+   * UMP 4.0.0 이 minSdk 23 이상을 요구해 템플릿 기본 22 를 23 으로 올린다.
 
-4) styles.xml 테마 배경 (1.1.10)
-   * `android/app/src/main/res/values/styles.xml` 의 `AppTheme.NoActionBar` 에
-     `android:windowBackground`·`android:statusBarColor`·`android:navigationBarColor` 를
-     `#0b0e1a` 로 넣는다(DayNight 테마의 밝은 모드 흰 창 배경 방지).
+4) styles.xml 테마 배경 (1.1.10) — #0b0e1a.
 
-5) Google UMP 동의 (1.1.24)
-   * `android/app/build.gradle` 에 `implementation "com.google.android.ump:user-messaging-platform:4.0.0"`
-     를 넣고 `proguard-rules.pro` 에 keep 규칙을 추가한다(이미 있으면 건너뜀).
-   * MainActivity 에 UMP 브리지(`window.AIHubConsent`)를 넣는다:
-     `requestConsent()` → `UserMessagingPlatform` 동의 정보 갱신 + `loadAndShowConsentFormIfRequired`
-     (동의가 필요한 EEA·영국·스위스에서만 양식 표시), `getConsentState()` →
-     `{finished, canRequestAds, privacyOptionsRequired, privacyFormRunning, privacyFormDoneCount}`,
-     `showPrivacyOptions()` → `UserMessagingPlatform.showPrivacyOptionsForm`.
-     앱 셸 페이지에서만 동작하고, 광고 초기화·요청은 JS 가 canRequestAds === true 일 때만 한다.
-     (UMP 애드몹 플러그인 6.x 에는 canRequestAds·privacyOptionsRequired·showPrivacyOptionsForm 이
-     없어서 네이티브로 직접 연결한다. Java 소스는 익명 클래스만 쓴다.)
-
-6) 파일 저장·열기 브리지 (1.1.28)
-   * 앱 내 채팅(셸 출처 https://localhost)이 방 파일을 X-Room-Session 헤더로 fetch → blob 받은 뒤
-     base64 로 넘기면, `window.AIHubNative.saveFile(base64, filename, mime)` 이 기기에 저장한다.
-     Android 10(API 29)+ 는 `MediaStore.Downloads` 로 `Download/AIHub/<파일명>` 에 저장(권한 없음,
-     `IS_PENDING` 사용), Android 9 이하는 앱 전용 외부 Downloads 폴더에 저장한다.
-   * `window.AIHubNative.openFile(uri, mime)` 은 저장된 파일을 `ACTION_VIEW` +
-     `FLAG_GRANT_READ_URI_PERMISSION` 으로 연다(미리보기를 지원하지 않는 HTML·PDF 등을 바로 열기).
-   * 두 메서드 모두 앱 셸 페이지(webView URL = shellOrigin)에서만 동작한다.
+5) Gradle 의존성 (1.1.24 UMP · 1.1.36 광고/FCM SDK)
+   * app/build.gradle 에 `com.google.android.ump:user-messaging-platform:4.0.0`,
+     `com.google.android.gms:play-services-ads:23.0.0`,
+     `com.google.firebase:firebase-messaging:23.3.1` 을 넣는다(이미 있으면 건너뜀).
+     두 SDK 는 @capacitor-community/admob · @capacitor/push-notifications 플러그인이
+     이미 쓰는 것과 같은 버전이고, 플러그인은 `implementation` 의존성이라 앱 모듈에서
+     직접 import 하려면 app/build.gradle 에 한 번 더 적어야 한다.
 
 동작:
   * `android/` 가 없으면 1 로 끝나 빌드를 멈춘다.
   * 여러 번 실행해도 같은 결과다(이미 같으면 다시 쓰지 않는다).
 """
 
+import json
+import os
 import pathlib
 import re
 import sys
@@ -81,17 +97,32 @@ TARGET_SDK = 36
 # (Capacitor 6 템플릿 기본값은 22). 23 보다 낮을 때만 올린다.
 MIN_SDK_UMP = 23
 
+# 1.1.36: 광고 단위(빌드 모드에 따라 다름). prepare-build.py 가 www/index.html 의
+# `ADMOB_USE_PROD` 와 빌드 환경으로 운영/테스트를 가른다 — 여기서는 그 값을 읽어 고른다.
+ADMOB_TEST_BANNER_UNIT = "ca-app-pub-3940256099942544/6300978111"
+ADMOB_TEST_REWARDED_UNIT = "ca-app-pub-3940256099942544/5224354917"
+ADMOB_TEST_INTERSTITIAL_UNIT = "ca-app-pub-3940256099942544/1033173712"
+ADMOB_PROD_BANNER_UNIT = "ca-app-pub-1638720085697677/8256183242"      # AI허브_상단배너
+ADMOB_PROD_REWARDED_UNIT = "ca-app-pub-1638720085697677/4312748005"    # AI허브_보상형
+# 운영 전면(interstitial) 단위는 AdMob 콘솔에 등록된 것이 없다 → 비워 둔다(요청하지 않음).
+ADMOB_PROD_INTERSTITIAL_UNIT = ""
+
+TEST_ADMOB_APP_ID = "ca-app-pub-3940256099942544~3347511713"
+
 # Java 소스는 ASCII 로만 둔다(빌드 러너 로캘과 무관하게 javac 인코딩 문제를 없애기 위해).
 # 한국어 문구는 \\uXXXX 유니코드 이스케이프로 넣는다 — javac 가 토큰화 전에 풀어 준다.
 JAVA_TEMPLATE = """package __PACKAGE__;
 
+import android.Manifest;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -105,8 +136,10 @@ import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.Window;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -126,37 +159,52 @@ import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import com.google.android.gms.ads.AdError;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.FullScreenContentCallback;
+import com.google.android.gms.ads.LoadAdError;
+import com.google.android.gms.ads.MobileAds;
+import com.google.android.gms.ads.OnUserEarnedRewardListener;
+import com.google.android.gms.ads.RequestConfiguration;
+import com.google.android.gms.ads.initialization.InitializationStatus;
+import com.google.android.gms.ads.initialization.OnInitializationCompleteListener;
+import com.google.android.gms.ads.interstitial.InterstitialAd;
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
+import com.google.android.gms.ads.rewarded.RewardItem;
+import com.google.android.gms.ads.rewarded.RewardedAd;
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
+import com.google.android.gms.tasks.OnCompleteListener;
+import com.google.android.gms.tasks.Task;
 import com.google.android.ump.ConsentForm;
 import com.google.android.ump.ConsentInformation;
 import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.FormError;
 import com.google.android.ump.UserMessagingPlatform;
+import com.google.firebase.FirebaseApp;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Locale;
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 __MARKER__
-// The room (https://<room>.workers.dev) is opened as an external URL inside the WebView,
-// where Capacitor JS plugins are not available. Handle the Android back gesture/button here
-// in native code: go back in the WebView history first (for example the room's image viewer
-// uses history.pushState), and when there is nothing left to go back to (the app's first
-// screen = room list) ask the user before closing the app instead of finishing straight away.
+// 1.1.36: single web UI + native bridge.
+// The app no longer bundles its own copy of the room UI. The WebView loads the canonical web UI
+// (CANONICAL_URL) and the native side keeps only Android-only features: AdMob (banner, support
+// rewarded, interstitial), Google UMP consent, FCM push, file save/open/share.
 //
-// 1.1.9: allowNavigation wildcard removed. Only the app shell (local origin) and the room
-// origins the user saved (https, sent by the shell through window.AIHubNative) load inside
-// the WebView. Every other link opens in the system browser (Intent), so arbitrary web
-// sites never run next to the Capacitor bridge.
+// Security: the JS-to-native object "AndroidBridge" is injected ONLY while the WebView shows the
+// canonical origin, and every @JavascriptInterface method re-checks the current page origin
+// (isCanonicalPageBlocking). Other pages (the bundled offline fallback at https://localhost, any
+// external site) never get the object, and links to other sites are opened in the system browser.
+// Capacitor's own plugin bridge is injected only for the local app origin, never for this page.
 public class MainActivity extends BridgeActivity {
 
     // "Exit the app?", "Exit", "Cancel" in Korean. Unicode-escaped to keep this file ASCII.
@@ -167,13 +215,30 @@ public class MainActivity extends BridgeActivity {
     private static final String YES_EN = "Exit";
     private static final String NO_EN = "Cancel";
 
-    // 1.1.10: same dark navy as the web shell/room pages (index.html --bg #0b0e1a and
-    // capacitor.config.ts backgroundColor). Painted behind the transparent system bars.
+    // 1.1.10: same dark navy as the web page (--bg #0b0e1a and capacitor.config.ts backgroundColor).
     private static final int APP_BG_COLOR = 0xFF0B0E1A;
 
+    // 1.1.36: the single canonical web UI and the only origin that may use AndroidBridge.
+    private static final String CANONICAL_ORIGIN = "https://ai-room.lastgoose7.workers.dev";
+    private static final String CANONICAL_URL = CANONICAL_ORIGIN + "/";
+    private static final String JS_BRIDGE_NAME = "AndroidBridge";
+    private static final String JS_NATIVE_CALLBACK = "__aihubNative";
+    private static final String APP_VERSION = "__APP_VERSION__";
+    private static final int APP_VERSION_CODE = __APP_VERSION_CODE__;
+
+    // Ad unit IDs resolved at build time from www/index.html ADMOB_USE_PROD.
+    // CI (release) builds use the production units of ca-app-pub-1638720085697677;
+    // local debug builds use Google's official test units. Empty = never requested.
+    private static final String BANNER_AD_UNIT = "__BANNER_AD_UNIT__";
+    private static final String REWARDED_AD_UNIT = "__REWARDED_AD_UNIT__";
+    private static final String INTERSTITIAL_AD_UNIT = "__INTERSTITIAL_AD_UNIT__";
+
+    private static final int REQ_PUSH_PERMISSION = 7351;
+
     private AlertDialog exitDialog;
-    private final Set<String> allowedRoomOrigins = Collections.synchronizedSet(new HashSet<String>());
     private String shellOrigin = "";
+    private boolean pageReady = false;
+    private AndroidBridgeInterface androidBridge;
 
     // 1.1.24: Google UMP consent (EEA / UK / Switzerland). Ads are requested only after
     // canRequestAds() is true. Marked volatile because the JS bridge thread reads the state
@@ -188,6 +253,19 @@ public class MainActivity extends BridgeActivity {
     private volatile boolean consentPrivacyOptionsRequired = false;
     private volatile boolean privacyFormRunning = false;
     private volatile int privacyFormDoneCount = 0;
+
+    // 1.1.36: AdMob state (direct SDK calls - the remote web page has no Capacitor plugin JS).
+    private boolean mobileAdsInitStarted = false;
+    private AdView bannerAdView = null;
+    private String pendingRewardedId = null;
+    private boolean rewardedCallbackDone = false;
+    private String pendingInterstitialId = null;
+    private boolean interstitialCallbackDone = false;
+
+    // 1.1.36: FCM state.
+    private volatile String pushTokenCache = "";
+    private volatile boolean pushTokenFetching = false;
+    private volatile String pendingPushTap = null;
 
     // 1.1.10 window insets (px). Updated by the OnApplyWindowInsetsListener on the root.
     private int statusBarTopPx = 0;
@@ -212,7 +290,7 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
 
-                // Nothing left in the WebView history: this is the room list (first screen).
+                // Nothing left in the WebView history: ask before closing the app.
                 confirmExit();
             }
         });
@@ -220,12 +298,52 @@ public class MainActivity extends BridgeActivity {
         configureEdgeToEdgeBackground();
         installNavigationGuard();
         installBannerOffset();
+        capturePushIntent(getIntent());
+        startCanonicalPage();
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        // 1.1.36: keep the room login cookie on disk (WebView flushes cookies in batches).
+        try {
+            CookieManager.getInstance().flush();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        try {
+            setIntent(intent);
+        } catch (Throwable ignored) {
+        }
+        capturePushIntent(intent);
+    }
+
+    // ------------------------------------------------------------------
+    // 1.1.36: load the single canonical web UI right after the Capacitor bridge has set up.
+    // ------------------------------------------------------------------
+    private void startCanonicalPage() {
+        Bridge bridge = getBridge();
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) {
+            return;
+        }
+        // The Capacitor bridge starts loading the bundled fallback page (www/index.html, which
+        // draws nothing without an error query); replace it with the canonical web UI at once
+        // and expose AndroidBridge for that origin only.
+        exposeBridge(true);
+        try {
+            webView.loadUrl(CANONICAL_URL);
+        } catch (Throwable ignored) {
+        }
     }
 
     // ------------------------------------------------------------------
     // 1.1.10 edge-to-edge: paint the window/root with the app's dark navy and force light
-    // status bar / navigation bar icons. The AppCompat DayNight theme resolves to Light in
-    // day mode, which would draw dark icons on the dark transparent bar background.
+    // status bar / navigation bar icons.
     // ------------------------------------------------------------------
     private void configureEdgeToEdgeBackground() {
         Window window = getWindow();
@@ -245,7 +363,9 @@ public class MainActivity extends BridgeActivity {
     }
 
     // ------------------------------------------------------------------
-    // 1.1.9 navigation guard: shell + saved room origins only in the WebView.
+    // 1.1.36 navigation guard: only the canonical origin and the bundled fallback page
+    // (local shell origin, https://localhost) load inside the WebView. Links to any other site
+    // open in the system browser. AndroidBridge is injected only for the canonical origin.
     // ------------------------------------------------------------------
     private void installNavigationGuard() {
         Bridge bridge = getBridge();
@@ -258,19 +378,184 @@ public class MainActivity extends BridgeActivity {
         }
         String appUrl = bridge.getAppUrl();
         shellOrigin = originOf(Uri.parse(appUrl == null ? "" : appUrl));
-        webView.addJavascriptInterface(new RoomOriginsInterface(webView), "AIHubNative");
-        webView.addJavascriptInterface(new ConsentInterface(webView), "AIHubConsent");
         BridgeWebViewClient existing = bridge.getWebViewClient();
         if (existing != null) {
             webView.setWebViewClient(new AllowedNavigationClient(existing, this));
         }
     }
 
+    private void exposeBridge(boolean on) {
+        Bridge bridge = getBridge();
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) {
+            return;
+        }
+        if (androidBridge == null) {
+            androidBridge = new AndroidBridgeInterface(webView);
+        }
+        try {
+            if (on) {
+                webView.addJavascriptInterface(androidBridge, JS_BRIDGE_NAME);
+            } else {
+                webView.removeJavascriptInterface(JS_BRIDGE_NAME);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String originOf(Uri uri) {
+        if (uri == null) {
+            return "";
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null) {
+            return "";
+        }
+        scheme = scheme.toLowerCase(Locale.ROOT);
+        host = host.toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        return port > 0 ? scheme + "://" + host + ":" + port : scheme + "://" + host;
+    }
+
+    private boolean isCanonicalPage(final WebView webView) {
+        if (webView == null) {
+            return false;
+        }
+        String current = webView.getUrl();
+        return current != null && CANONICAL_ORIGIN.equals(originOf(Uri.parse(current)));
+    }
+
+    private boolean isCanonicalPageNow() {
+        Bridge bridge = getBridge();
+        return isCanonicalPage(bridge != null ? bridge.getWebView() : null);
+    }
+
+    private boolean isCanonicalUrl(String url) {
+        return url != null && CANONICAL_ORIGIN.equals(originOf(Uri.parse(url)));
+    }
+
+    // Called from the Java bridge thread: hop to the UI thread to read WebView.getUrl().
+    private boolean isCanonicalPageBlocking(final WebView target) {
+        if (target == null) {
+            return false;
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return isCanonicalPage(target);
+        }
+        final boolean[] result = new boolean[] { false };
+        final CountDownLatch latch = new CountDownLatch(1);
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    result[0] = isCanonicalPage(target);
+                } catch (Exception ignored) {
+                }
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(3, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        return result[0];
+    }
+
+    private boolean handleNavigation(Uri uri) {
+        if (uri == null) {
+            return true;
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (scheme.equals("data") || scheme.equals("blob") || scheme.equals("about")) {
+            return false;
+        }
+        if (scheme.equals("javascript")) {
+            return true;
+        }
+        String origin = originOf(uri);
+        if (!shellOrigin.isEmpty() && shellOrigin.equals(origin)) {
+            return false;
+        }
+        if ((scheme.equals("https") || scheme.equals("http")) && CANONICAL_ORIGIN.equals(origin)) {
+            return false;
+        }
+        openExternally(uri);
+        return true;
+    }
+
+    private void openExternally(Uri uri) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(intent);
+        } catch (Exception ignored) {
+            // no browser / no handler: ignore, never load it in the WebView
+        }
+    }
+
+    // Called on the UI thread from AllowedNavigationClient.
+    private void onPageStartedNative(String url) {
+        pageReady = false;
+        if (isCanonicalUrl(url)) {
+            exposeBridge(true);
+        } else {
+            exposeBridge(false);
+            hideBannerNow();
+        }
+    }
+
+    // Called on the UI thread from AllowedNavigationClient.
+    private void onPageFinishedNative(String url) {
+        if (!isCanonicalUrl(url)) {
+            return;
+        }
+        exposeBridge(true);
+        pageReady = true;
+        startConsentFlow();
+        fetchPushTokenAsync(true);
+        deliverPendingPushTap();
+    }
+
+    // 1.1.36: main-frame load failure (offline, DNS, timeout, 5xx, SSL) -> bundled fallback
+    // page (app/www/index.html) with a Retry button and the app version.
+    private void onMainFrameError(int code, String desc) {
+        Bridge bridge = getBridge();
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null || shellOrigin.isEmpty()) {
+            return;
+        }
+        String cur = webView.getUrl();
+        if (!shellOrigin.isEmpty() && shellOrigin.equals(originOf(Uri.parse(cur == null ? "" : cur)))) {
+            return; // already showing the bundled fallback page
+        }
+        pageReady = false;
+        hideBannerNow();
+        String fallback = shellOrigin + "/index.html?code=" + code + "&error=" + Uri.encode(desc == null ? "" : desc);
+        try {
+            webView.loadUrl(fallback);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void evaluateJs(final String script) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Bridge bridge = getBridge();
+                    WebView webView = bridge != null ? bridge.getWebView() : null;
+                    if (webView != null) {
+                        webView.evaluateJavascript(script, null);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
     // ------------------------------------------------------------------
-    // 1.1.24 UMP consent: refresh consent info at start and show Google's official form only
-    // where consent is required (EEA / UK / Switzerland). Korea / US etc. finish right away with
-    // canRequestAds() = true and no form. The shell asks for this state through the AIHubConsent
-    // bridge before it initializes AdMob or requests any ad.
+    // 1.1.24 UMP consent (unchanged flow, now drives the native ad requests).
     // ------------------------------------------------------------------
     private ConsentInformation consentInfo() {
         ConsentInformation info = consentInformation;
@@ -285,16 +570,6 @@ public class MainActivity extends BridgeActivity {
         consentCanRequestAds = info.canRequestAds();
         consentPrivacyOptionsRequired = info.getPrivacyOptionsRequirementStatus()
                 == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED;
-    }
-
-    // Only the app shell page may drive consent / privacy options; room pages loaded in the same
-    // WebView are ignored. Called on the UI thread.
-    private boolean isShellPage(WebView webView) {
-        if (webView == null || shellOrigin.isEmpty()) {
-            return false;
-        }
-        String current = webView.getUrl();
-        return current != null && shellOrigin.equals(originOf(Uri.parse(current)));
     }
 
     // Runs on the UI thread (the UMP SDK needs the foreground Activity).
@@ -331,6 +606,7 @@ public class MainActivity extends BridgeActivity {
                                             consentGathering = false;
                                         }
                                         consentFinished = true;
+                                        updateAdsForConsent();
                                     }
                                 });
                     }
@@ -350,6 +626,7 @@ public class MainActivity extends BridgeActivity {
                             consentAttempted = false; // allow a retry on the next request
                         }
                         consentFinished = true;
+                        updateAdsForConsent();
                     }
                 });
     }
@@ -376,6 +653,7 @@ public class MainActivity extends BridgeActivity {
                         consentFinished = true;
                         privacyFormRunning = false;
                         privacyFormDoneCount = privacyFormDoneCount + 1;
+                        updateAdsForConsent();
                     }
                 });
     }
@@ -394,220 +672,437 @@ public class MainActivity extends BridgeActivity {
         return out.toString();
     }
 
-    private static String originOf(Uri uri) {
-        if (uri == null) {
-            return "";
+    // ------------------------------------------------------------------
+    // 1.1.36 AdMob (play-services-ads directly; unit IDs chosen at build time)
+    // ------------------------------------------------------------------
+    private void initMobileAdsIfNeeded() {
+        if (mobileAdsInitStarted) {
+            return;
         }
-        String scheme = uri.getScheme();
-        String host = uri.getHost();
-        if (scheme == null || host == null) {
-            return "";
-        }
-        scheme = scheme.toLowerCase(Locale.ROOT);
-        host = host.toLowerCase(Locale.ROOT);
-        int port = uri.getPort();
-        return port > 0 ? scheme + "://" + host + ":" + port : scheme + "://" + host;
-    }
-
-    private boolean handleNavigation(Uri uri) {
-        if (uri == null) {
-            return true;
-        }
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if (scheme.equals("data") || scheme.equals("blob") || scheme.equals("about")) {
-            return false;
-        }
-        if (scheme.equals("javascript")) {
-            return true;
-        }
-        String origin = originOf(uri);
-        if (!shellOrigin.isEmpty() && shellOrigin.equals(origin)) {
-            return false;
-        }
-        if ((scheme.equals("https") || scheme.equals("http")) && isAllowedRoomOrigin(origin)) {
-            return false;
-        }
-        openExternally(uri);
-        return true;
-    }
-
-    private boolean isAllowedRoomOrigin(String origin) {
-        if (origin == null || origin.isEmpty()) {
-            return false;
-        }
-        synchronized (allowedRoomOrigins) {
-            return allowedRoomOrigins.contains(origin);
-        }
-    }
-
-    private void openExternally(Uri uri) {
+        mobileAdsInitStarted = true;
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
-        } catch (Exception ignored) {
-            // no browser / no handler: ignore, never load it in the WebView
-        }
-    }
-
-    private static String normalizeRoomOrigin(String raw) {
-        if (raw == null) {
-            return null;
-        }
-        String value = raw.trim();
-        if (value.isEmpty()) {
-            return null;
-        }
-        Uri uri = Uri.parse(value);
-        if (uri == null || uri.getScheme() == null || uri.getHost() == null) {
-            return null;
-        }
-        if (!uri.getScheme().toLowerCase(Locale.ROOT).equals("https")) {
-            return null;
-        }
-        return originOf(uri);
-    }
-
-    // Only the app shell (local origin) may change the room allowlist; a room page that
-    // calls window.AIHubNative.setRoomOrigins is ignored because its URL is not the shell.
-    public final class RoomOriginsInterface {
-        private final WebView webView;
-
-        RoomOriginsInterface(WebView webView) {
-            this.webView = webView;
-        }
-
-        @JavascriptInterface
-        public void setRoomOrigins(final String json) {
-            runOnUiThread(new Runnable() {
+            RequestConfiguration rc = new RequestConfiguration.Builder()
+                    .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_T)
+                    .setTagForChildDirectedTreatment(RequestConfiguration.TAG_FOR_CHILD_DIRECTED_TREATMENT_FALSE)
+                    .setTagForUnderAgeOfConsent(RequestConfiguration.TAG_FOR_UNDER_AGE_OF_CONSENT_FALSE)
+                    .build();
+            MobileAds.setRequestConfiguration(rc);
+            MobileAds.initialize(this, new OnInitializationCompleteListener() {
                 @Override
-                public void run() {
-                    String current = webView.getUrl();
-                    if (current == null || shellOrigin.isEmpty()) {
-                        return;
-                    }
-                    if (!shellOrigin.equals(originOf(Uri.parse(current)))) {
-                        return;
-                    }
-                    ArrayList<String> next = new ArrayList<String>();
-                    try {
-                        JSONArray arr = new JSONArray(json == null ? "[]" : json);
-                        for (int i = 0; i < arr.length() && i < 50; i++) {
-                            String origin = normalizeRoomOrigin(arr.optString(i, ""));
-                            if (origin != null && !next.contains(origin)) {
-                                next.add(origin);
-                            }
-                        }
-                    } catch (Exception e) {
-                        return;
-                    }
-                    synchronized (allowedRoomOrigins) {
-                        allowedRoomOrigins.clear();
-                        allowedRoomOrigins.addAll(next);
-                    }
+                public void onInitializationComplete(InitializationStatus initializationStatus) {
                 }
             });
+        } catch (Throwable t) {
+            mobileAdsInitStarted = false;
+            Log.w(CONSENT_TAG, "MobileAds init failed: " + t.getMessage());
         }
+    }
 
-        // ---- 1.1.28: file save/open bridge for the in-app room (AIHubNative.saveFile/openFile) ----
-        // The shell page fetches a room file with the X-Room-Session header and hands the bytes
-        // here as base64. Android 10+ writes to Download/AIHub via MediaStore (no storage
-        // permission); older versions fall back to the app's own external Downloads folder.
-        private boolean isShellPageBlocking(final WebView target) {
-            if (target == null) {
-                return false;
+    // Called when consent finishes or the privacy form closes (UI thread).
+    private void updateAdsForConsent() {
+        if (consentCanRequestAds && pageReady && isCanonicalPageNow()) {
+            showBannerIfAllowed();
+        } else {
+            hideBannerNow();
+        }
+    }
+
+    private void showBannerIfAllowed() {
+        if (!consentCanRequestAds) {
+            return;
+        }
+        if (BANNER_AD_UNIT == null || BANNER_AD_UNIT.isEmpty()) {
+            return;
+        }
+        Bridge bridge = getBridge();
+        final WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null || !pageReady || !isCanonicalPage(webView)) {
+            return;
+        }
+        ViewParent parent = webView.getParent();
+        if (!(parent instanceof ViewGroup)) {
+            return;
+        }
+        final ViewGroup root = (ViewGroup) parent;
+        if (bannerAdView != null) {
+            if (bannerAdView.getVisibility() != View.VISIBLE) {
+                bannerAdView.setVisibility(View.VISIBLE);
+                scheduleBannerOffsetUpdate(root, webView);
             }
-            if (Looper.myLooper() == Looper.getMainLooper()) {
-                return isShellPage(target);
-            }
-            final boolean[] result = new boolean[] { false };
-            final CountDownLatch latch = new CountDownLatch(1);
-            runOnUiThread(new Runnable() {
+            return;
+        }
+        try {
+            initMobileAdsIfNeeded();
+            float density = getResources().getDisplayMetrics().density;
+            int widthDp = Math.round(getResources().getDisplayMetrics().widthPixels / (density > 0 ? density : 1f));
+            AdSize adSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(this, widthDp);
+            AdView adView = new AdView(this);
+            adView.setAdUnitId(BANNER_AD_UNIT);
+            adView.setAdSize(adSize);
+            CoordinatorLayout.LayoutParams lp = new CoordinatorLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+            adView.setLayoutParams(lp);
+            root.addView(adView);
+            bannerAdView = adView;
+            adView.loadAd(new AdRequest.Builder().build());
+        } catch (Throwable t) {
+            Log.w(CONSENT_TAG, "Banner failed: " + t.getMessage());
+            bannerAdView = null;
+        }
+    }
+
+    private void hideBannerNow() {
+        if (bannerAdView == null) {
+            return;
+        }
+        if (bannerAdView.getVisibility() == View.GONE) {
+            return;
+        }
+        try {
+            bannerAdView.setVisibility(View.GONE);
+        } catch (Throwable ignored) {
+        }
+        Bridge bridge = getBridge();
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView != null && webView.getParent() instanceof ViewGroup) {
+            scheduleBannerOffsetUpdate((ViewGroup) webView.getParent(), webView);
+        }
+    }
+
+    private void loadAndShowRewarded(final String requestId) {
+        if (requestId == null || requestId.isEmpty()) {
+            return;
+        }
+        if (!consentCanRequestAds) {
+            deliverRewarded(requestId, false, "consent");
+            return;
+        }
+        if (REWARDED_AD_UNIT == null || REWARDED_AD_UNIT.isEmpty()) {
+            deliverRewarded(requestId, false, "no_unit");
+            return;
+        }
+        initMobileAdsIfNeeded();
+        pendingRewardedId = requestId;
+        rewardedCallbackDone = false;
+        try {
+            RewardedAd.load(this, REWARDED_AD_UNIT, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
                 @Override
-                public void run() {
+                public void onAdLoaded(final RewardedAd ad) {
+                    final String rid = pendingRewardedId;
+                    pendingRewardedId = null;
+                    if (rid == null || !pageReady) {
+                        return;
+                    }
+                    if (ad == null) {
+                        deliverRewarded(rid, false, "load_failed");
+                        return;
+                    }
+                    ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                        @Override
+                        public void onAdDismissedFullScreenContent() {
+                            deliverRewarded(rid, false, "dismissed");
+                        }
+
+                        @Override
+                        public void onAdFailedToShowFullScreenContent(AdError adError) {
+                            deliverRewarded(rid, false, "show_failed");
+                        }
+                    });
+                    ad.show(MainActivity.this, new OnUserEarnedRewardListener() {
+                        @Override
+                        public void onUserEarnedReward(RewardItem rewardItem) {
+                            deliverRewarded(rid, true, "");
+                        }
+                    });
+                }
+
+                @Override
+                public void onAdFailedToLoad(LoadAdError loadAdError) {
+                    String rid = pendingRewardedId;
+                    pendingRewardedId = null;
+                    deliverRewarded(rid, false, "load_failed");
+                }
+            });
+        } catch (Throwable t) {
+            deliverRewarded(requestId, false, "load_failed");
+        }
+    }
+
+    private void deliverRewarded(String requestId, boolean rewarded, String error) {
+        if (requestId == null || rewardedCallbackDone) {
+            return;
+        }
+        rewardedCallbackDone = true;
+        evaluateJs("window." + JS_NATIVE_CALLBACK + "&&window." + JS_NATIVE_CALLBACK
+                + ".onRewarded&&window." + JS_NATIVE_CALLBACK + ".onRewarded("
+                + JSONObject.quote(requestId) + "," + (rewarded ? "true" : "false") + ","
+                + JSONObject.quote(error == null ? "" : error) + ")");
+    }
+
+    private void loadAndShowInterstitial(final String requestId) {
+        if (requestId == null || requestId.isEmpty()) {
+            return;
+        }
+        if (!consentCanRequestAds) {
+            deliverInterstitial(requestId, false, "consent");
+            return;
+        }
+        if (INTERSTITIAL_AD_UNIT == null || INTERSTITIAL_AD_UNIT.isEmpty()) {
+            deliverInterstitial(requestId, false, "no_unit");
+            return;
+        }
+        initMobileAdsIfNeeded();
+        pendingInterstitialId = requestId;
+        interstitialCallbackDone = false;
+        try {
+            InterstitialAd.load(this, INTERSTITIAL_AD_UNIT, new AdRequest.Builder().build(), new InterstitialAdLoadCallback() {
+                @Override
+                public void onAdLoaded(final InterstitialAd ad) {
+                    final String rid = pendingInterstitialId;
+                    pendingInterstitialId = null;
+                    if (rid == null || !pageReady || ad == null) {
+                        return;
+                    }
+                    ad.setFullScreenContentCallback(new FullScreenContentCallback() {
+                        @Override
+                        public void onAdDismissedFullScreenContent() {
+                            deliverInterstitial(rid, true, "");
+                        }
+
+                        @Override
+                        public void onAdFailedToShowFullScreenContent(AdError adError) {
+                            deliverInterstitial(rid, false, "show_failed");
+                        }
+                    });
+                    ad.show(MainActivity.this);
+                }
+
+                @Override
+                public void onAdFailedToLoad(LoadAdError loadAdError) {
+                    String rid = pendingInterstitialId;
+                    pendingInterstitialId = null;
+                    deliverInterstitial(rid, false, "load_failed");
+                }
+            });
+        } catch (Throwable t) {
+            deliverInterstitial(requestId, false, "load_failed");
+        }
+    }
+
+    private void deliverInterstitial(String requestId, boolean shown, String error) {
+        if (requestId == null || interstitialCallbackDone) {
+            return;
+        }
+        interstitialCallbackDone = true;
+        evaluateJs("window." + JS_NATIVE_CALLBACK + "&&window." + JS_NATIVE_CALLBACK
+                + ".onInterstitial&&window." + JS_NATIVE_CALLBACK + ".onInterstitial("
+                + JSONObject.quote(requestId) + "," + (shown ? "true" : "false") + ","
+                + JSONObject.quote(error == null ? "" : error) + ")");
+    }
+
+    // ------------------------------------------------------------------
+    // 1.1.36 FCM push: token for the web page, notification permission, notification tap.
+    // ------------------------------------------------------------------
+    private boolean firebaseAvailable() {
+        try {
+            return !FirebaseApp.getApps(getApplicationContext()).isEmpty();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private String pushPermissionState() {
+        if (Build.VERSION.SDK_INT < 33) {
+            return "granted";
+        }
+        try {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                return "granted";
+            }
+            if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                return "denied";
+            }
+            return "prompt";
+        } catch (Throwable t) {
+            return "prompt";
+        }
+    }
+
+    private void requestPushPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, REQ_PUSH_PERMISSION);
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        notifyPushPermission();
+        fetchPushTokenAsync(true);
+    }
+
+    private void notifyPushPermission() {
+        evaluateJs("window." + JS_NATIVE_CALLBACK + "&&window." + JS_NATIVE_CALLBACK
+                + ".onPushPermission&&window." + JS_NATIVE_CALLBACK + ".onPushPermission("
+                + JSONObject.quote(pushPermissionState()) + ")");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_PUSH_PERMISSION) {
+            notifyPushPermission();
+            fetchPushTokenAsync(true);
+        }
+    }
+
+    // Called from the Java bridge thread (never from the UI thread).
+    private String requestFcmToken(int waitSeconds) {
+        if (!firebaseAvailable()) {
+            return "";
+        }
+        String cached = pushTokenCache;
+        if (cached != null && !cached.isEmpty()) {
+            return cached;
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return "";
+        }
+        try {
+            final CountDownLatch latch = new CountDownLatch(1);
+            final String[] out = new String[1];
+            FirebaseMessaging.getInstance().getToken().addOnCompleteListener(new OnCompleteListener<String>() {
+                @Override
+                public void onComplete(Task<String> task) {
                     try {
-                        result[0] = isShellPage(target);
-                    } catch (Exception ignored) {
+                        if (task.isSuccessful() && task.getResult() != null) {
+                            out[0] = task.getResult();
+                        }
+                    } catch (Throwable ignored) {
                     }
                     latch.countDown();
                 }
             });
-            try {
-                latch.await(3, TimeUnit.SECONDS);
-            } catch (InterruptedException ignored) {
+            latch.await(waitSeconds, TimeUnit.SECONDS);
+            if (out[0] != null && !out[0].isEmpty()) {
+                pushTokenCache = out[0];
             }
-            return result[0];
+        } catch (Throwable ignored) {
         }
+        String token = pushTokenCache;
+        return token == null ? "" : token;
+    }
 
-        @JavascriptInterface
-        public String saveFile(final String base64, final String filename, final String mimeType) {
-            if (!isShellPageBlocking(webView)) {
-                return jsonError("not shell");
-            }
-            try {
-                if (base64 == null || base64.isEmpty()) {
-                    return jsonError("empty");
-                }
-                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
-                if (bytes == null || bytes.length == 0) {
-                    return jsonError("empty");
-                }
-                String name = sanitizeFileName(filename);
-                String mime = sanitizeMime(mimeType);
-                if (Build.VERSION.SDK_INT >= 29) {
-                    return DownloadsSaver.save(MainActivity.this, bytes, name, mime);
-                }
-                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                if (dir == null) {
-                    dir = new File(getFilesDir(), "downloads");
-                }
-                File sub = new File(dir, "AIHub");
-                if (!sub.isDirectory() && !sub.mkdirs()) {
-                    return jsonError("mkdir failed");
-                }
-                File dest = new File(sub, name);
-                FileOutputStream fos = null;
+    private void fetchPushTokenAsync(final boolean notifyJs) {
+        if (!firebaseAvailable()) {
+            return;
+        }
+        String cached = pushTokenCache;
+        if (pushTokenFetching) {
+            return;
+        }
+        if (notifyJs && cached != null && !cached.isEmpty()) {
+            evaluateJs("window." + JS_NATIVE_CALLBACK + "&&window." + JS_NATIVE_CALLBACK
+                    + ".onPushToken&&window." + JS_NATIVE_CALLBACK + ".onPushToken("
+                    + JSONObject.quote(cached) + ")");
+            return;
+        }
+        pushTokenFetching = true;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
                 try {
-                    fos = new FileOutputStream(dest);
-                    fos.write(bytes);
-                    fos.flush();
-                } finally {
-                    if (fos != null) {
-                        try { fos.close(); } catch (Exception ignored) {}
+                    final CountDownLatch latch = new CountDownLatch(1);
+                    final String[] out = new String[1];
+                    FirebaseMessaging.getInstance().getToken().addOnCompleteListener(new OnCompleteListener<String>() {
+                        @Override
+                        public void onComplete(Task<String> task) {
+                            try {
+                                if (task.isSuccessful() && task.getResult() != null) {
+                                    out[0] = task.getResult();
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            latch.countDown();
+                        }
+                    });
+                    latch.await(15, TimeUnit.SECONDS);
+                    if (out[0] != null && !out[0].isEmpty()) {
+                        pushTokenCache = out[0];
                     }
+                } catch (Throwable ignored) {
+                } finally {
+                    pushTokenFetching = false;
                 }
-                JSONObject out = new JSONObject();
-                out.put("ok", true);
-                out.put("path", dest.getAbsolutePath());
-                out.put("uri", Uri.fromFile(dest).toString());
-                out.put("api", Build.VERSION.SDK_INT);
-                return out.toString();
-            } catch (Exception e) {
-                return jsonError(String.valueOf(e.getMessage()));
+                String token = pushTokenCache;
+                if (notifyJs && token != null && !token.isEmpty()) {
+                    evaluateJs("window." + JS_NATIVE_CALLBACK + "&&window." + JS_NATIVE_CALLBACK
+                            + ".onPushToken&&window." + JS_NATIVE_CALLBACK + ".onPushToken("
+                            + JSONObject.quote(token) + ")");
+                }
             }
-        }
+        }).start();
+    }
 
-        @JavascriptInterface
-        public String openFile(final String uriString, final String mimeType) {
-            if (!isShellPageBlocking(webView)) {
-                return jsonError("not shell");
-            }
-            try {
-                if (uriString == null || uriString.isEmpty()) {
-                    return jsonError("empty");
-                }
-                Uri uri = Uri.parse(uriString);
-                Intent intent = new Intent(Intent.ACTION_VIEW);
-                intent.setDataAndType(uri, sanitizeMime(mimeType));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                startActivity(intent);
-                JSONObject out = new JSONObject();
-                out.put("ok", true);
-                return out.toString();
-            } catch (Exception e) {
-                return jsonError("no app");
-            }
+    // Reads the FCM notification extras from the intent that opened / resumed the app.
+    private void capturePushIntent(Intent intent) {
+        if (intent == null) {
+            return;
         }
+        Bundle extras;
+        try {
+            extras = intent.getExtras();
+        } catch (Throwable t) {
+            return;
+        }
+        if (extras == null) {
+            return;
+        }
+        String msgId = null;
+        String channelId = null;
+        String type = null;
+        String roomHint = null;
+        String url = null;
+        try {
+            Object v;
+            v = extras.get("google.message_id");
+            if (v != null) msgId = String.valueOf(v);
+            v = extras.get("channel_id");
+            if (v != null) channelId = String.valueOf(v);
+            v = extras.get("type");
+            if (v != null) type = String.valueOf(v);
+            v = extras.get("room_hint");
+            if (v != null) roomHint = String.valueOf(v);
+            v = extras.get("url");
+            if (v != null) url = String.valueOf(v);
+        } catch (Throwable ignored) {
+        }
+        if (msgId == null && channelId == null && !"new_message".equals(type)) {
+            return; // not a push notification tap
+        }
+        JSONObject data = new JSONObject();
+        try {
+            if (channelId != null && !channelId.isEmpty()) data.put("channel_id", channelId);
+            if (msgId != null) data.put("message_id", msgId);
+            if (type != null) data.put("type", type);
+            if (roomHint != null) data.put("room_hint", roomHint);
+            if (url != null) data.put("url", url);
+        } catch (Exception ignored) {
+        }
+        pendingPushTap = data.toString();
+        deliverPendingPushTap();
+    }
+
+    private void deliverPendingPushTap() {
+        String tap = pendingPushTap;
+        if (tap == null || !pageReady || !isCanonicalPageNow()) {
+            return;
+        }
+        pendingPushTap = null;
+        evaluateJs("window." + JS_NATIVE_CALLBACK + "&&window." + JS_NATIVE_CALLBACK
+                + ".onPushTap&&window." + JS_NATIVE_CALLBACK + ".onPushTap(" + tap + ")");
     }
 
     private static String jsonError(String message) {
@@ -689,12 +1184,12 @@ public class MainActivity extends BridgeActivity {
                         try { os.close(); } catch (Exception ignored) {}
                     }
                 }
-                ContentValues done = new ContentValues();
-                done.put(MediaStore.Downloads.IS_PENDING, 0);
-                resolver.update(item, done, null, null);
+                values.clear();
+                values.put(MediaStore.Downloads.IS_PENDING, 0);
+                resolver.update(item, values, null, null);
                 out.put("ok", true);
-                out.put("path", Environment.DIRECTORY_DOWNLOADS + "/AIHub/" + name);
                 out.put("uri", item.toString());
+                out.put("path", Environment.DIRECTORY_DOWNLOADS + "/AIHub/" + name);
                 out.put("api", Build.VERSION.SDK_INT);
                 return out.toString();
             } catch (Exception e) {
@@ -703,23 +1198,55 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    // JS bridge for UMP consent (1.1.24). requestConsent / showPrivacyOptions check the page
-    // origin on the UI thread; getConsentState is a read-only snapshot for the shell.
-    public final class ConsentInterface {
+    // ------------------------------------------------------------------
+    // 1.1.36 single JS bridge. Injected only for the canonical origin; every method checks the
+    // current page origin again (allowed()).
+    // ------------------------------------------------------------------
+    public final class AndroidBridgeInterface {
         private final WebView webView;
 
-        ConsentInterface(WebView webView) {
+        AndroidBridgeInterface(WebView webView) {
             this.webView = webView;
+        }
+
+        private boolean allowed() {
+            return isCanonicalPageBlocking(webView);
+        }
+
+        @JavascriptInterface
+        public String getAppInfo() {
+            if (!allowed()) {
+                return "";
+            }
+            JSONObject out = new JSONObject();
+            try {
+                out.put("app", "AIHub");
+                out.put("bridge", 1);
+                out.put("platform", "android");
+                out.put("version", APP_VERSION);
+                out.put("versionCode", APP_VERSION_CODE);
+                out.put("fcm", firebaseAvailable());
+            } catch (Exception ignored) {
+            }
+            return out.toString();
+        }
+
+        @JavascriptInterface
+        public String getConsentState() {
+            if (!allowed()) {
+                return "";
+            }
+            return consentStateJson();
         }
 
         @JavascriptInterface
         public void requestConsent() {
+            if (!allowed()) {
+                return;
+            }
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    if (!isShellPage(webView)) {
-                        return;
-                    }
                     startConsentFlow();
                 }
             });
@@ -727,20 +1254,201 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void showPrivacyOptions() {
+            if (!allowed()) {
+                return;
+            }
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    if (!isShellPage(webView)) {
-                        return;
-                    }
                     showPrivacyOptionsForm();
                 }
             });
         }
 
         @JavascriptInterface
-        public String getConsentState() {
-            return consentStateJson();
+        public void showBanner() {
+            if (!allowed()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    showBannerIfAllowed();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void hideBanner() {
+            if (!allowed()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    hideBannerNow();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void showRewarded(final String requestId) {
+            if (!allowed()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    loadAndShowRewarded(requestId);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void showInterstitial(final String requestId) {
+            if (!allowed()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    loadAndShowInterstitial(requestId);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getPushToken() {
+            if (!allowed()) {
+                return "";
+            }
+            JSONObject out = new JSONObject();
+            try {
+                boolean fb = firebaseAvailable();
+                out.put("available", fb);
+                out.put("permission", pushPermissionState());
+                String token = fb ? requestFcmToken(4) : "";
+                out.put("token", token == null ? "" : token);
+            } catch (Exception ignored) {
+            }
+            return out.toString();
+        }
+
+        @JavascriptInterface
+        public void requestPushPermission() {
+            if (!allowed()) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    requestPushPermissionIfNeeded();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String getPendingPushTap() {
+            if (!allowed()) {
+                return "";
+            }
+            String tap = pendingPushTap;
+            pendingPushTap = null;
+            return tap == null ? "" : tap;
+        }
+
+        @JavascriptInterface
+        public String saveFile(final String base64, final String filename, final String mimeType) {
+            if (!allowed()) {
+                return jsonError("not allowed");
+            }
+            try {
+                if (base64 == null || base64.isEmpty()) {
+                    return jsonError("empty");
+                }
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                if (bytes == null || bytes.length == 0) {
+                    return jsonError("empty");
+                }
+                String name = sanitizeFileName(filename);
+                String mime = sanitizeMime(mimeType);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    return DownloadsSaver.save(MainActivity.this, bytes, name, mime);
+                }
+                File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                if (dir == null) {
+                    dir = new File(getFilesDir(), "downloads");
+                }
+                File sub = new File(dir, "AIHub");
+                if (!sub.isDirectory() && !sub.mkdirs()) {
+                    return jsonError("mkdir failed");
+                }
+                File dest = new File(sub, name);
+                FileOutputStream fos = null;
+                try {
+                    fos = new FileOutputStream(dest);
+                    fos.write(bytes);
+                    fos.flush();
+                } finally {
+                    if (fos != null) {
+                        try { fos.close(); } catch (Exception ignored) {}
+                    }
+                }
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                out.put("path", dest.getAbsolutePath());
+                out.put("uri", Uri.fromFile(dest).toString());
+                out.put("api", Build.VERSION.SDK_INT);
+                return out.toString();
+            } catch (Exception e) {
+                return jsonError(String.valueOf(e.getMessage()));
+            }
+        }
+
+        @JavascriptInterface
+        public String openFile(final String uriString, final String mimeType) {
+            if (!allowed()) {
+                return jsonError("not allowed");
+            }
+            try {
+                if (uriString == null || uriString.isEmpty()) {
+                    return jsonError("empty");
+                }
+                Uri uri = Uri.parse(uriString);
+                Intent intent = new Intent(Intent.ACTION_VIEW);
+                intent.setDataAndType(uri, sanitizeMime(mimeType));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                startActivity(intent);
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                return out.toString();
+            } catch (Exception e) {
+                return jsonError("no app");
+            }
+        }
+
+        @JavascriptInterface
+        public String shareText(final String text) {
+            if (!allowed()) {
+                return jsonError("not allowed");
+            }
+            try {
+                String value = text == null ? "" : text;
+                if (value.isEmpty()) {
+                    return jsonError("empty");
+                }
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, value);
+                Intent chooser = Intent.createChooser(send, "\\uacf5\\uc720");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(chooser);
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                return out.toString();
+            } catch (Exception e) {
+                return jsonError("no app");
+            }
         }
     }
 
@@ -772,22 +1480,44 @@ public class MainActivity extends BridgeActivity {
 
         @Override
         public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            activity.onPageStartedNative(url);
             delegate.onPageStarted(view, url, favicon);
         }
 
         @Override
         public void onPageFinished(WebView view, String url) {
             delegate.onPageFinished(view, url);
+            activity.onPageFinishedNative(url);
         }
 
         @Override
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             delegate.onReceivedError(view, request, error);
+            if (request != null && request.isForMainFrame()) {
+                int code = error != null ? error.getErrorCode() : 0;
+                String desc = error != null && error.getDescription() != null ? String.valueOf(error.getDescription()) : "error";
+                activity.onMainFrameError(code, desc);
+            }
         }
 
         @Override
         public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
             delegate.onReceivedHttpError(view, request, errorResponse);
+            if (request != null && request.isForMainFrame() && errorResponse != null) {
+                int status = errorResponse.getStatusCode();
+                if (status >= 500) {
+                    activity.onMainFrameError(status, "HTTP " + status);
+                }
+            }
+        }
+
+        @Override
+        public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+            try {
+                handler.cancel();
+            } catch (Throwable ignored) {
+            }
+            activity.onMainFrameError(-11, "SSL error");
         }
 
         @Override
@@ -796,12 +1526,10 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    // 1.1.7: the AdMob TOP_CENTER banner is a native overlay inside the same
-    // CoordinatorLayout that holds the BridgeWebView. The room page is an external URL
-    // (Capacitor JS plugins are not available there), so HTML cannot reserve space for
-    // the banner. Watch that layout instead and push the whole WebView down by the
-    // banner container's bottom edge; reset the margin to 0 when the banner is hidden,
-    // removed or has zero height.
+    // 1.1.7: the AdMob top banner is a native child inside the same CoordinatorLayout that holds
+    // the BridgeWebView. Watch that layout and push the whole WebView down by the banner
+    // container's bottom edge; reset the margin to 0 when the banner is hidden, removed or has
+    // zero height. 1.1.36: the banner is our own AdView (AndroidBridge.showBanner).
     private void installBannerOffset() {
         Bridge bridge = getBridge();
         final WebView webView = bridge != null ? bridge.getWebView() : null;
@@ -814,9 +1542,8 @@ public class MainActivity extends BridgeActivity {
         }
         final ViewGroup root = (ViewGroup) parent;
 
-        // The AdMob plugin adds/removes its banner container on this parent. Calling
-        // CoordinatorLayout.setOnHierarchyChangeListener keeps its own internal listener
-        // and stores this one alongside it, so behavior changes keep working.
+        // CoordinatorLayout.setOnHierarchyChangeListener keeps its own internal listener and
+        // stores this one alongside it, so behavior changes keep working.
         root.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
             @Override
             public void onChildViewAdded(View p, View child) {
@@ -880,9 +1607,9 @@ public class MainActivity extends BridgeActivity {
     // Measures the visible top banner (a direct child other than the WebView) and uses its
     // bottom edge as the WebView top margin. Bottom/center overlays and zero-height
     // containers are ignored. 1.1.10: the top margin is Math.max(statusBarTopPx, bannerBottomPx)
-    // so the room header (banner hidden) and the shell both clear the status bar / cutout,
-    // and bottomMargin clears the navigation bar and the keyboard; left/right margins clear
-    // the display cutout in landscape.
+    // so the page header (banner hidden) and the fallback screen both clear the status bar /
+    // cutout, and bottomMargin clears the navigation bar and the keyboard; left/right margins
+    // clear the display cutout in landscape.
     private void updateBannerOffset(ViewGroup root, WebView webView) {
         int rootHeight = root.getHeight();
         if (rootHeight <= 0) {
@@ -897,9 +1624,8 @@ public class MainActivity extends BridgeActivity {
             if (child.getVisibility() != View.VISIBLE || child.getHeight() <= 0) {
                 continue;
             }
-            // Only a banner placed at the top of the shell. The AdMob plugin sets
-            // CoordinatorLayout.LayoutParams.gravity = Gravity.TOP for TOP_CENTER; skip
-            // bottom/center overlays (and full-screen children).
+            // Only a banner placed at the top of the shell. Skip bottom/center overlays
+            // (and full-screen children).
             ViewGroup.LayoutParams childParams = child.getLayoutParams();
             if (childParams instanceof CoordinatorLayout.LayoutParams) {
                 int vertical = ((CoordinatorLayout.LayoutParams) childParams).gravity & Gravity.VERTICAL_GRAVITY_MASK;
@@ -956,7 +1682,7 @@ public class MainActivity extends BridgeActivity {
         webView.setLayoutParams(margins);
     }
 
-    // The shell follows the device language when the user has not picked one in the app.
+    // The app follows the device language when the user has not picked one in the app.
     private boolean preferKorean() {
         String language = java.util.Locale.getDefault().getLanguage();
         return language == null || language.isEmpty() || language.startsWith("ko");
@@ -1005,7 +1731,7 @@ REQUIRED_TOKENS = (
     "CoordinatorLayout.LayoutParams",
     "topMargin",
     "bottomMargin",
-    # 1.1.10
+    # 1.1.10 insets
     "ViewCompat.setOnApplyWindowInsetsListener",
     "new OnApplyWindowInsetsListener()",
     "import androidx.core.view.OnApplyWindowInsetsListener;",
@@ -1028,18 +1754,50 @@ REQUIRED_TOKENS = (
     "setAppearanceLightNavigationBars(false)",
     "APP_BG_COLOR",
     "0xFF0B0E1A",
-    # 1.1.9
+    # 1.1.36 single web UI + native bridge
+    'CANONICAL_ORIGIN = "https://ai-room.lastgoose7.workers.dev"',
+    "CANONICAL_URL = CANONICAL_ORIGIN",
+    "JS_BRIDGE_NAME = \"AndroidBridge\"",
+    "JS_NATIVE_CALLBACK = \"__aihubNative\"",
+    "startCanonicalPage",
     "installNavigationGuard",
-    "AIHubNative",
-    "setRoomOrigins",
+    "exposeBridge",
+    "addJavascriptInterface(androidBridge, JS_BRIDGE_NAME)",
+    "removeJavascriptInterface(JS_BRIDGE_NAME)",
+    "isCanonicalPageBlocking",
+    "isCanonicalUrl",
+    "handleNavigation",
     "shouldOverrideUrlLoading",
     "openExternally",
-    "allowedRoomOrigins",
-    # 1.1.24 UMP consent
-    "AIHubConsent",
+    "onMainFrameError",
+    "onReceivedError",
+    "onReceivedHttpError",
+    "onReceivedSslError",
+    "CookieManager.getInstance().flush()",
+    "onPageStartedNative",
+    "onPageFinishedNative",
+    "getAppInfo",
+    "getConsentState",
     "requestConsent",
     "showPrivacyOptions",
-    "getConsentState",
+    "showBanner",
+    "hideBanner",
+    "showRewarded",
+    "showInterstitial",
+    "getPushToken",
+    "requestPushPermission",
+    "getPendingPushTap",
+    "saveFile",
+    "openFile",
+    "shareText",
+    "onRewarded",
+    "onInterstitial",
+    "onPushToken",
+    "onPushPermission",
+    "onPushTap",
+    "evaluateJavascript",
+    # UMP consent (1.1.24)
+    "AIHubConsent",
     "import com.google.android.ump.UserMessagingPlatform;",
     "import com.google.android.ump.ConsentInformation;",
     "import com.google.android.ump.ConsentRequestParameters;",
@@ -1053,19 +1811,47 @@ REQUIRED_TOKENS = (
     "consentStateJson",
     "privacyFormDoneCount",
     "import org.json.JSONObject;",
-    # 1.1.28 file save/open bridge (AIHubNative)
-    "saveFile",
-    "openFile",
+    # AdMob direct SDK (1.1.36)
+    "BANNER_AD_UNIT",
+    "REWARDED_AD_UNIT",
+    "INTERSTITIAL_AD_UNIT",
+    "MobileAds.initialize",
+    "AdView",
+    "AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize",
+    "RewardedAd.load",
+    "RewardedAdLoadCallback",
+    "OnUserEarnedRewardListener",
+    "InterstitialAd.load",
+    "InterstitialAdLoadCallback",
+    "FullScreenContentCallback",
+    "consentCanRequestAds",
+    # FCM push (1.1.36)
+    "FirebaseMessaging.getInstance().getToken()",
+    "firebaseAvailable",
+    "Manifest.permission.POST_NOTIFICATIONS",
+    "onRequestPermissionsResult",
+    "requestFcmToken",
+    "capturePushIntent",
+    "deliverPendingPushTap",
+    # 1.1.28 file save/open bridge
     "DownloadsSaver",
     "MediaStore.Downloads",
     "IS_PENDING",
     "FLAG_GRANT_READ_URI_PERMISSION",
     "Base64.decode",
-    "isShellPageBlocking",
     "RequiresApi(29)",
     "sanitizeFileName",
     "sanitizeMime",
     "jsonError",
+    "ACTION_SEND",
+    "ACTION_VIEW",
+)
+
+# 1.1.36: 옛 셸 전용 브리지(다중 방 출처 목록)는 더 이상 만들지 않는다.
+FORBIDDEN_JAVA_TOKENS = (
+    "setRoomOrigins",
+    "allowedRoomOrigins",
+    "isShellPage",
 )
 
 # 화면에 보이는 한국어가 그대로(비ASCII) 들어가지 않았는지 확인한다.
@@ -1127,8 +1913,63 @@ def read_app_id(app_root: pathlib.Path) -> str | None:
     return None
 
 
-def build_java(app_id: str) -> str:
-    return JAVA_TEMPLATE.replace("__PACKAGE__", app_id).replace("__MARKER__", MARKER)
+def read_app_version(app_root: pathlib.Path) -> tuple[str, int]:
+    """app/package.json version → (versionName, versionCode). CI 버전 계산식과 같다:
+    major*10000 + minor*100 + patch (1.1.36 → 10136)."""
+    pkg = app_root / "package.json"
+    version = "1.0.0"
+    if pkg.is_file():
+        try:
+            version = str(json.loads(pkg.read_text(encoding="utf-8")).get("version", "")).strip() or version
+        except Exception:  # noqa: BLE001 - 아래 형식 검사에서 걸린다
+            pass
+    match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version)
+    if not match:
+        raise ValueError(f"package.json version 형식이 올바르지 않습니다: {version!r}")
+    major, minor, patch = (int(x) for x in match.groups())
+    return version, major * 10000 + minor * 100 + patch
+
+
+def read_admob_use_prod(app_root: pathlib.Path) -> bool:
+    """광고 단위 모드 — prepare-build.py 가 www/index.html 에 써 둔 `ADMOB_USE_PROD` 를 읽는다.
+
+    index.html 값이 없으면 prepare-build.py 와 같은 환경변수 규칙으로 판단한다:
+    CI(GITHUB_ACTIONS=true) 는 운영 ID, 로컬 디버그 빌드는 테스트 ID.
+    """
+    index_html = app_root / "www" / "index.html"
+    if index_html.is_file():
+        text = index_html.read_text(encoding="utf-8")
+        match = re.search(r"var\s+ADMOB_USE_PROD\s*=\s*(true|false);", text)
+        if match:
+            return match.group(1) == "true"
+    env_use_prod = (os.environ.get("ADMOB_USE_PROD") or "").strip().lower()
+    if env_use_prod in ("true", "1", "yes"):
+        return True
+    if env_use_prod in ("false", "0", "no"):
+        return False
+    env_app_id = (os.environ.get("ADMOB_APP_ID") or "").strip()
+    if env_app_id:
+        return env_app_id != TEST_ADMOB_APP_ID
+    return (os.environ.get("GITHUB_ACTIONS") or "").strip().lower() == "true"
+
+
+def ad_units_for_mode(use_prod: bool) -> tuple[str, str, str]:
+    if use_prod:
+        return ADMOB_PROD_BANNER_UNIT, ADMOB_PROD_REWARDED_UNIT, ADMOB_PROD_INTERSTITIAL_UNIT
+    return ADMOB_TEST_BANNER_UNIT, ADMOB_TEST_REWARDED_UNIT, ADMOB_TEST_INTERSTITIAL_UNIT
+
+
+def build_java(app_id: str, version: str, version_code: int, ad_units: tuple[str, str, str]) -> str:
+    banner, rewarded, interstitial = ad_units
+    return (
+        JAVA_TEMPLATE.replace("__PACKAGE__", app_id)
+        .replace("__MARKER__", MARKER)
+        .replace("__APP_VERSION__", version)
+        .replace("__APP_VERSION_CODE__", str(version_code))
+        .replace("__BANNER_AD_UNIT__", banner)
+        .replace("__REWARDED_AD_UNIT__", rewarded)
+        .replace("__INTERSTITIAL_AD_UNIT__", interstitial)
+    )
 
 
 def patch_manifest_security(app_root: pathlib.Path) -> bool:
@@ -1234,13 +2075,7 @@ DARK_THEME_ITEMS = (
 
 
 def patch_styles(app_root: pathlib.Path) -> bool:
-    """styles.xml 의 AppTheme.NoActionBar 를 앱 다크 배경(#0b0e1a)으로 맞춘다 (1.1.10).
-
-    Capacitor 템플릿의 AppTheme.NoActionBar 는 Theme.AppCompat.DayNight.NoActionBar 라
-    밝은 모드에서 창 배경이 흰색이다. edge-to-edge 에서 상태바·내비바 뒤로 창 배경이
-    비치므로 앱·방 페이지와 같은 #0b0e1a 로 맞춘다. styles.xml 이나 해당 style 이 없으면
-    건너뛴다(배경색은 MainActivity 가 decor 배경으로도 칠하므로 실패로 보지 않는다).
-    """
+    """styles.xml 의 AppTheme.NoActionBar 를 앱 다크 배경(#0b0e1a)으로 맞춘다 (1.1.10)."""
     styles = app_root / "android" / "app" / "src" / "main" / "res" / "values" / "styles.xml"
     if not styles.is_file():
         log("styles.xml 이 없어 테마 배경 패치는 건너뜀")
@@ -1269,15 +2104,18 @@ UMP_MARKER = "// ==== AIHub UMP consent (auto-injected: app/scripts/patch_main_a
 UMP_DEPENDENCY = 'implementation "com.google.android.ump:user-messaging-platform:4.0.0"'
 UMP_PROGUARD_RULE = "-keep class com.google.android.ump.** { *; }  // AIHub UMP consent"
 
+# 1.1.36: MainActivity 가 Google Mobile Ads·Firebase Messaging 클래스를 직접 import 한다.
+# 두 플러그인(@capacitor-community/admob · @capacitor/push-notifications)은 implementation
+# 의존성이라 앱 모듈의 컴파일 클래스패스에 전이되지 않으므로 같은 버전을 여기에 적는다.
+ADS_MARKER = "// ==== AIHub 1.1.36 native ads / FCM SDK (auto-injected: app/scripts/patch_main_activity.py) ===="
+ADS_DEPENDENCIES = (
+    ('com.google.android.gms:play-services-ads', 'implementation "com.google.android.gms:play-services-ads:23.0.0"'),
+    ('com.google.firebase:firebase-messaging', 'implementation "com.google.firebase:firebase-messaging:23.3.1"'),
+)
+
 
 def patch_ump_dependency(app_root: pathlib.Path) -> bool:
-    """1.1.24: UMP SDK(user-messaging-platform:4.0.0)를 app/build.gradle 의존성에 넣는다.
-
-    @capacitor-community/admob 6.x 에는 canRequestAds·privacyOptionsRequired·
-    showPrivacyOptionsForm API 가 없어 MainActivity 에서 UMP 를 직접 호출한다. AdMob 플러그인의
-    play-services-ads-lite 가 가져오는 UMP 3.0.0보다 높은 4.0.0이 선택되며, 4.0.0 에는 플러그
-    인이 쓰는 예전 API(getConsentStatus·isConsentFormAvailable·loadConsentForm)도 남아 있다.
-    """
+    """1.1.24 UMP SDK + 1.1.36 play-services-ads·firebase-messaging 의존성을 app/build.gradle 에 넣는다."""
     gradle = app_root / "android" / "app" / "build.gradle"
     if not gradle.is_file():
         print(f"[patch-main-activity][실패] app/build.gradle 이 없습니다: {gradle}", file=sys.stderr)
@@ -1297,6 +2135,22 @@ def patch_ump_dependency(app_root: pathlib.Path) -> bool:
         print("[patch-main-activity][실패] UMP 의존성이 app/build.gradle 에 들어가지 않았습니다.", file=sys.stderr)
         return False
 
+    missing_ads = [(name, line) for name, line in ADS_DEPENDENCIES if name not in written]
+    if missing_ads:
+        match = re.search(r"dependencies\s*\{", written)
+        if not match:
+            print("[patch-main-activity][실패] app/build.gradle 에서 dependencies { 를 찾지 못했습니다.", file=sys.stderr)
+            return False
+        block_lines = ["", "    " + ADS_MARKER] + ["    " + line for _, line in ADS_DEPENDENCIES]
+        written = written[: match.end()] + "\n".join(block_lines) + written[match.end():]
+        gradle.write_text(written, encoding="utf-8")
+        log("app/build.gradle 에 play-services-ads:23.0.0 · firebase-messaging:23.3.1 의존성 추가")
+        written = gradle.read_text(encoding="utf-8")
+    still_missing = [name for name, _ in ADS_DEPENDENCIES if name not in written]
+    if still_missing:
+        print(f"[patch-main-activity][실패] 광고/FCM SDK 의존성이 app/build.gradle 에 없습니다: {still_missing}", file=sys.stderr)
+        return False
+
     proguard = app_root / "android" / "app" / "proguard-rules.pro"
     if proguard.is_file():
         ptext = proguard.read_text(encoding="utf-8")
@@ -1307,7 +2161,7 @@ def patch_ump_dependency(app_root: pathlib.Path) -> bool:
 
 
 def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
-    """MainActivity·매니페스트·SDK·UMP 를 패치한다. 성공하면 0."""
+    """MainActivity·매니페스트·SDK·의존성을 패치한다. 성공하면 0."""
     root = pathlib.Path(__file__).resolve().parent.parent  # app/
     app_root = app_root or root
 
@@ -1319,6 +2173,23 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", app_id):
         print(f"[patch-main-activity][실패] appId 형식이 이상합니다: {app_id!r}", file=sys.stderr)
         return 1
+
+    try:
+        version, version_code = read_app_version(app_root)
+    except ValueError as exc:
+        print(f"[patch-main-activity][실패] {exc}", file=sys.stderr)
+        return 1
+
+    admob_use_prod = read_admob_use_prod(app_root)
+    ad_units = ad_units_for_mode(admob_use_prod)
+    if not ad_units[0] or not ad_units[1]:
+        print("[patch-main-activity][실패] 광고 단위 ID가 비어 있습니다.", file=sys.stderr)
+        return 1
+    log(
+        f"앱 버전 {version} ({version_code}) · 광고 단위 "
+        + ("운영(production)" if admob_use_prod else "Google 공식 테스트")
+        + f" · 배너 {ad_units[0]} · 보상형 {ad_units[1]} · 전면 {ad_units[2] or '(미등록 → 비활성)'}"
+    )
 
     android_dir = app_root / "android"
     if not android_dir.is_dir():
@@ -1342,10 +2213,14 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
             return 1
         target = matches[0]
 
-    desired = build_java(app_id)
+    desired = build_java(app_id, version, version_code, ad_units)
     if FORBIDDEN_KOREAN in desired or any(ord(ch) > 127 for ch in desired):
         print("[patch-main-activity][실패] 생성한 MainActivity.java 에 비ASCII 글자가 있습니다.", file=sys.stderr)
         return 1
+    for forbidden in FORBIDDEN_JAVA_TOKENS:
+        if forbidden in desired:
+            print(f"[patch-main-activity][실패] 옛 셸 전용 브리지 토큰이 남았습니다: {forbidden}", file=sys.stderr)
+            return 1
 
     current = target.read_text(encoding="utf-8") if target.is_file() else ""
     if current == desired:
@@ -1360,7 +2235,7 @@ def patch_main_activity(app_root: pathlib.Path | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        log(f"MainActivity 뒤로가기·종료확인·내비게이션 가드·인셋·UMP 동의 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
+        log(f"MainActivity 1.1.36 단일 웹 화면·AndroidBridge·광고·FCM 패치 적용: {target.relative_to(app_root)} ({len(written)} bytes)")
 
     if not patch_manifest_security(app_root):
         return 1
