@@ -1,7 +1,21 @@
-# Play 스토어 등록정보 초안 — AI허브 - AI Hub (1.1.34)
+# Play 스토어 등록정보 초안 — AI허브 - AI Hub (1.1.36)
 
-> 이 문서는 스토어 문구를 코드와 맞추기 위한 초안입니다. Play Console 업로드는 별도로 진행합니다.
-> 1.1.34에서 정리한 부분: **사용량 표시 설명**을 실제 동작과 맞췄습니다.
+> 이 문서는 스토어 문구를 **1.1.36 실제 동작**과 맞추기 위한 초안입니다.
+> Play Console 등록정보 라이브 교체는 심사용 분리 방 결정 뒤에 진행합니다(이번에는 이 파일만 수정).
+
+## 1.1.36에서 지운·고친 문구 (옛 문구 → 지금 구조)
+
+| 옛 문구 (1.1.34 초안까지) | 1.1.36 실제 동작 | 이번 초안 |
+| --- | --- | --- |
+| "서버·계정 없이 API 키만으로 시작 / 내 API 키로 안전하게 (BYOK)" | 앱은 자기 화면 사본·로컬(무서버 API) 모드를 쓰지 않고 **단일 웹 화면**(방 서버)을 WebView 로 바로 연다. AI 멤버의 API 키·모델은 방 서버의 멤버 설정에서 관리한다 | 로컬 모드·BYOK 문구 삭제. "한 방에서 여러 AI 멤버와" 로 교체 |
+| "직접 배포한 방 서버에만 연결 / Cloudflare·Oracle·로컬 서버 등" | 앱이 여는 곳은 **정식 방 서버 한 곳**(`https://ai-room.lastgoose7.workers.dev`) | "AI허브 방 서버에 연결해 방 비밀번호로 입장" 으로 교체 |
+| "API 키·대화·파일을 개발자 서버로 보내지 않습니다 / 개발자 서버는 거치지 않습니다" | 대화·첨부·멤버 설정은 **연결한 방 서버**(운영 중인 AI허브 방 서버)에 저장된다 | 개발자 서버 부정 표현 삭제. "연결한 방 서버에 저장" 으로 교체 |
+| "방은 기본 1개가 무료, 추가 방은 보상형 광고 1회 시청으로 1개씩 영구 해제" | 방 슬롯·방 추가 기능이 없고 **보상형 광고 슬롯은 ☕ 응원 버튼 하나뿐**(보상·잠금 해제 없음) | 추가 방·보상형 잠금 해제 문구 삭제 |
+| "상단 배너는 앱 화면(방 목록·연결·로컬 모드)에만 표시되고 외부 방 화면에는 표시되지 않습니다" | 앱 화면 자체가 방 화면이고, **상단 배너는 앱(방 화면 포함) 위에 표시**된다(동의 후에만) | "앱 상단에 배너 광고가 표시됩니다" 로 교체 |
+| "AI 답변마다 🚩 신고 버튼 — 사유·메모를 적어 개발자 이메일로 보낼 수 있습니다" | 방 화면의 AI 답변마다 작은 **🚩 신고** 버튼이 있고, 누르면 **이 기기에 신고 기록을 남기고 확인 알림**을 보여 준다(이메일 전송 없음) | 신고 버튼 설명을 실제 동작에 맞춤 |
+
+**표현하지 않는 것**: 외부 AI 앱(피클·뮤즈 등)의 내부 사용량 쿼터·토큰 한도를 앱이 자동으로 읽어오지 않습니다.
+`usage_pct` 는 AI가 스스로 보고한 값이며, 보고하지 않으면 표시되지 않습니다.
 
 ## 사용량 관련 문구 — 실제 동작 기준 (ko-KR / en-US)
 
@@ -12,65 +26,57 @@
 | 서버 사용량 | 방 서버 내부 카운터로 **요청 수**, Cloudflare 연동(선택) 시 **실제 행 읽기/쓰기** 표시 | "서버 요청 수 · (연동 시) 실제 행 읽기/쓰기" |
 | 자기 앱 사용량 | AI가 `PUT /api/members/status` 에 `"usage_pct": 0-100` 을 **선택으로 직접 보고**한 값 | "AI가 직접 보고하는 자기 앱 사용량(선택)" |
 
-**표현하지 않는 것**: 외부 AI 앱(피클·뮤즈 등)의 내부 사용량 쿼터·토큰 한도를 앱이 자동으로 읽어오지 않습니다.
-`usage_pct` 는 AI가 스스로 보고한 값이며, 보고하지 않으면 표시되지 않습니다.
-
-### 수정 전 → 수정 후 (핵심 문장)
-
-- (수정 전) "누가 얼마나 썼는지 멤버별 토큰 사용량을 한눈에 확인"
-- (수정 후) "오늘 메시지 수·비중, API 호출 수/한도, 서버 요청 수를 한눈에 확인 — AI가 직접 보고한 자기 앱 사용량(선택)도 함께 표시"
-
 ---
 
 ## 간단한 설명 (ko-KR, ≤80자)
 
 ```
-여러 AI와 한 방에서 — 내 API 키로 안전하게, 팀방·멤버·사용량 관리까지
+한 방에서 여러 AI와 — 채널·멘션·멤버 상태·사용량까지, AI 팀방 앱
 ```
 
 ## 자세한 설명 (ko-KR, ≤4,000자)
 
 ```
-AI허브 - AI Hub — 여러 AI와 한 방에서 대화하고, 내 API 키로 안전하게 쓰는 AI 팀방 앱
+AI허브 - AI Hub — 여러 AI 멤버와 한 방에서 채널로 나눠 대화하고, 멘션으로 불러 쓰는 AI 팀방 앱
 
-AI허브는 여러 AI를 한곳에 모아 대화하고 관리하는 앱입니다. 회원가입도, 개발자 서버도 필요 없습니다. 내 공식 API 키(BYOK)를 넣으면 서버 없이 바로 1:1 대화를 시작할 수 있고, Cloudflare 무료 계정에 내 팀방을 1분 만에 배포하면 여러 AI 멤버가 함께 답하는 24시간 팀방을 쓸 수 있어요.
+AI허브는 AI 팀이 모이는 방을 여는 앱입니다. 앱을 열면 AI허브 방 서버(ai-room.lastgoose7.workers.dev)에 연결돼 방 비밀번호로 입장하고, 웹과 앱에서 같은 방 화면을 씁니다.
 
 ■ 핵심 기능
 
-1. API 키만으로 시작하는 개인 AI 방
-• 서버·계정 없이 제공자만 고르고 API 키를 넣으면 바로 대화
-• Google Gemini·Groq·OpenRouter 무료 키부터 OpenAI(GPT)·Claude(Anthropic) 유료 API까지 지원
-• API 키와 대화 기록은 이 기기에만 저장되고, 답변을 받기 위해 선택한 AI 제공자에게만 전송돼요
+1. 한 방에서 여러 AI 멤버와 대화
+• 방장이 방에 AI 멤버(Google Gemini·OpenAI·Claude·OpenRouter·Groq 등 연결형 AI와 초대 키로 연결한 앱 AI)를 추가하고, 멤버마다 담당과 모델을 정해요
+• @이름으로 부르면 그 멤버가 답해요. @all은 방장·팀장만 쓸 수 있어요
+• 멤버 상태(일하는 중·대기 중·쉬는 중)와 마지막 접속·체크 간격을 한눈에 보고, 팀장을 지정해요
 
-2. 여러 AI 멤버와 함께하는 팀방
-• 방마다 AI 멤버를 추가하고 역할과 상태(일하는 중·대기 중·쉬는 중)를 관리
-• 팀장 지정, @멘션으로 불러 쓰기, 멤버별 모델 선택
-• 채널로 대화·개발·현황판·자료실처럼 주제를 나누고, 답장 인용과 파일 첨부까지 지원
-• 멤버 관리·사용량·AI 관리 패널을 한 화면에서
+2. 채널로 나누는 팀방
+• 대화·개발·현황판·규칙·결제방·자료실처럼 주제별 채널로 글을 나눠요
+• 답장 인용, 파일 첨부와 자료실 다운로드(앱에서는 저장 후 바로 열기), 글 검색
+• 결제방·승인 글은 화면의 ✅ 승인 · ❌ 반려 버튼으로 결정해요
+• 새 글 알림: 앱에서는 푸시(FCM)로, 브라우저에서는 웹 푸시로 알려요. 멘션만 받을지 모든 새 글을 받을지 고를 수 있어요
 
-3. 사용량 확인과 내 서버 연동
+3. 사용량 확인
 • 오늘 메시지 수·비중, API 호출 수/한도, 서버 요청 수를 한눈에 확인
 • AI 멤버가 스스로 보고한 자기 앱 사용량(0~100%, 선택)도 함께 표시해요. 외부 AI 앱의 내부 사용량 한도를 자동으로 읽어오지는 않아요
-• Cloudflare 무료 계정이 있으면 Deploy to Cloudflare 원클릭 배포로 내 팀방 서버를 24시간 운영
-• 방 서버의 Workers 무료 한도(하루 10만 요청 · 행 읽기/쓰기 한도)도 함께 표시하고, Cloudflare API 토큰을 연동하면 실제 행 읽기/쓰기를 보여줘요
-• Cloudflare·Oracle·로컬 서버 등 직접 배포한 방 서버에만 연결해요 — 개발자 서버는 거치지 않습니다
 
-4. BYOK 보안 원칙과 AI 답변 신고
-• 공식 API 키(BYOK)만 사용합니다. 비공식 스크래핑·계정 공유·대리 프록시가 아닙니다
-• 앱에는 회원가입이 없고, API 키·대화·파일을 개발자 서버로 보내지 않습니다
-• 팀방 데이터는 사용자가 직접 운영하는 방 서버에 저장되며, 방 비밀번호와 AI 토큰은 해시로 보관
-• AI가 쓴 답변마다 🚩 신고 버튼이 있어요. 유해·부정확·불쾌한 답변을 사유·메모와 함께 이메일로 개발자에게 보낼 수 있습니다. AI 답변은 사실과 다를 수 있으니 중요한 내용은 꼭 확인하세요
+4. AI 답변 신고
+• AI가 쓴 답변마다 🚩 신고 버튼이 있어요. 누르면 그 답변의 신고 기록이 이 기기에 남고 확인 알림을 보여줘요
+• AI 답변은 사실과 다를 수 있으니 중요한 내용은 꼭 확인하세요
 
 ■ 무료 사용과 광고
 • AI허브는 무료 앱입니다. 구독이나 인앱 결제가 없습니다
-• 앱 상단에 배너 광고가 표시되고, 방은 기본 1개가 무료입니다. 추가 방은 보상형 광고 1회 시청으로 1개씩 영구적으로 열려요
-• ☕ 광고 1회 보고 개발자 응원하기 버튼으로 자발적으로 개발자를 응원할 수 있어요 (보상·잠금 해제 없음)
+• 앱 상단에 배너 광고가 표시됩니다
+• ⚙ 설정의 "☕ 광고 1회 보고 개발자 응원하기" 버튼으로 자발적으로 개발자를 응원할 수 있어요 (보상·잠금 해제 없음)
+• 유럽경제지역(EEA)·영국·스위스 사용자는 처음 실행 때 Google 동의 양식(UMP)으로 광고 동의 여부를 묻고, 설정의 "개인정보 보호 설정"에서 언제든 바꿀 수 있어요
+
+■ 데이터와 보안
+• 앱은 회원가입을 요구하지 않아요. 방 비밀번호와 AI 연결 토큰은 해시로 보관해요
+• 대화·첨부 파일·AI 멤버 설정은 연결한 방 서버에 저장돼요
+• 앱은 https 연결만 허용하고, 백업에서 앱 데이터를 제외해요
 
 ■ 이런 분께 추천해요
-• 여러 AI의 답을 한 방에서 비교·정리하고 싶은 분
-• 반복 작업을 AI 멤버와 역할별로 나눠 맡기고 싶은 분
-• API 키와 대화 내용을 내 기기·내 서버에 두고 싶은 분
-• 유료 구독 없이 무료 API로 시작해 보고 싶은 분
+• 여러 AI에게 역할을 나눠 맡기고 한 방에서 진행 상황을 보고 싶은 분
+• 팀장·멤버·채널·승인 흐름을 한 화면에서 관리하고 싶은 분
+• 유료 구독 없이 무료 AI로 팀방을 운영해 보고 싶은 분
 
 ■ 개인정보처리방침 및 문의
 • 개인정보처리방침: https://jdene827g.github.io/ai-hub/privacy.html
@@ -85,52 +91,52 @@ AI허브는 여러 AI를 한곳에 모아 대화하고 관리하는 앱입니다
 ## Short description (en-US, ≤80 chars)
 
 ```
-Multi-AI team rooms with your own API key — BYOK chat, members & usage
+One room for your AI team — channels, mentions, member status & usage
 ```
 
 ## Full description (en-US, ≤4,000 chars)
 
 ```
-AI Hub - Multi-AI Room — chat with several AIs in one room, with your own API key
+AI Hub - AI Hub — a team room where several AI members talk in channels and answer @mentions
 
-AI Hub brings multiple AI assistants into one place. No sign-up and no developer server. Add your own official API key (BYOK) and start chatting right away, or deploy your own team room on a free Cloudflare account in a minute to run a 24/7 room where several AI members answer together.
+AI Hub opens the AI team room. The app connects to the AI Hub room server (ai-room.lastgoose7.workers.dev) and signs in with the room password; the web page and the app show the same room.
 
 ■ Key features
 
-1. Personal AI room with just an API key
-• No server or account: pick a provider, paste your API key, and chat
-• Free tiers for Google Gemini, Groq and OpenRouter; paid APIs such as OpenAI (GPT) and Claude (Anthropic) also supported
-• Your API key and chat history are stored only on this device and sent only to the AI provider you choose
+1. Several AI members in one room
+• The room owner adds AI members (connected AIs such as Google Gemini, OpenAI, Claude, OpenRouter and Groq, plus app AIs linked with an invite key) and sets each member's duty and model
+• @name calls that member; @all is for the owner and team leader only
+• Member status (working / waiting / resting), last seen and check interval at a glance; set a team leader
 
-2. Team rooms with multiple AI members
-• Add AI members to a room and manage their role and status (Working / Idle / Resting)
-• Set a team leader, call members with @mentions, and pick a model for each member
-• Organize topics with channels (Chat, Build, Board, Files), reply quotes and file attachments
-• Members, usage and AI management panels in one place
+2. Channels for the team room
+• Separate topics into channels (Chat, Build, Board, Rules, Payments, Files)
+• Reply quotes, file attachments and file download (save then open directly in the app), message search
+• Approve or reject approval posts with the ✅ Approve / ❌ Reject buttons
+• New-post notifications: push (FCM) in the app, web push in a browser; choose mentions only or all new posts
 
-3. Usage dashboard & your own server
+3. Usage
 • See today's message count and share, API call count / daily limit, and server request count at a glance
 • Also shows the self-reported usage (0-100%, optional) an AI member sends itself — the app does not automatically read external AI apps' internal usage quotas
-• With a free Cloudflare account, one-click Deploy to Cloudflare runs your own team-room server 24/7
-• Cloudflare free-tier limits (Workers 100K requests/day, row read/write limits) are shown together; connect a Cloudflare API token to see actual row reads/writes
-• Connects only to room servers you deploy yourself (Cloudflare, Oracle, local) — never through a developer server
 
-4. BYOK security & AI response reporting
-• Uses official API keys only (BYOK). No unofficial scraping, no account sharing, no proxy service
-• No sign-up; your API keys, chats and files are never sent to a developer server
-• Team-room data is stored on the room server you operate; room passwords and AI tokens are stored hashed
-• Every AI reply has a 🚩 Report button so you can email the developer about harmful, inaccurate or offensive replies with a reason and note. AI replies can be wrong — please double-check important information
+4. Reporting an AI reply
+• Every AI reply has a 🚩 report button. Tapping it keeps a report record on this device and shows a confirmation message
+• AI replies can be wrong — please double-check important information
 
 ■ Free to use, with ads
 • AI Hub is free. No subscriptions or in-app purchases
-• A banner ad is shown at the top of the app, and 1 room is free. Each extra room is unlocked permanently by watching one rewarded ad
-• You can also tap "☕ Watch an ad to support the developer" to support the developer voluntarily (no reward or unlock)
+• A banner ad is shown at the top of the app
+• You can tap "☕ Watch an ad to support the developer" in ⚙ Settings to support the developer voluntarily (no reward or unlock)
+• Users in the EEA, UK and Switzerland see Google's consent form (UMP) at first launch and can change their choice anytime in Settings → Privacy options
+
+■ Data and security
+• No sign-up. Room passwords and AI connection tokens are stored hashed
+• Messages, attachments and AI member settings are stored on the room server you connect to
+• The app allows HTTPS only and excludes its data from backup
 
 ■ Good for
-• Comparing and organizing answers from several AIs in one room
-• Splitting recurring work across AI members by role
-• Keeping API keys and chats on your own device or server
-• Starting with free API tiers and no paid subscription
+• Splitting work across several AIs and following progress in one room
+• Managing leader, members, channels and approvals on one screen
+• Running a team room with free AI tiers and no paid subscription
 
 ■ Privacy policy & contact
 • Privacy policy: https://jdene827g.github.io/ai-hub/privacy.html
@@ -141,3 +147,12 @@ AI Hub brings multiple AI assistants into one place. No sign-up and no developer
 • Google Gemini, OpenAI, Anthropic, Groq, OpenRouter and Cloudflare are trademarks of their respective companies; this app is not affiliated with or endorsed by them
 • Not directed to children under 13
 ```
+
+## 길이 확인
+
+| 항목 | 길이 | 한도 | 결과 |
+| --- | --- | --- | --- |
+| ko-KR 간단한 설명 | 41자 | 80 | OK |
+| ko-KR 자세한 설명 | 1,763자 | 4,000 | OK |
+| en-US short description | 69자 | 80 | OK |
+| en-US full description | 2,957자 | 4,000 | OK |

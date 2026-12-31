@@ -1,10 +1,74 @@
 # AI허브 - AI Hub — Capacitor 안드로이드 앱
 
 Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
-**기본은 무서버(로컬) 모드** — 첫 실행에서 무료 API 키(Gemini/Groq/OpenRouter 등)를
-기기에 저장해 바로 대화한다. 개인 서버(팀방) 연결은 확장 옵션으로 분리돼 있다.
+**1.1.36 부터는 화면을 앱에 묶지 않는다** — WebView 가 단일 웹 화면
+`https://ai-room.lastgoose7.workers.dev/` 를 그대로 열고, 앱은 Android 전용 기능
+(AdMob 배너·☕ 응원 보상형·UMP 동의, FCM 푸시, 파일 저장/열기·공유)만
+`window.AndroidBridge` 네이티브 브리지로 붙는다. `www/index.html` 은 오프라인·연결 오류
+때만 보이는 폴백 화면이다.
 
 ## 구조
+
+### 1.1.36 구조 — 단일 웹 화면 + 네이티브 브리지 (현재)
+
+- **화면**: `MainActivity` 가 시작하자마자 WebView 에 `https://ai-room.lastgoose7.workers.dev/` 를
+  로드한다(`startCanonicalPage`). UI 수정은 `worker.js` 배포만으로 웹·앱에 동시 반영되고
+  Play 심사를 기다리지 않는다. 앱 안의 방 목록·로컬(무서버) 모드·방 추가(보상형 슬롯) 셸
+  화면은 1.1.36 에서 제거됐다.
+- **`app/www/index.html` (폴백)**: 메인 프레임 로드 실패(`onReceivedError` · 5xx
+  `onReceivedHttpError` · SSL 오류)면 `https://localhost/index.html?code=..&error=..` 로 이 화면을
+  띄운다 — 연결 오류 안내 + `다시 시도`(정식 주소로 `location.replace`) + 앱 버전. 파라미터가
+  없을 때(시작 직후 잠깐 로드)는 빈 배경만 그린다. 광고·푸시·네트워크 호출 없음.
+- **보안 잠금**: `window.AndroidBridge` 는 WebView 출력이 **정확히
+  `https://ai-room.lastgoose7.workers.dev` 출처일 때만** `addJavascriptInterface` 로 주입하고
+  다른 페이지(로컬 폴백·외부 사이트)로 넘어가면 `removeJavascriptInterface` 로 뺀다. 브리지의
+  **모든 메서드는 호출 시점에 현재 페이지 출처를 다시 확인**한다(`isCanonicalPageBlocking`,
+  닫힌 실패). 그 밖의 링크는 `handleNavigation` → `openExternally`(시스템 브라우저)로 보낸다.
+  Capacitor 자체 브리지(`window.Capacitor` 플러그인)는 Capacitor 설정대로 앱 로컬 출처
+  (`https://localhost`)에만 주입되므로 이 외부 웹 화면에는 닿지 않는다.
+- **브리지 계약** (`window.AndroidBridge`, `bridgeVersion` 1):
+  | 메서드 | 반환 | 설명 |
+  |---|---|---|
+  | `getAppInfo()` | `{app, bridge:1, platform:'android', version, versionCode, fcm}` | 브리지 감지·버전 |
+  | `getConsentState()` | `{finished, canRequestAds, privacyOptionsRequired, privacyFormRunning, privacyFormDoneCount}` | UMP 동의 상태 |
+  | `requestConsent()` / `showPrivacyOptions()` | — | UMP 동의 양식 · 개인정보 보호 설정 |
+  | `showBanner()` / `hideBanner()` | — | 상단 적응형 배너(동의 후에만) |
+  | `showRewarded(requestId)` | — → JS `__aihubNative.onRewarded(id, ok, err)` | ☕ 응원 보상형 |
+  | `showInterstitial(requestId)` | — → JS `__aihubNative.onInterstitial(id, ok, err)` | 전면(운영 단위 미등록 → `no_unit`, 화면에서 쓰는 곳 없음) |
+  | `getPushToken()` | `{available, permission, token}` | FCM 토큰·알림 권한 |
+  | `requestPushPermission()` | — → JS `__aihubNative.onPushPermission(state)` | Android 13+ 알림 권한 |
+  | `getPendingPushTap()` | JSON 또는 `""` | 알림 탭으로 앱이 열렸을 때(1회 소비) |
+  | `saveFile(base64, name, mime)` | `{ok, path, uri}` | Download/AIHub 저장(1.1.28 로직 이동) |
+  | `openFile(uri, mime)` | `{ok}` | ACTION_VIEW 로 열기 |
+  | `shareText(text)` | `{ok}` | ACTION_SEND 공유 시트 |
+  앱→JS 콜백은 `webView.evaluateJavascript("window.__aihubNative.onRewarded(...)")` 형태다.
+- **웹 쪽(`worker.js` PAGE)**: `window.AndroidBridge.getAppInfo()` 가 `bridge === 1` 을 돌려줄
+  때만 `AND` 가 켜진다. 일반 브라우저에서는 `AND === null` 이라 ⚙ 설정 메뉴의
+  `☕ 광고 1회 보고 개발자 응원하기`·`개인정보 보호 설정` 버튼이 숨겨지고 광고·FCM·파일 브리지
+  코드가 전혀 호출되지 않는다. 앱에서는 같은 위치에 버튼이 나타나고, UMP 동의를 250ms 폴링해
+  `canRequestAds === true` 가 됐을 때만 `showBanner` 를 부르며, `privacyOptionsRequired` 일
+  때만 개인정보 보호 설정을 보인다. 파일 칩(`/api/files/...`) 클릭은 `fetch → base64 →
+  saveFile → openFile` 로 처리하고(WebView 는 Blob 다운로드가 안 됨), `공유하기` 는
+  `shareText`, 앱 푸시는 `getPushToken → POST /api/push/register {token, platform:'android',
+  mode}` · 알림 범위 변경 시 `mode` 재등록 · 끄면 `DELETE /api/push/register` 다. 앱
+  WebView 에서는 서비스 워커를 등록하지 않는다(`!AND`).
+- **AdMob(네이티브 SDK 직결)**: `patch_main_activity.py` 가 app/build.gradle 에
+  `play-services-ads:23.0.0` · `firebase-messaging:23.3.1` 을 넣고 MainActivity 가
+  `MobileAds`·`AdView`·`RewardedAd`·`InterstitialAd` 를 직접 호출한다. 광고 단위는 빌드 때
+  `www/index.html` 의 `ADMOB_USE_PROD`(prepare-build 가 CI=운영 / 로컬=Google 테스트로 결정)를
+  읽어 고른다. 동의(`canRequestAds`) 전에는 초기화·요청을 하지 않는다. 상단 배너는
+  CoordinatorLayout TOP 자식으로 붙어 기존 배너/인셋 오프셋이 WebView `topMargin` 을 민다.
+- **FCM**: `FirebaseMessaging.getToken()` → `getPushToken`/`onPushToken`. `google-services.json`
+  이 없는 빌드는 `FirebaseApp` 이 없어 자동으로 꺼진다(`fcm:false`). 알림 탭 intent extras
+  (`channel_id`·`message_id`·`type`·`room_hint`·`url`)를 `getPendingPushTap`(콜드 스타트) /
+  `onPushTap`(실행 중)으로 넘겨 그 채널을 연다. 로그인 쿠키는 `onPause` 에서
+  `CookieManager.flush()` 로 디스크에 남긴다.
+- **버전 일치(닫힌 실패)**: `prepare-build.py` 가 `package.json` version 과 `www/index.html`
+  `APP_VERSION` 을 비교하고, `patch_main_activity.py` 는 `package.json` 에서 version·versionCode
+  (1.1.36 → 10136)를 읽어 MainActivity 에 넣는다.
+
+> 아래 `www/index.html` 항목들은 **1.1.35 까지의 셸 화면** 기록이다(1.1.36 에서 폴백
+> 화면으로 대체). 셸이 하던 일은 이제 `worker.js` 의 PAGE 와 `AndroidBridge` 가 나눠 맡는다.
 
 - `www/index.html` — 셸 화면 (단일 파일, 방 테마와 같은 다크 네이비)
   - 첫 화면: **방 목록**(카카오톡 채팅방 목록처럼) + 목록 아래 `＋ 방 추가하기`. 저장된 개인 서버(이름·방식·주소)만 행으로 보이고(눌러 입장·✕로 삭제, 한 번 더 확인), 저장된 방이 없으면 안내 문구를 보여준다. 기본 `로컬 방` 행은 없다(2026-12-18 1.1.6에서 제거) — 로컬 대화는 `＋ 방 추가하기` → ②번
@@ -37,6 +101,7 @@ Play 스토어 앱은 **처음부터 Capacitor 셸**입니다 (TWA 아님).
   - **1.1.33 멤버 관리 레이아웃 수정 (왼쪽 여백 축소 · 상태 배지 우측 잘림 · 버튼 줄바꿈 균형)** — `1.1.33 (versionCode 10133)`. `app/www/index.html` CSS 만 수정(`worker.js`·서버 무변경, `EXPECTED_SERVER_VERSION = "1.1.32"` 유지). (1) `⠿` 드래그 손잡이 시각 폭을 기본 20px·채널 탭 18×32px·멤버 칩 18×40px 로 좁히고, 터치 영역은 `.dragHandle::before`(36px 폭, 높이 100%)로 손잡이 양옆 8px까지 넓혀 드래그 감각은 그대로 유지했다. `.mrow` 그리드 왼쪽 열 36px→20px·열 간격 11px→8px·좌우 패딩 6px→2px, `.btns` 왼쪽 여백 85px 제거(0)로 멤버 행이 오른쪽으로 밀리던 왼쪽 여백을 줄였다. (2) `.mrow`·`.mrow .info` 에 `min-width:0; max-width:100%; overflow:hidden`, `.mrow .nm` 에 `max-width:100%`, `.mrow .badge` 를 `display:block; flex:0 1 auto; min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap` 로 바꿔 긴 `일하는중 : …` 상태 배지가 카드 밖으로 뚫고 잘리지 않고 카드 안에서 말줄임 처리된다. (3) `.mrow .btns .mbtn` 을 `flex:1 1 calc(50% - 3px)`(외동 버튼은 내용 폭)로 바꿔 `★ 팀장 지정`·`이름 변경`·`초대 키 재발급`·`삭제` 4버튼이 2+2로 균형 있게 줄바꿈되고 1줄에 단정하게 들어가며, 패딩 12px→10px·`white-space:nowrap; overflow:hidden; text-overflow:ellipsis` 로 버튼 안 글자가 두 줄로 깨지지 않는다. 멤버 전체 화면 목록의 `.chip .presence` 도 `min-width:0; overflow-wrap:anywhere` 보강. Playwright 390×844·360×800 에서 왼쪽 여백·긴 상태 배지 우측 잘림 0px·버튼 2+2 줄바꿈·드래그 순서 변경·콘솔 에러 0건 확인.
   - **1.1.34 통합 키 발급(토큰·링크 키·읽기 키 한 번에) · 이미지 확대/이동 · 서버 사용량 연동 상태 접기 · 개발자 응원 광고** — `1.1.34 (versionCode 10134)`. `worker.js`(서버 웹 UI, `SERVER_VERSION = "1.1.34"` · SW `v177`)와 `app/www/index.html`(앱 내 팀방 UI)을 **같은 동작·같은 문구로 동기화**했다. (1) **통합 키 발급/재발급**: 멤버 관리 목록(웹 `adminList` · 앱 `adminList`)과 웹 멤버 팝업의 따로 있던 `토큰 발급/재발급`·`초대 키 발급/재발급` 버튼을 **`통합 키 발급` / `통합 키 재발급` 버튼 하나**로 합쳤다. 누르면 기존 API를 차례로 호출해 `POST /api/members/token`(1순위 일반 멤버 토큰) → `POST /api/members/link-key`(2순위 링크 키 `air_lk_` + 짧은 코드 + 3순위 읽기 키 `air_rk_`)를 한 번에 발급하고(응답에 `read_key`가 없는 예전·자체 서버는 `POST /api/members/read-key`로 폴백), `#tokenBox` 하나에 `1순위 일반 멤버 토큰 / 2순위 링크 키 (짧은 코드) / 3순위 읽기 키`를 라벨과 함께 표시한다. 개별 복사 버튼(`1순위 토큰 복사`·`2순위 링크 키 복사`·`3순위 읽기 키 복사`)과 **`통합 초대문구 복사 (3개 키 포함)`** 버튼이 있고, 초대문구(`inviteText` · `roomInviteText`)에는 세 키와 사용법(링크 키 짧은 주소 `/l/<코드>/mentions`·`/post`, 긴 주소 `/api/my-mentions?key=`·`/api/link/post?key=`, 읽기 키 `/api/my-mentions?key=`) 그리고 **폴백 순서 안내**(`1순위 일반 멤버 토큰으로 먼저 연결·호출하고, 안 되면 2순위 링크 키, 그것도 안 되면 3순위 읽기 키로 시도하세요.`)와 **`"usage_pct":0-100(선택)` 자기 보고 안내**(`PUT /api/members/status`)가 들어간다. 새 AI 추가 직후에도 같은 통합 키 상자를 띄우고, 기존 `삭제`·`링크키 폐기`·`토큰 폐기`·`읽기키 폐기` 흐름은 그대로 남겼다. (2) **이미지 미리보기 확대/이동**: 웹 `#imgView`의 핀치 확대·두 번 탭 확대/원래 크기·드래그 이동·휠 확대(최대 6배, 1배로 돌아오면 이동 초기화)를 앱 `#filePreview`의 이미지에도 그대로 붙이고(`roomImgZoomBind`), 닫기·새 이미지 열기 때 변환을 초기화한다. (3) **서버 사용량 Cloudflare 연동 상태**: 사용량 팝업의 `실제 행 읽기(rows read) 연동`을 접힘 `<details>` 대신 상태 줄 + 입력 묶음으로 바꿔, 이미 연동(`ok` 또는 `has_token`)이면 `연동됨` 배지와 **`설정 변경`/`접기` 토글 뒤로 입력칸을 접고**, 아직 연동 전이면 입력칸을 펼쳐 둔다(저장·삭제·다시 열기 뒤에는 다시 접힘). (4) **`☕ 광고 1회 보고 개발자 응원하기`**: 앱 방 목록과 방 ⚙ 설정 메뉴에 버튼을 추가하고, 기존 AdMob 보상형 광고 단위(`admobRewardedId()`, 운영 `ca-app-pub-1638720085697677/4312748005` 재사용 — 새 광고 ID 없음)를 `startSupportAd()`로 시청한다. 완료 시 `광고를 끝까지 봤어요. 응원해 주셔서 감사합니다 ☕`, 중도 닫기·실패·광고 없음(브라우저 미리보기·동의 전)에는 각각 토스트로 안내하고 방 개수 한도와는 무관하다. 웹(`worker.js`, 브라우저)은 AdMob 브리지가 없어 이 버튼을 두지 않는다. (5) **스토어 문구 초안**(`docs/store-listing.md`): 사용량 설명을 실제 동작(오늘 메시지 수·비중, API 호출 수/한도, 서버 요청 수, AI가 직접 보고하는 `usage_pct`(선택))과 맞추고 외부 AI 앱 내부 한도를 자동으로 읽지 않는다고 명시. Play Console 업로드는 하지 않음. `EXPECTED_SERVER_VERSION = "1.1.34"`, `APP_VERSION = "1.1.34"`.
   - **1.1.35 멤버 카드 사용량 표시 · 서버 사용량에 AI 멤버별 사용량 · 상태 문구 마크다운 정리** — `1.1.35 (versionCode 10135)`. `worker.js`(서버 웹 UI, `SERVER_VERSION = "1.1.35"` · SW `v178`)와 `app/www/index.html`(앱 내 팀방 UI)을 같은 동작·같은 문구로 동기화했다. (1) **멤버 카드 하단 줄**: `마지막 접속 : 방금 전 · 체크 간격 : 5분` 뒤에 ` · 사용량 : 42%`를 붙인다(방장 제외). 값은 `PUT /api/members/status`의 `usage_pct`로 AI가 스스로 보고한 `self_usage_pct`(0~100)이고, 보고 전이면 `사용량 : -`로 표시한다. `worker.js` `_memberListFresh` SELECT에 빠져 있던 `self_usage_pct`·`self_usage_at` 컬럼을 추가해 실제로 값이 내려오게 했고, `lastSeenText`(웹)·`roomLastSeenText`(앱)에 `selfUsageText`/`roomSelfUsageText`를 붙였다. (2) **상태 문구 마크다운 정리**: `current_task`에 섞인 `**굵게**`·백틱 마커를 `cleanTask`(웹)·`roomCleanTask`(앱)에서 지우고 공백을 정리한다. (3) **서버 사용량 → `AI 멤버별 사용량 (본인 보고)`**: 사용량 팝업(웹·앱)의 요청 수·행 읽기 막대 아래, `자세히 보기` 앞에 방장이 아닌 AI 멤버마다 한 줄씩 이름 · 얇은 진행 막대 · `42%`/`-` · `본인 보고 · 13분 전`(또는 보고 전 API 멤버는 `오늘 API 호출 12 / 100회`)을 보여준다. `/api/usage`의 `member_usage`에 `self_usage_pct`·`self_usage_at`을 추가했다. 기존 Cloudflare 연동 상태·접기 입력칸은 그대로. Play 업로드는 하지 않음. `EXPECTED_SERVER_VERSION = "1.1.35"`, `APP_VERSION = "1.1.35"`.
+  - **1.1.36 단일 웹 화면 + 네이티브 브리지(AndroidBridge)** — `1.1.36 (versionCode 10136)`. 안드로이드 앱이 더 이상 UI 사본(`app/www/index.html`)을 들고 있지 않고, WebView 로 단일 웹 화면 `https://ai-room.lastgoose7.workers.dev/` 를 직접 연다. UI 수정은 `worker.js` 머지·배포 1분 안에 폰 앱에도 반영되고 Play 심사를 기다리지 않는다. (1) **`AndroidBridge` 하나로 통합**: `getAppInfo`·`getConsentState`/`requestConsent`/`showPrivacyOptions`·`showBanner`/`hideBanner`·`showRewarded`/`showInterstitial`·`getPushToken`/`requestPushPermission`/`getPendingPushTap`·`saveFile`/`openFile`/`shareText`(14개). 옛 셸 전용 브리지(`AIHubNative`·`AIHubConsent`·`setRoomOrigins`)는 제거. (2) **보안 잠금**: 브리지는 WebView 가 정확히 `https://ai-room.lastgoose7.workers.dev` 출처일 때만 주입하고(`onPageStartedNative` 에서 add/remove) 모든 메서드가 호출 시점에 출처를 다시 확인한다(`isCanonicalPageBlocking`, 닫힌 실패). 다른 링크는 시스템 브라우저로 연다. (3) **광고**: `worker.js` PAGE 설정 메뉴의 `☕ 광고 1회 보고 개발자 응원하기`·`개인정보 보호 설정` 은 `window.AndroidBridge` 가 있을 때만 보이고, 일반 웹에서는 숨김이다. UMP 동의는 예전처럼 네이티브가 담당하고, 광고는 Capacitor 플러그인 JS 대신 네이티브 SDK(`play-services-ads:23.0.0`)로 직접 요청한다(운영/테스트 단위는 `ADMOB_USE_PROD` 로 빌드 때 결정). 동의(`canRequestAds`) 전에는 초기화·요청하지 않는다. 전면 광고는 AdMob 콘솔에 운영 단위가 없어 `no_unit`(비활성), 화면에 전면 광고 자리도 없다. (4) **FCM 푸시**: `FirebaseMessaging.getToken()` → `getPushToken`/`onPushToken` → 기존 `POST /api/push/register`(mode: mention/all). Android 13+ 알림 권한은 `requestPushPermission` 으로 요청하고, 알림 탭은 intent extras(`channel_id`·`type`·`room_hint`)를 `getPendingPushTap`(콜드 스타트)/`onPushTap`(실행 중)으로 넘겨 그 채널로 전환한다. `google-services.json` 없는 빌드는 `fcm:false` 로 자동 비활성. (5) **파일·공유**: 첨부 칩 클릭을 가로채 `fetch → base64 → saveFile(Download/AIHub) → openFile`, `공유하기` 는 `shareText`(ACTION_SEND). WebView 에서는 서비스 워커를 등록하지 않는다. (6) **오프라인 폴백**: `app/www/index.html` 은 연결 오류 안내 + `다시 시도` + 앱 버전(1.1.36 (10136))만 그리는 폴백 화면으로 교체. 메인 프레임 오류(오프라인·5xx·SSL) 때 `https://localhost/index.html?code=..&error=..` 로 띄운다. (7) **버전·검증**: `SERVER_VERSION = "1.1.36"` · SW `v179`, `prepare-build.py` 가 `package.json` version 과 `www/index.html` APP_VERSION 불일치를 빌드 실패로 막고, `patch_main_activity.py` 가 app/build.gradle 에 `play-services-ads:23.0.0`·`firebase-messaging:23.3.1` 을 넣는다. 남은 일: Play Console `앱 액세스` 안내(방 비밀번호) 정책 검토 — 1.1.36 부터 첫 화면이 방 로그인 화면이다.
 
 
 - `capacitor.config.ts` — appId `com.jdene.aiconnectionhub` (**2026-12-13 확정, 변경 불가**). **1.1.9**: `server.allowNavigation` 의 wildcard `['*']` 제거(`[]`), `server.cleartext: false`. WebView 안에서는 앱 셸과 사용자가 저장한 방 출처(https)만 열고, 그 밖의 링크는 시스템 브라우저로 보낸다(아래 MainActivity 내비게이션 가드)
