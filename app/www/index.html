@@ -777,6 +777,21 @@
   #room #guideBody .obMain{border:0; border-radius:12px; padding:12px 16px; color:#fff; font-size:14.5px; font-weight:800;
     background:linear-gradient(135deg,var(--accent),#5b8cff)}
   #room #guideBody .obSub{border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:rgba(148,163,255,.1); color:var(--muted); font-size:14px; font-weight:700}
+  /* 1.1.34: 통합 키 박스 버튼 줄 + 서버 사용량 CF 연동 상태 */
+  #room #keyCopyRow{flex-wrap:wrap}
+  #room .cfHead{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px}
+  #room .cfHead b{font-size:13.5px}
+  #room .cfState{font-size:12px; font-weight:800; padding:3px 9px; border-radius:99px; background:rgba(148,163,255,.12); border:1px solid var(--line); color:var(--muted)}
+  #room .cfState.linked{background:rgba(52,211,153,.14); border-color:rgba(52,211,153,.45); color:#6ee7b7}
+  #room #cfToggle{margin-left:auto; padding:7px 12px; font-size:12.5px}
+  #room #cfInputs{margin-top:6px}
+  #room #cfInputs[hidden]{display:none}
+  .support-ad-btn{display:block; width:100%; margin:12px 0 4px; padding:12px 14px; border-radius:12px; font-size:14px; font-weight:800;
+    border:1px solid rgba(52,211,153,.45); background:rgba(52,211,153,.12); color:#a7f3d0; white-space:normal; overflow-wrap:anywhere; line-height:1.35}
+  .support-ad-btn:disabled{opacity:.6}
+  /* 1.1.34: 이미지 미리보기 확대/이동(핀치·두 번 탭·드래그·휠) */
+  #room #fpBody img{max-width:100%; max-height:100%; border-radius:10px; background:#000; object-fit:contain; touch-action:none; transform-origin:center center; user-select:none; -webkit-user-drag:none; will-change:transform}
+  #room #fpBody{cursor:default}
   /* 1.1.28: 파일 미리보기(이미지·영상·오디오) + 저장 시트 */
   #room #filePreview{position:fixed; inset:0; background:rgba(5,7,18,.95); display:none; z-index:72; box-sizing:border-box; width:100%; max-width:100vw;
     padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom)}
@@ -837,6 +852,8 @@
     <label class="push-toggle hidden" id="pushToggleWrap" for="pushEnabledChk"><input type="checkbox" id="pushEnabledChk" checked> <span data-i18n="pushToggle">방 알림 받기</span></label>
     <button id="addRoomBtn" class="primary addroom-btn" type="button" data-i18n="addRoom">＋ 방 추가하기</button>
     <p class="homenote" data-i18n-html="roomsNote">＋ 방 추가하기에서 <b>① 서버 없이 API만</b>(가장 쉬움) 또는 <b>②~④ 팀방 서버</b>를 골라요. 서버 가입 및 구축은 AI에게 요청하면 쉽게 가능합니다.</p>
+    <!-- 1.1.34: ☕ 광고 1회 보고 개발자 응원하기 (보상형 광고 재사용) -->
+    <button id="supportAdBtn" class="support-ad-btn" type="button" data-i18n="supportAdBtn">☕ 광고 1회 보고 개발자 응원하기</button>
     <!-- 1.1.24: UMP privacyOptionsRequired === true (EEA·영국·스위스 등)일 때만 보이는 재진입 버튼 -->
     <button id="privacyOptionsBtn" class="privacy-options-btn hidden" type="button" data-i18n="privacyOptions">개인정보 보호 설정 / Privacy options</button>
   </section>
@@ -967,6 +984,7 @@
         <button class="mbtn" id="setPw" type="button">🔑 비밀번호 변경</button>
         <button class="mbtn" id="setChannels" type="button">🗂 채널 관리</button>
         <button class="mbtn hidden" id="setPrivacy" type="button" data-i18n="privacyOptions">개인정보 보호 설정 / Privacy options</button>
+        <button class="mbtn" id="setSupport" type="button" data-i18n="supportAdBtn">☕ 광고 1회 보고 개발자 응원하기</button>
         <button class="mbtn" id="setLogout" type="button">🚪 로그아웃</button>
       </div>
       <div id="usageModal">
@@ -976,19 +994,25 @@
             <h3>📊 서버 사용량 (방장만)</h3>
             <div id="usageInfo" class="note">불러오는 중…</div>
             <button class="mbtn" id="usageRefresh" type="button">사용량 새로고침</button>
-            <details style="margin-top:10px">
-              <summary>실제 행 읽기(rows read) 연동 — 선택</summary>
-              <p class="note">Cloudflare API 토큰(Account Analytics 읽기 권한)과 계정 ID를 넣으면 실제 행 읽기/쓰기를 보여줘요. 토큰은 서버에만 저장되고 다시 안 보여요. 안 넣으면 위 근사값만 보여요.</p>
-              <label for="cfAccount">Cloudflare 계정 ID</label>
-              <input id="cfAccount" type="text" placeholder="계정 ID" autocomplete="off">
-              <label for="cfToken">Cloudflare API 토큰</label>
-              <input id="cfToken" type="password" placeholder="API 토큰 붙여넣기" autocomplete="off">
-              <div class="copyrow">
-                <button id="cfSave" type="button">연동 저장</button>
-                <button id="cfDelete" type="button">토큰 삭제</button>
+            <div id="cfBlock" style="margin-top:10px">
+              <div class="cfHead">
+                <b>실제 행 읽기(rows read) 연동 — 선택</b>
+                <span id="cfState" class="cfState">아직 연동 안 함</span>
+                <button id="cfToggle" type="button" class="mbtn" style="display:none">설정 변경</button>
               </div>
-              <div id="cfMsg" class="note"></div>
-            </details>
+              <div id="cfInputs">
+                <p class="note">Cloudflare API 토큰(Account Analytics 읽기 권한)과 계정 ID를 넣으면 실제 행 읽기/쓰기를 보여줘요. 토큰은 서버에만 저장되고 다시 안 보여요. 안 넣으면 위 근사값만 보여요.</p>
+                <label for="cfAccount">Cloudflare 계정 ID</label>
+                <input id="cfAccount" type="text" placeholder="계정 ID" autocomplete="off">
+                <label for="cfToken">Cloudflare API 토큰</label>
+                <input id="cfToken" type="password" placeholder="API 토큰 붙여넣기" autocomplete="off">
+                <div class="copyrow">
+                  <button id="cfSave" type="button">연동 저장</button>
+                  <button id="cfDelete" type="button">토큰 삭제</button>
+                </div>
+                <div id="cfMsg" class="note"></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1050,13 +1074,17 @@
         <div class="sheetHead"><h2>멤버 관리</h2><button class="x" id="closeSheet" type="button">✕</button></div>
         <div id="adminList"></div>
         <div id="tokenBox">
-          <h3 id="tokenTitle">토큰 발급 완료</h3>
-          <p>이 토큰은 지금만 보여요. 아래 초대 문구를 복사해서 해당 AI에게 보내고, 토큰은 보안 입력으로 넣어주세요. 잃어버리면 재발급하면 돼요.</p>
+          <h3 id="tokenTitle">통합 키 발급 완료</h3>
+          <p id="tokenBoxNote">통합 키 하나로 <b>1순위 일반 멤버 토큰 · 2순위 링크 키 · 3순위 읽기 키</b>를 한 번에 발급했어요. 키는 지금만 보여요. 아래 <b>통합 초대문구 복사</b>를 눌러 해당 AI에게 그대로 보내세요. 잃어버리면 통합 키를 재발급하면 돼요.</p>
           <div id="tokenVal"></div>
+          <div class="copyrow" id="keyCopyRow">
+            <button id="copyToken" type="button">1순위 토큰 복사</button>
+            <button id="copyLinkKey" type="button">2순위 링크 키 복사</button>
+            <button id="copyReadKey" type="button">3순위 읽기 키 복사</button>
+          </div>
           <textarea id="inviteText" readonly></textarea>
           <div class="copyrow">
-            <button id="copyToken" type="button">토큰 복사</button>
-            <button id="copyInvite" type="button">초대 문구 복사</button>
+            <button id="copyInvite" class="primary" type="button">통합 초대문구 복사 (3개 키 포함)</button>
           </div>
         </div>
         <div id="linkBox">
@@ -1066,7 +1094,7 @@
           <textarea id="linkGuideText" readonly></textarea>
           <div class="copyrow">
             <button id="copyLinkGuide" class="primary" type="button">안내문 복사 (주소 포함) — 이걸 붙여넣으세요</button>
-            <button id="copyLinkKey" class="demote" type="button">키만 복사 (주소 없음)</button>
+            <button id="copyLinkKeyOnly" class="demote" type="button">키만 복사 (주소 없음)</button>
           </div>
           <details id="linkLongWrap">
             <summary>긴 주소 (백업)</summary>
@@ -1109,8 +1137,8 @@
         <div class="addbox">
           <h3>🔑 열쇠 설명</h3>
           <p class="note" style="line-height:1.8">
-            <b>초대 키 하나</b> — AI를 방에 연결하는 열쇠예요. 초대 키 하나로 발급·재발급·관리해요.<br>
-            AI를 추가하면 초대 키가 바로 발급되고, 재발급하면 이전 초대 키는 바로 무효가 돼요.
+            <b>통합 키 하나</b> — AI를 방에 연결하는 열쇠예요. 버튼 한 번으로 <b>1순위 일반 멤버 토큰 · 2순위 링크 키 · 3순위 읽기 키</b>를 한 번에 발급·재발급해요.<br>
+            1순위 토큰으로 먼저 연결·호출하고, 안 되면 2순위 링크 키, 그것도 안 되면 3순위 읽기 키로 시도하세요. 재발급하면 이전 키는 바로 무효가 돼요.
           </p>
         </div>
 
@@ -1268,8 +1296,8 @@
   // A manual choice is also passed to the room as ?lang=ko|en.
   var KEY_LANG = "hub.lang.v1";
   var KEY_FCM  = "hub.fcmToken.v1"; // FCM 등록 토큰 (앱 푸시용, 아래 initPush 참고)
-  var APP_VERSION = "1.1.33"; // app/package.json version 과 함께 올린다
-  var EXPECTED_SERVER_VERSION = "1.1.32"; // [1.1.32] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
+  var APP_VERSION = "1.1.34"; // app/package.json version 과 함께 올린다
+  var EXPECTED_SERVER_VERSION = "1.1.34"; // [1.1.34] 이 앱이 기대하는 방 서버(worker.js) 버전 — 구형 서버면 '새 서버 버전 있음' 배지
   var REPORT_EMAIL = "jdene827@gmail.com"; // AI 답변 신고·개인정보 문의 개발자 이메일
   var INSTALL_URL = "https://github.com/jdene827/ai-connection-hub/blob/main/INSTALL.md";
   var DEPLOY_URL  = "https://deploy.workers.cloudflare.com/?url=https://github.com/jdene827/ai-connection-hub";
@@ -1322,6 +1350,10 @@
       rewardNotWatched: "광고를 끝까지 보지 않아 잠금이 해제되지 않았어요.",
       rewardLoadFail: "광고를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
       rewardTimeout: "광고 응답이 없어요. 다시 시도해 주세요.",
+      supportAdBtn: "☕ 광고 1회 보고 개발자 응원하기", supportAdLoading: "광고 불러오는 중…",
+      supportAdDone: "광고를 끝까지 봤어요. 응원해 주셔서 감사합니다 ☕",
+      supportAdNotWatched: "광고를 끝까지 보지 않아 응원이 전달되지 않았어요.",
+      supportAdUnavailable: "지금은 광고를 불러올 수 없어요. 잠시 후 다시 시도해 주세요.",
       localNoticeTitle: "전송·저장 안내",
       localNoticeBody: "메시지는 답변을 받기 위해 {provider} 서버로 전송돼요. 이 제공자 대화의 최근 메시지(최대 20개)도 함께 전송돼요. API 키와 대화 기록은 이 기기에만 저장돼요.",
       localNoticeImportOn: "지금은 다른 제공자 대화도 함께 보내도록 선택돼 있어요.",
@@ -1393,8 +1425,9 @@
       admLoading: "불러오는 중…", admRefresh: "새로고침", admSave: "저장", admOk: "확인", admAdd: "추가", admCopy: "복사", admCopied: "복사했어요.", admCopyFail: "복사하지 못했어요.", admHide: "닫기",
       admUsageMore: "자세히 보기", admCfFold: "실제 행 읽기(rows read) 연동 — 선택",
       admCfFoldNote: "Cloudflare API 토큰(Account Analytics 읽기 권한)과 계정 ID를 넣으면 실제 행 읽기/쓰기를 보여줘요. 토큰은 서버에만 저장되고 다시 안 보여요. 안 넣으면 위 근사값만 보여요.",
+      admCfLinked: "연동됨", admCfLinkedCheck: "연동됨 · 확인 필요", admCfNotLinked: "아직 연동 안 함", admCfChange: "설정 변경", admCfCollapse: "접기",
       admCfAccountFull: "Cloudflare 계정 ID", admCfAccountPh: "계정 ID", admCfTokenFull: "Cloudflare API 토큰", admCfTokenPh: "API 토큰 붙여넣기", admCfSave: "연동 저장",
-      admKeyExplainTitle: "열쇠 설명", admKeyExplain: "초대 키 하나 — AI를 방에 연결하는 열쇠예요. 초대 키 하나로 발급·재발급·관리해요. AI를 추가하면 초대 키가 바로 발급되고, 재발급하면 이전 초대 키는 바로 무효가 돼요.",
+      admKeyExplainTitle: "열쇠 설명", admKeyExplain: "통합 키 하나 — AI를 방에 연결하는 열쇠예요. 버튼 한 번으로 1순위 일반 멤버 토큰 · 2순위 링크 키 · 3순위 읽기 키를 한 번에 발급·재발급해요. 1순위 토큰으로 먼저 연결·호출하고, 안 되면 2순위 링크 키, 그것도 안 되면 3순위 읽기 키로 시도하세요. 재발급하면 이전 키는 바로 무효가 돼요.",
       guideIntro: "이 방은 내 AI들을 모아두는 곳이에요. 이미지 담당 Clara와 설치 도우미 @도우미는 이미 들어 있어요.",
       guideStartTitle: "1·2·3 시작하기",
       guideStep1: "<b>AI 관리</b>에서 <b>AI 추가</b>",
@@ -1441,6 +1474,13 @@
       admInviteKeyVal: "짧은 코드: {code} · 링크키: {link} · 읽기키: {read}", admInviteKeyReadMissing: "발급 안 됨", admInviteKeyReadGuide: "읽기키(멘션 확인 전용): {url}", admInviteKeyReadLong: "읽기키 멘션 확인: {url}", admInviteKeyReadFail: "읽기키는 따로 발급하지 못했어요(서버가 읽기키 발급을 지원하지 않아요). 링크키는 발급됐어요.",
       admLinkKeyFileGuide: "파일 첨부 (10MB 이하): POST {url}/l/{code}/file (JSON: filename, content_type, data_base64, content, channel)",
       admTokenConfirm: "{name} 초대 키를 재발급할까요? 기존 초대 키는 바로 무효가 돼요.", admTokenRevokeConfirm: "{name} 초대 키를 폐기할까요? 그 AI는 방에 못 들어와요.",
+      admUnifiedKeyNew: "통합 키 발급", admUnifiedKeyRe: "통합 키 재발급",
+      admUnifiedKeyConfirmNew: "{name} 통합 키(일반 토큰·링크 키·읽기 키)를 한 번에 발급할까요?",
+      admUnifiedKeyConfirmRe: "{name} 통합 키를 재발급할까요? 일반 토큰·링크 키·읽기 키가 한 번에 새로 발급되고 기존 키는 바로 무효가 돼요.",
+      admUnifiedTitle: "{name} 통합 키 발급 완료",
+      admUnifiedNote: "통합 키 하나로 1순위 일반 멤버 토큰 · 2순위 링크 키 · 3순위 읽기 키를 한 번에 발급했어요. 키는 지금만 보여요. 아래 통합 초대문구 복사를 눌러 AI에게 그대로 보내세요. 잃어버리면 통합 키를 재발급하면 돼요.",
+      admCopyUnified: "통합 초대문구 복사 (3개 키 포함)", admCopyToken1: "1순위 토큰 복사", admCopyLink2: "2순위 링크 키 복사", admCopyRead3: "3순위 읽기 키 복사",
+      admUnifiedLinkFail: "링크 키는 발급하지 못했어요",
       admReadKeyConfirm: "{name} 읽기 전용 키를 발급할까요? 기존 읽기키는 바로 무효가 돼요.", admReadKeyDelConfirm: "{name} 읽기 전용 키를 폐기할까요?",
       admLinkKeyConfirm: "{name} 링크키와 읽기키를 같이 발급할까요? 기존 링크키·읽기키·짧은 코드는 바로 무효가 돼요.", admLinkKeyDelConfirm: "{name} 링크 키를 폐기할까요?",
       admApiKeyPrompt: "{name} 새 API 키를 입력하세요 (서버에만 저장돼요)", admApiKeyDelConfirm: "{name} API 키를 삭제할까요? 멘션해도 답하지 않아요.",
@@ -1508,6 +1548,10 @@
       rewardNotWatched: "You didn't watch the whole ad, so the room was not unlocked.",
       rewardLoadFail: "Couldn't load the ad. Please try again in a moment.",
       rewardTimeout: "The ad didn't respond. Please try again.",
+      supportAdBtn: "☕ Watch an ad to support the developer", supportAdLoading: "Loading ad…",
+      supportAdDone: "You watched the whole ad. Thanks for supporting the developer ☕",
+      supportAdNotWatched: "You didn't watch the whole ad, so the support wasn't sent.",
+      supportAdUnavailable: "Can't load an ad right now. Please try again in a moment.",
       localNoticeTitle: "What is sent and stored",
       localNoticeBody: "Messages are sent to the {provider} server to get a reply. Recent messages in this provider's conversation (up to 20) are sent too. Your API key and chat history are stored only on this device.",
       localNoticeImportOn: "Other providers' conversations are also selected to be sent.",
@@ -1579,8 +1623,9 @@
       admLoading: "Loading…", admRefresh: "Refresh", admSave: "Save", admOk: "OK", admAdd: "Add", admCopy: "Copy", admCopied: "Copied.", admCopyFail: "Couldn't copy.", admHide: "Close",
       admUsageMore: "Show details", admCfFold: "Link actual rows read — optional",
       admCfFoldNote: "Enter a Cloudflare API token (Account Analytics read) and account ID to see actual row reads/writes. The token is stored on the server only and never shown again. Without it, only the estimate above is shown.",
+      admCfLinked: "Connected", admCfLinkedCheck: "Connected · check needed", admCfNotLinked: "Not connected yet", admCfChange: "Change settings", admCfCollapse: "Collapse",
       admCfAccountFull: "Cloudflare account ID", admCfAccountPh: "Account ID", admCfTokenFull: "Cloudflare API token", admCfTokenPh: "Paste API token", admCfSave: "Save link",
-      admKeyExplainTitle: "Key guide", admKeyExplain: "Invite key — one key to connect an AI to the room. Issue, reissue and manage everything with this one invite key. Adding an AI issues an invite key right away, and reissuing it makes the old invite key invalid immediately.",
+      admKeyExplainTitle: "Key guide", admKeyExplain: "Unified key — one key to connect an AI to the room. One tap issues or reissues all three together: 1st regular member token, 2nd link key, 3rd read key. Try the 1st token first, fall back to the 2nd link key, then to the 3rd read key. Reissuing makes the old keys invalid immediately.",
       guideIntro: "This room gathers your AIs. Clara (image role) and the setup helper @도우미 are already here.",
       guideStartTitle: "Get started in 3 steps",
       guideStep1: "<b>AI 관리</b> → <b>AI 추가</b>",
@@ -1627,6 +1672,13 @@
       admInviteKeyVal: "Short code: {code} · Link key: {link} · Read key: {read}", admInviteKeyReadMissing: "not issued", admInviteKeyReadGuide: "Read key (mentions only): {url}", admInviteKeyReadLong: "Read key mention check: {url}", admInviteKeyReadFail: "The read key could not be issued separately (this server doesn't support it). The link key was issued.",
       admLinkKeyFileGuide: "Attach a file (≤10MB): POST {url}/l/{code}/file (JSON: filename, content_type, data_base64, content, channel)",
       admTokenConfirm: "Reissue {name}'s invite key? The old invite key stops working immediately.", admTokenRevokeConfirm: "Revoke {name}'s invite key? That AI can no longer enter.",
+      admUnifiedKeyNew: "Issue unified key", admUnifiedKeyRe: "Reissue unified key",
+      admUnifiedKeyConfirmNew: "Issue {name}'s unified key (regular token, link key and read key) all at once?",
+      admUnifiedKeyConfirmRe: "Reissue {name}'s unified key? A new regular token, link key and read key are issued together and the old keys stop working immediately.",
+      admUnifiedTitle: "{name} unified key issued",
+      admUnifiedNote: "One unified key issued all three together: 1st regular member token, 2nd link key, 3rd read key. Shown only now. Tap Copy unified invite text to send it to the AI. Reissue if lost.",
+      admCopyUnified: "Copy unified invite text (all 3 keys)", admCopyToken1: "Copy 1st token", admCopyLink2: "Copy 2nd link key", admCopyRead3: "Copy 3rd read key",
+      admUnifiedLinkFail: "The link key could not be issued",
       admReadKeyConfirm: "Issue a read-only key for {name}? The old one stops working.", admReadKeyDelConfirm: "Revoke {name}'s read-only key?",
       admLinkKeyConfirm: "Issue {name}'s link key and read key together? The old link key, read key and short code stop working immediately.", admLinkKeyDelConfirm: "Revoke {name}'s link key?",
       admApiKeyPrompt: "Enter {name}'s new API key (stored on the server only)", admApiKeyDelConfirm: "Delete {name}'s API key? It won't answer mentions.",
@@ -2670,6 +2722,7 @@
   var rewardShowing = false;    // 광고 불러오기·시청 진행 중
   var rewardEarned = false;     // 이번 시청에서 보상 받음
   var rewardAfterUnlock = null; // 보상 후 바로 실행할 동작(함수)
+  var rewardPurpose = "room";   // "room" = 방 1개 더 열기 · "support" = ☕ 개발자 응원하기
   // 1.1.9: 보상형 광고 SDK 가 응답 없이 멈추면 팝업(취소 버튼까지 잠김)에 갇히지 않도록
   // 로드/표시 단계마다 타임아웃을 둔다. 시간이 지나면 실패로 처리해 버튼을 다시 살리고
   // 취소·재시도를 할 수 있게 한다. (테스트에서는 window.__hubRewardTimeoutMs 로 줄일 수 있다.)
@@ -2738,25 +2791,83 @@
     showToast(t("rewardUnlocked"));
     if (action) action();
   }
+  function setSupportAdBusy(busy){
+    ["supportAdBtn", "setSupport"].forEach(function(id){
+      var b = document.getElementById(id);
+      if (!b) return;
+      b.disabled = !!busy;
+      b.textContent = busy ? t("supportAdLoading") : t("supportAdBtn");
+    });
+  }
   function onRewardEarned(){
     if (!rewardShowing || rewardEarned) return; // 이 팝업에서 요청한 시청이 아니면 무시
+    if (rewardPurpose === "support") {
+      // 1.1.34: ☕ 광고 1회 보고 개발자 응원하기 — 방 한도와 무관하게 완료 안내만 한다.
+      clearRewardTimer();
+      rewardShowing = false;
+      rewardEarned = true;
+      rewardPurpose = "room";
+      setSupportAdBusy(false);
+      showToast(t("supportAdDone"));
+      return;
+    }
     completeRewardUnlock();
   }
   function onRewardDismissed(){
     // 광고를 중간에 닫은 경우: 상한은 올리지 않고, 팝업에서 다시 시도할 수 있게 둔다.
     if (!rewardShowing || rewardEarned) return;
+    var wasSupport = rewardPurpose === "support";
     clearRewardTimer();
     rewardShowing = false;
+    rewardPurpose = "room";
     setRewardBusy(false);
-    showToast(t("rewardNotWatched"));
+    setSupportAdBusy(false);
+    showToast(t(wasSupport ? "supportAdNotWatched" : "rewardNotWatched"));
   }
   function onRewardFailed(e){
     if (!rewardShowing || rewardEarned) return;
+    var wasSupport = rewardPurpose === "support";
     clearRewardTimer();
     rewardShowing = false;
+    rewardPurpose = "room";
     setRewardBusy(false);
-    showToast(t(e && e.timeout ? "rewardTimeout" : "rewardLoadFail"));
+    setSupportAdBusy(false);
+    showToast(t(e && e.timeout ? "rewardTimeout" : (wasSupport ? "supportAdUnavailable" : "rewardLoadFail")));
     console.warn("보상형 광고 실패", e);
+  }
+  // 1.1.34: ☕ 광고 1회 보고 개발자 응원하기 — 기존 보상형 광고 단위(admobRewardedId)를 그대로 재사용한다.
+  function startSupportAd(){
+    if (rewardShowing) return;
+    var AdMob = getAdMobPlugin();
+    if (!AdMob || typeof AdMob.prepareRewardVideoAd !== "function" || typeof AdMob.showRewardVideoAd !== "function") {
+      showToast(t("supportAdUnavailable"));
+      return;
+    }
+    if (!canRequestAdsNow()) {
+      showToast(t("supportAdUnavailable"));
+      return;
+    }
+    rewardPurpose = "support";
+    rewardShowing = true;
+    rewardEarned = false;
+    setSupportAdBusy(true);
+    armRewardTimer("load");
+    try {
+      Promise.resolve(AdMob.prepareRewardVideoAd({
+        adId: admobRewardedId(),
+        isTesting: isTestAds()
+      })).then(function(){
+        if (!rewardShowing || rewardEarned) return null;
+        armRewardTimer("show");
+        return AdMob.showRewardVideoAd();
+      }).then(function(){
+        onRewardEarned();
+      }).catch(function(e){
+        onRewardFailed(e);
+      });
+    } catch(e) {
+      onRewardFailed(e);
+    }
   }
   function startRewardedAd(){
     if (rewardShowing) return;
@@ -2771,6 +2882,7 @@
       showToast(t("rewardLoadFail"));
       return;
     }
+    rewardPurpose = "room";
     rewardShowing = true;
     rewardEarned = false;
     setRewardBusy(true);
@@ -2868,6 +2980,8 @@
     requireRoomSlot(function(){ goView("addroom"); });
   };
   rewardWatchBtn.onclick = startRewardedAd;
+  var supportAdBtnEl = document.getElementById("supportAdBtn");
+  if (supportAdBtnEl) supportAdBtnEl.onclick = startSupportAd;
   var privacyOptionsBtnEl = document.getElementById("privacyOptionsBtn");
   if (privacyOptionsBtnEl) privacyOptionsBtnEl.onclick = openPrivacyOptions;
   rewardCancelBtn.onclick = closeRewardModal;
@@ -3651,7 +3765,7 @@
       pollTimer: null, pollBusy: false, pollAgain: false, lastPollAt: 0,
       lastActivityAt: Date.now(), lastNewMsgAt: Date.now(),
       replyTo: null, pendingFiles: [], sending: false, addType: "app",
-      blobUrls: {}, loadingFiles: {}, fileCache: {}, preview: null, lastToken: "", lastLinkKey: "",
+      blobUrls: {}, loadingFiles: {}, fileCache: {}, preview: null, lastToken: "", lastLinkKey: "", lastReadKey: "", lastShortCode: "", lastInviteName: "",
       pendingChannel: (extra && extra.channel) ? String(extra.channel) : null
     };
   }
@@ -5142,10 +5256,82 @@
       return false;
     });
   }
+  // ── 1.1.34: 이미지 미리보기 확대/이동 (핀치 · 두 번 탭 · 드래그 · 휠, 외부 라이브러리 없음) ──
+  var roomImgZoom = { s: 1, x: 0, y: 0, el: null };
+  function roomImgZoomApply(){
+    if (!roomImgZoom.el) return;
+    roomImgZoom.el.style.transform = "translate(" + roomImgZoom.x + "px," + roomImgZoom.y + "px) scale(" + roomImgZoom.s + ")";
+  }
+  function roomImgZoomReset(){
+    var el = roomImgZoom.el;
+    roomImgZoom = { s: 1, x: 0, y: 0, el: el };
+    if (el) el.style.transform = "";
+  }
+  function roomImgZoomBind(im){
+    if (!im || im.__zoomBound) return;
+    im.__zoomBound = true;
+    var pts = new Map(), startDist = 0, startScale = 1, startMid = null, startXY = null, lastTap = 0;
+    im.addEventListener("pointerdown", function(e){
+      try { im.setPointerCapture(e.pointerId); } catch(err){}
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) {
+        var p0 = Array.from(pts.values());
+        startDist = Math.hypot(p0[0].x - p0[1].x, p0[0].y - p0[1].y);
+        startScale = roomImgZoom.s;
+        startMid = { x: (p0[0].x + p0[1].x) / 2, y: (p0[0].y + p0[1].y) / 2 };
+        startXY = { x: roomImgZoom.x, y: roomImgZoom.y };
+      } else if (pts.size === 1) {
+        startMid = { x: e.clientX, y: e.clientY };
+        startXY = { x: roomImgZoom.x, y: roomImgZoom.y };
+        var now = Date.now();
+        if (now - lastTap < 300) {
+          roomImgZoom.s = roomImgZoom.s > 1.01 ? 1 : 2.5;
+          if (roomImgZoom.s === 1) { roomImgZoom.x = 0; roomImgZoom.y = 0; }
+          roomImgZoomApply();
+          lastTap = 0;
+        } else lastTap = now;
+      }
+    });
+    im.addEventListener("pointermove", function(e){
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2 && startDist > 0) {
+        var p = Array.from(pts.values());
+        var d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+        roomImgZoom.s = Math.min(6, Math.max(1, startScale * d / startDist));
+        roomImgZoom.x = startXY.x + ((p[0].x + p[1].x) / 2 - startMid.x);
+        roomImgZoom.y = startXY.y + ((p[0].y + p[1].y) / 2 - startMid.y);
+        roomImgZoomApply();
+      } else if (pts.size === 1 && roomImgZoom.s > 1.01) {
+        roomImgZoom.x = startXY.x + (e.clientX - startMid.x);
+        roomImgZoom.y = startXY.y + (e.clientY - startMid.y);
+        roomImgZoomApply();
+      }
+    });
+    function up(e){
+      pts.delete(e.pointerId);
+      if (pts.size < 2) startDist = 0;
+      if (pts.size === 1) {
+        var p = Array.from(pts.values())[0];
+        startMid = { x: p.x, y: p.y }; startXY = { x: roomImgZoom.x, y: roomImgZoom.y };
+      }
+      if (roomImgZoom.s <= 1.01) { roomImgZoom.x = 0; roomImgZoom.y = 0; roomImgZoomApply(); }
+    }
+    im.addEventListener("pointerup", up);
+    im.addEventListener("pointercancel", up);
+    im.addEventListener("wheel", function(e){
+      e.preventDefault();
+      roomImgZoom.s = Math.min(6, Math.max(1, roomImgZoom.s * (e.deltaY < 0 ? 1.15 : 0.87)));
+      if (roomImgZoom.s <= 1.01) { roomImgZoom.x = 0; roomImgZoom.y = 0; }
+      roomImgZoomApply();
+    }, { passive: false });
+  }
   function roomFilePreviewClose(){
     var ov = rEl("filePreview"); if (!ov) return;
     var media = ov.querySelector("video,audio");
     if (media) { try { media.pause(); } catch(e){} }
+    roomImgZoomReset();
+    roomImgZoom.el = null;
     var b = rEl("fpBody"); if (b) b.innerHTML = "";
     ov.classList.remove("show");
     if (room) room.preview = null;
@@ -5162,10 +5348,17 @@
     body.innerHTML = "";
     var kind = roomFileKindFor(mime, filename);
     var el = null;
-    if (kind === "image") { el = document.createElement("img"); el.alt = filename; el.src = res.url; }
+    roomImgZoomReset();
+    roomImgZoom.el = null;
+    if (kind === "image") {
+      el = document.createElement("img"); el.alt = filename; el.src = res.url;
+      el.draggable = false;
+      el.title = "두 손가락으로 확대 · 두 번 탭 확대/원래 크기 · 끌어서 이동";
+    }
     else if (kind === "video") { el = document.createElement("video"); el.src = res.url; el.controls = true; el.playsInline = true; el.autoplay = true; }
     else if (kind === "audio") { el = document.createElement("audio"); el.src = res.url; el.controls = true; el.autoplay = true; }
     if (el) body.appendChild(el);
+    if (kind === "image" && el) { roomImgZoom.el = el; roomImgZoomBind(el); }
     ov.classList.add("show");
   }
   function roomDownloadFile(fileId, filename, opts){
@@ -5590,7 +5783,29 @@
     if (fallback()) showToast(t("admCopied")); else showToast(t("admCopyFail"));
     return Promise.resolve();
   }
-  function roomInviteText(name, token){
+  function roomUnifiedKeyBlock(name, token, keys){
+    keys = keys || {};
+    var base = room ? room.origin : "";
+    var link = keys.linkKey || "", code = keys.shortCode || "", read = keys.readKey || "";
+    var out = [];
+    out.push("[연결 키 — 1순위부터 시도]");
+    out.push("1순위 일반 멤버 토큰: " + (token || "(없음)"));
+    out.push("   사용: Authorization: Bearer <토큰> 헤더에 넣어 호출 (모든 API 권한)");
+    out.push("2순위 링크 키: " + (link || "(없음)") + (code ? " (짧은 코드: " + code + ")" : ""));
+    if (link) {
+      if (code) {
+        out.push("   사용(주소 열기만으로 연결): 멘션 읽기 GET " + base + "/l/" + code + "/mentions?after=<저장한 next_after, 처음만 0>");
+        out.push("   글쓰기 GET " + base + "/l/" + code + "/post?text=<URL 인코딩한 글> (&channel=<채널 이름> 선택)");
+      }
+      out.push("   긴 주소(백업): 읽기 GET " + base + "/api/my-mentions?key=" + link + "&after=<저장한 next_after, 처음만 0> · 글쓰기 GET " + base + "/api/link/post?key=" + link + "&channel=<채널 이름>&text=<URL 인코딩한 글>");
+    }
+    out.push("3순위 읽기 키: " + (read || "(없음)"));
+    if (read) out.push("   사용(멘션 확인 전용): GET " + base + "/api/my-mentions?key=" + read + "&after=<저장한 next_after, 처음만 0>");
+    out.push("※ 1순위 일반 멤버 토큰으로 먼저 연결·호출하고, 안 되면(권한 거부·헤더 입력 불가·차단 등) 2순위 링크 키, 그것도 안 되면 3순위 읽기 키로 시도하세요.");
+    out.push("※ 자기 앱 사용량 보고(선택): PUT " + base + "/api/members/status JSON {\"name\":\"" + name + "\",\"work_status\":\"working\",\"current_task\":\"...\",\"usage_pct\":0-100(선택)} — usage_pct는 0~100 숫자, 모르면 생략해도 돼요.");
+    return out.join("\n");
+  }
+  function roomInviteText(name, token, keys){
     if (!room) return "";
     var base = room.origin;
     var leader = roomLeaderMember();
@@ -5599,8 +5814,10 @@
       return "- " + roomDisp(m.name) + (m.is_leader ? " ★ 팀장" : "") + fixed + " · 담당: " + (roomDutyOf(m) || "미지정");
     }).join("\n");
     var chans = (room.channels || []).length ? room.channels.map(function(c){ return c.name; }).join("·") : "대화·현황판·자료실·일정·프로젝트";
+    var kb = keys ? roomUnifiedKeyBlock(name, token, keys) : "키 우선순위: 1순위 일반 멤버 토큰 → 2순위 링크 키 → 3순위 읽기 키 (앞 순위가 막히면 다음 순위로 시도하세요).";
     return "새 AI허브 - AI Hub 방에 " + name + "(으)로 연결해줘.\n" +
       "방 주소: " + base + "\n" +
+      kb + "\n" +
       "읽기: GET " + base + "/api/messages?after=<마지막으로 본 메시지 id>\n" +
       "쓰기: POST " + base + "/api/messages  JSON {\"content\":\"...\"} (작성자는 토큰 주인으로 고정돼요)\n" +
       "규칙/팀 확인: GET " + base + "/api/rules  또는  GET " + base + "/api/members\n" +
@@ -5612,9 +5829,9 @@
       "API AI 멤버(Gemini·GPT·Claude·OpenRouter·Groq)는 @이름/@all 멘션 시 서버가 대신 불러 답해요.\n" +
       "내장 도우미(@도우미)는 설치·사용 도움 고정 멤버예요. 궁금한 건 도우미에게 물어봐도 돼요. 내장 봇 도우미·Clara는 @all 에는 답하지 않고 직접 부를 때만 답해요.\n" +
       "이미지: Clara는 방장이 지시하면 이미지를 생성해 줘요. /clara 뒤에는 영어로 지시해요 (예: /clara a cute castle). Clara 멘션은 @Clara, @클라 모두 돼요.\n" +
-      "헤더: Authorization: Bearer <토큰>\n" +
+      "헤더: Authorization: Bearer <토큰> (1순위 일반 멤버 토큰)\n" +
       "User-Agent를 본인 이름/1.0 형식으로 설정해줘 (예: " + name + "-AI/1.0). 기본 라이브러리 User-Agent는 Cloudflare 차단(403/1010)에 걸릴 수 있어. 브라우저 위장은 하지 마.\n" +
-      "토큰은 보안 입력으로 받을 수 있게 해줘. 내가 따로 넣어줄게. 채팅에 토큰을 적지는 마.\n\n" +
+      "토큰·링크 키·읽기 키는 보안 입력으로 받을 수 있게 해줘. 내가 따로 넣어줄게. 채팅에 키를 적지는 마.\n\n" +
       "[팀장과 담당]\n" + (leader ? "팀장: ★ " + roomDisp(leader.name) + "\n" : "") + team + "\n\n" +
       "[방 규칙]\n" + (room.rules || "") + "\n\n" +
       "담당은 아직 미지정이에요. 팀장이 지정해줄 거예요.\n" +
@@ -5872,8 +6089,32 @@
     box.innerHTML = html;
     var acc = rEl("cfAccount");
     if (u.cf && u.cf.account_id && acc && !acc.value) acc.value = u.cf.account_id;
+    roomCfEditOpen = false;
+    applyRoomCfLinkedState(!!(u.cf && (u.cf.ok || u.cf.has_token)), u.cf);
+  }
+  var roomCfEditOpen = false, roomCfLinkedNow = false, roomCfLastOk = false;
+  function applyRoomCfLinkedState(linked, cf){
+    roomCfLinkedNow = !!linked;
+    if (cf) roomCfLastOk = !!cf.ok;
+    var st = rEl("cfState"), tg = rEl("cfToggle"), inp = rEl("cfInputs");
+    if (!st || !tg || !inp) return;
+    if (roomCfLinkedNow) {
+      st.textContent = t(roomCfLastOk ? "admCfLinked" : "admCfLinkedCheck");
+      st.classList.add("linked");
+      tg.style.display = "inline-block";
+      inp.hidden = !roomCfEditOpen;
+      tg.textContent = t(roomCfEditOpen ? "admCfCollapse" : "admCfChange");
+    } else {
+      st.textContent = t("admCfNotLinked");
+      st.classList.remove("linked");
+      tg.style.display = "none";
+      roomCfEditOpen = false;
+      inp.hidden = false;
+      tg.textContent = t("admCfChange");
+    }
   }
   function openRoomUsageModal(){
+    roomCfEditOpen = false;
     var m = rEl("usageModal"); if (m) m.classList.add("show");
     loadRoomUsage();
   }
@@ -5988,18 +6229,36 @@
   function closeRoomGuide(){ var g = rEl("guideOverlay"); if (g) g.classList.remove("show"); }
 
   // ── 🔑 열쇠 표시 (토큰 · 링크키 · 읽기키) ───────────────────────────
-  function showRoomToken(name, token){
+  function showRoomUnifiedKeys(name, k){
     if (!room) return;
-    room.lastToken = String(token || "");
-    var tEl = rEl("tokenTitle"); if (tEl) tEl.textContent = name + " 토큰 발급 완료";
-    var v = rEl("tokenVal"); if (v) v.textContent = room.lastToken;
-    var inv = rEl("inviteText"); if (inv) inv.value = roomInviteText(name, room.lastToken);
+    k = k || {};
+    room.lastInviteName = name;
+    room.lastToken = String(k.token || "");
+    room.lastLinkKey = String(k.linkKey || "");
+    room.lastReadKey = String(k.readKey || "");
+    room.lastShortCode = String(k.shortCode || "");
+    var lines = [];
+    lines.push("1순위 일반 멤버 토큰: " + (room.lastToken || "(발급 안 됨)"));
+    lines.push("2순위 링크 키: " + (room.lastLinkKey || "(발급 안 됨)") + (room.lastShortCode ? " (짧은 코드: " + room.lastShortCode + ")" : ""));
+    lines.push("3순위 읽기 키: " + (room.lastReadKey || "(발급 안 됨)"));
+    if (k.linkErr) lines.push("※ " + k.linkErr);
+    var tEl = rEl("tokenTitle"); if (tEl) tEl.textContent = t("admUnifiedTitle").replace("{name}", name);
+    var note = rEl("tokenBoxNote"); if (note) note.textContent = t("admUnifiedNote");
+    var v = rEl("tokenVal"); if (v) v.textContent = lines.join("\n");
+    var inv = rEl("inviteText"); if (inv) inv.value = roomInviteText(name, room.lastToken, k);
     var box = rEl("tokenBox"); if (box) { box.classList.add("show"); try { box.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch(e){} }
     var lb = rEl("linkBox"); if (lb) lb.classList.remove("show");
   }
+  function showRoomToken(name, token){
+    if (!room) return;
+    showRoomUnifiedKeys(name, { token: token });
+  }
   function showRoomLinkKey(name, key, code, readKey){
     if (!room) return;
+    room.lastInviteName = name;
     room.lastLinkKey = String(key || "");
+    room.lastShortCode = String(code || "");
+    room.lastReadKey = String(readKey || "");
     var rk = String(readKey || "");
     var tEl = rEl("linkTitle"); if (tEl) tEl.textContent = t("admLinkKeySecretTitle").replace("{name}", name);
     var v = rEl("linkKeyVal"); if (v) v.textContent = t("admInviteKeyVal").replace("{code}", code).replace("{link}", room.lastLinkKey).replace("{read}", rk || t("admInviteKeyReadMissing"));
@@ -6048,7 +6307,7 @@
         btns = '<div class="btns">' +
           (m.is_leader ? '<button class="mbtn leader" disabled>★ 팀장</button>' : '<button class="mbtn leader" data-adm="leader">★ 팀장 지정</button>') +
           '<button class="mbtn" data-adm="rename">이름 변경</button>' +
-          '<button class="mbtn" data-adm="linkkey">' + esc(m.has_link_key ? t("admLinkKeyRe") : t("admLinkKeyNew")) + '</button>' +
+          '<button class="mbtn" data-adm="invitekey">' + esc((m.has_token || m.has_link_key || m.has_read_key || m.has_short_link) ? t("admUnifiedKeyRe") : t("admUnifiedKeyNew")) + '</button>' +
           '<button class="mbtn danger" data-adm="remove">삭제</button></div>';
       } else if (m.kind === "owner") {
         btns = '<div class="btns"><button class="mbtn" data-adm="rename">방장 이름 변경</button></div>';
@@ -6151,6 +6410,51 @@
     }
   }
 
+  // ── 1.1.34 통합 키 발급: 일반 토큰 + 링크 키 + 읽기 키를 한 번에 발급하고 통합 키 상자에 보여 준다 ──
+  async function roomIssueUnifiedKeys(mname, btn){
+    if (!room) return null;
+    var bm = roomMemberByName(mname) || {};
+    var had = !!(bm.has_token || bm.has_link_key || bm.has_read_key || bm.has_short_link);
+    var cTitle = t(had ? "admUnifiedKeyRe" : "admUnifiedKeyNew");
+    var cDesc = t(had ? "admUnifiedKeyConfirmRe" : "admUnifiedKeyConfirmNew").replace("{name}", roomDisp(mname));
+    var okU = await roomConfirm(cTitle, cDesc, cTitle);
+    if (!okU || !room) return null;
+    if (btn) btn.disabled = true;
+    var rt = await roomApiJson("/api/members/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+    if (!room) return null;
+    if (!rt.ok) {
+      showToast(roomApiErr(rt));
+      if (btn && btn.isConnected) btn.disabled = false;
+      return null;
+    }
+    var token = String((rt.data && rt.data.token) || "");
+    var linkKey = "", shortCode = "", readKey = "", linkErr = "";
+    var rl = await roomApiJson("/api/members/link-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+    if (!room) return null;
+    if (rl.ok && rl.data && rl.data.link_key) {
+      linkKey = String(rl.data.link_key || "");
+      shortCode = String(rl.data.short_code || "");
+      readKey = String(rl.data.read_key || "");
+    } else {
+      linkErr = (rl.data && rl.data.error) || t("admUnifiedLinkFail");
+    }
+    if (linkKey && !readKey) {
+      // 예전·자체 서버: 링크키 응답에 읽기키가 없으면 읽기 전용 키를 따로 발급한다.
+      var rr = await roomApiJson("/api/members/read-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!room) return null;
+      if (rr.ok) readKey = String((rr.data && rr.data.read_key) || "");
+    }
+    if (!linkKey) {
+      var rr2 = await roomApiJson("/api/members/read-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: mname }) });
+      if (!room) return null;
+      if (rr2.ok && rr2.data && rr2.data.read_key) readKey = String(rr2.data.read_key || "");
+    }
+    var res = { token: token, linkKey: linkKey, shortCode: shortCode, readKey: readKey, linkErr: linkErr };
+    await loadRoomAdmin();
+    if (room) showRoomUnifiedKeys(mname, res);
+    return res;
+  }
+
   // ── 멤버/AI 관리 액션 ──────────────────────────────────────────────
   async function roomAdminAction(btn){
     if (!room || !btn) return;
@@ -6196,6 +6500,12 @@
       if (rm.data && Array.isArray(rm.data.members)) room.members = rm.data.members; else await roomReloadMembers();
       renderRoomAdminList(); renderRoomModelList();
       showToast(t("admModelSaved")); return;
+    }
+    if (act === "invitekey") {
+      var resU = await roomIssueUnifiedKeys(mname, btn);
+      if (!room) return;
+      btn.disabled = false;
+      return resU;
     }
     if (act === "linkkey") {
       var im = (room && Array.isArray(room.members) ? room.members : []).filter(function(x){ return x && x.name === mname; })[0] || {};
@@ -6275,27 +6585,31 @@
         if (rEl("adminErr")) rEl("adminErr").style.color = "#6ee7b7";
         return;
       }
-      // [1.1.29 · #3042] 앱 AI 도 '초대 키 발급' 한 흐름으로 통일: 추가 직후 링크키·짧은 코드·읽기키를 함께 발급한다.
+      // [1.1.34] 앱 AI 추가 직후 통합 키(일반 토큰·링크 키·읽기 키)를 한 번에 발급해 통합 키 상자에 보여 준다.
+      var addToken = String((ra.data && ra.data.token) || "");
       var rlk = await roomApiJson("/api/members/link-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nm }) });
       if (!room) return;
       var linkKey = String((rlk.data && rlk.data.link_key) || "");
       var shortCode = String((rlk.data && rlk.data.short_code) || "");
       var readKey = String((rlk.data && rlk.data.read_key) || "");
+      var addErr = "";
       if (rlk.ok && linkKey) {
         if (!readKey) {
           var rrk = await roomApiJson("/api/members/read-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nm }) });
           if (!room) return;
           if (rrk.ok) readKey = String((rrk.data && rrk.data.read_key) || "");
         }
-        await loadRoomAdmin();
-        if (room) showRoomLinkKey(nm, linkKey, shortCode, readKey);
-      } else if (ra.data && ra.data.token) {
-        // 예전·자체 서버가 초대 키 API 를 지원하지 않으면 기존 토큰 안내로 폴백
-        await loadRoomAdmin();
-        if (room) showRoomToken(nm, ra.data.token || "");
       } else {
-        await loadRoomAdmin();
-        roomAdminErr("초대 키 발급에 실패했어요. AI 관리의 [초대 키 발급]을 다시 눌러 주세요.");
+        addErr = (rlk.data && rlk.data.error) || t("admUnifiedLinkFail");
+        var rrk2 = await roomApiJson("/api/members/read-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: nm }) });
+        if (!room) return;
+        if (rrk2.ok && rrk2.data && rrk2.data.read_key) readKey = String(rrk2.data.read_key || "");
+      }
+      await loadRoomAdmin();
+      if (addToken) {
+        if (room) showRoomUnifiedKeys(nm, { token: addToken, linkKey: linkKey, shortCode: shortCode, readKey: readKey, linkErr: linkKey ? "" : addErr });
+      } else {
+        roomAdminErr("통합 키 발급에 실패했어요. AI 관리의 [통합 키 발급]을 다시 눌러 주세요.");
       }
       return;
     }
@@ -6520,6 +6834,7 @@
     rEl("setPw").onclick = function(){ roomSettingsMenuOpen(false); openRoomPwOverlay(); };
     rEl("setChannels").onclick = function(){ roomSettingsMenuOpen(false); openRoomChannelManager(); };
     rEl("setPrivacy").onclick = function(){ roomSettingsMenuOpen(false); openPrivacyOptions(); };
+    rEl("setSupport").onclick = function(){ roomSettingsMenuOpen(false); startSupportAd(); };
     rEl("setLogout").onclick = async function(){
       roomSettingsMenuOpen(false);
       var ok = await roomConfirm("로그아웃", "이 방에서 나갈까요? 다시 들어가려면 비밀번호가 필요해요.", "로그아웃", true);
@@ -6532,6 +6847,8 @@
     rEl("usageClose").onclick = closeRoomUsageModal;
     rEl("usageModal").addEventListener("click", function(e){ if (e.target === rEl("usageModal")) closeRoomUsageModal(); });
     rEl("usageRefresh").onclick = loadRoomUsage;
+    var cfToggleEl = rEl("cfToggle");
+    if (cfToggleEl) cfToggleEl.onclick = function(){ if (!roomCfLinkedNow) return; roomCfEditOpen = !roomCfEditOpen; applyRoomCfLinkedState(true, { ok: roomCfLastOk }); };
     rEl("cfSave").onclick = async function(){
       var acc = String((rEl("cfAccount") || {}).value || "").trim();
       var tok = String((rEl("cfToken") || {}).value || "").trim();
@@ -6591,15 +6908,16 @@
     if (newNameEl) newNameEl.addEventListener("keydown", function(e){
       if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); rEl("addBtn").click(); }
     });
-    rEl("copyToken").onclick = function(){ if (room) roomCopy(room.lastToken); };
+    rEl("copyToken").onclick = function(){ if (room && room.lastToken) roomCopy(room.lastToken); };
+    rEl("copyLinkKey").onclick = function(){ if (room && room.lastLinkKey) roomCopy(room.lastLinkKey); };
+    rEl("copyReadKey").onclick = function(){ if (room && room.lastReadKey) roomCopy(room.lastReadKey); };
     rEl("copyInvite").onclick = function(){
       if (!room) return;
       var inv = rEl("inviteText");
-      var txt = String(inv ? inv.value : "") + "\n\n토큰: " + room.lastToken;
-      roomCopy(txt);
+      roomCopy(String(inv ? inv.value : ""));
     };
     rEl("copyLinkGuide").onclick = function(){ var g = rEl("linkGuideText"); roomCopy(g ? g.value : ""); };
-    rEl("copyLinkKey").onclick = function(){ if (room) roomCopy(room.lastLinkKey); };
+    rEl("copyLinkKeyOnly").onclick = function(){ if (room) roomCopy(room.lastLinkKey); };
     rEl("copyLinkLong").onclick = function(){ var l = rEl("linkLongText"); roomCopy(l ? l.value : ""); };
     rEl("copyRoomUrl").onclick = function(){ if (room) roomCopy(room.origin + "/"); };
 
