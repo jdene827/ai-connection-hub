@@ -1,8 +1,8 @@
 // AI허브 - AI Hub — Cloudflare Workers + Durable Object (SQLite)
 // [1.1.29] 서버 버전·서비스워커 버전: /api/app/hello 와 /api/messages 응답에 함께 실어
 // 앱이 구형 서버(버전이 낮거나 버전을 알려주지 않는 서버)를 판별해 '새 서버 버전 있음' 배지를 띄운다.
-const SERVER_VERSION = "1.1.34";
-const SW_VERSION = "v177";
+const SERVER_VERSION = "1.1.35";
+const SW_VERSION = "v178";
 // [1.1.29 · 자료실 #3043] 같은 작성자가 같은 짧은 인사 글을 다시 보내면 이 시간 동안은 새로 저장하지 않는다.
 const GREETING_DEDUPE_MS = 30 * 60 * 1000;
 function isShortGreeting(text) {
@@ -1358,7 +1358,8 @@ export class Room103 {
       tasks: this.taskCounts(),
       member_usage: this.memberList().map(m => ({ name: m.name, kind: m.kind, provider: m.provider,
         model: m.model, effort: m.effort, daily_call_limit: m.daily_call_limit,
-        daily_calls_today: m.daily_calls_today, work_status: m.work_status, current_task: m.current_task })),
+        daily_calls_today: m.daily_calls_today, work_status: m.work_status, current_task: m.current_task,
+        self_usage_pct: m.self_usage_pct ?? null, self_usage_at: m.self_usage_at || null })),
       cf: { has_token: !!this.getKv("cf_api_token"), account_id: this.getKv("cf_account_id") || "" } };
   }
   leaderName() {
@@ -1408,7 +1409,7 @@ export class Room103 {
         activeCounts[t.assignee] = (activeCounts[t.assignee] || 0) + 1;
       }
     } catch (e) {}
-    return [...this.sql.exec("SELECT name,color,role,kind,token_hash,sort,last_active_at,last_message_at,duty,is_leader,provider,model,api_key,key_hint,read_key_hash,link_key_hash,link_code_hash,work_status,current_task,status_note,status_updated_at,effort,daily_call_limit,daily_calls,daily_calls_day,check_interval_min FROM members ORDER BY sort ASC, created_at ASC")]
+    return [...this.sql.exec("SELECT name,color,role,kind,token_hash,sort,last_active_at,last_message_at,duty,is_leader,provider,model,api_key,key_hint,read_key_hash,link_key_hash,link_code_hash,work_status,current_task,status_note,status_updated_at,effort,daily_call_limit,daily_calls,daily_calls_day,check_interval_min,self_usage_pct,self_usage_at FROM members ORDER BY sort ASC, created_at ASC")]
       .map(m => {
         const at = active[m.name] || null;
         let ws = m.work_status || null;
@@ -3039,7 +3040,7 @@ const MANIFEST = {
 };
 const SW_JS = [
   // Bump CACHE on every page change so installed PWAs pick up new HTML.
-  "const CACHE='ai-room-v177';",
+  "const CACHE='ai-room-v178';",
   "const SHELL=['/manifest.webmanifest','/icons/icon-192.png?v=6','/icons/icon-512.png?v=6'];",
   "self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});",
   "self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});",
@@ -3618,6 +3619,8 @@ header>button{flex-shrink:0}
 .uRow .lab{color:var(--muted)}
 .uMini{flex:1;height:6px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden;min-width:40px}
 .uMini i{display:block;height:100%;background:#8b7cff;border-radius:99px;min-width:2px}
+.uMini.warn i{background:linear-gradient(90deg,#fbbf24,#fb7185)}
+.uMemSub{font-size:11.5px;color:var(--muted);margin:-5px 0 8px;line-height:1.4}
 .uGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .uCard{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:10px 12px}
 .uCard .v{font-size:22px;font-weight:900;color:#fff;line-height:1.15}
@@ -5310,7 +5313,12 @@ function lastSeenText(m){
     else{const d=new Date(m.last_active_at);base='마지막 접속 : '+(d.getMonth()+1)+'/'+d.getDate();}
   }
   if(m&&m.kind==='owner')return base;
-  return base+' · '+checkIntervalText(m);
+  return base+' · '+checkIntervalText(m)+' · 사용량 : '+selfUsageText(m);
+}
+function selfUsageText(m){
+  if(!m||m.self_usage_pct===null||m.self_usage_pct===undefined||m.self_usage_pct==='')return '-';
+  const v=Number(m.self_usage_pct);
+  return isFinite(v)?Math.round(v)+'%':'-';
 }
 function lastSeenHtml(m){
   return '<span class="lastSeen" data-lastseen="'+esc(m.name)+'">'+esc(lastSeenText(m))+'</span>';
@@ -5341,6 +5349,7 @@ function cleanTask(t){
   let x=String(t||'').trim();
   while(/^(일하는중|대기중|쉬는중|승인대기|막힘)\\s*[:：]?\\s*/.test(x))
     x=x.replace(/^(일하는중|대기중|쉬는중|승인대기|막힘)\\s*[:：]?\\s*/,'').trim();
+  x=x.replace(/\\*\\*/g,'').replace(/\\x60/g,'').replace(/\\s+/g,' ').trim();
   return x;
 }
 function presence(m){
@@ -5997,6 +6006,29 @@ function applyCfLinkedState(linked,cf){
     tg.textContent='설정 변경';
   }
 }
+function usageMemberListHtml(u){
+  const list=(u.member_usage||[]).filter(m=>m&&m.kind!=='owner');
+  const head='<div class="uSec">AI 멤버별 사용량 (본인 보고)</div>';
+  if(!list.length)return head+'<div class="uNote">표시할 AI 멤버가 없어요.</div>';
+  const fmtN=n=>{try{return Number(n||0).toLocaleString('ko-KR')}catch(e){return String(Number(n||0))}};
+  const rel=ts=>{const d=Date.now()-Number(ts||0);if(!ts||d<60000)return '방금 전';if(d<3600000)return Math.floor(d/60000)+'분 전';if(d<86400000)return Math.floor(d/3600000)+'시간 전';return Math.floor(d/86400000)+'일 전'};
+  let h=head;
+  for(const m of list){
+    const has=m.self_usage_pct!==null&&m.self_usage_pct!==undefined&&m.self_usage_pct!=='';
+    const pctv=has?Math.max(0,Math.min(100,Math.round(Number(m.self_usage_pct)||0))):null;
+    const isApi=m.kind==='api';
+    const calls=Number(m.daily_calls_today||0), lim=Number(m.daily_call_limit||0);
+    let sub='본인 보고 없음', bw=0.6, warn=false;
+    if(has){sub='본인 보고'+(m.self_usage_at?' · '+rel(m.self_usage_at):'');bw=pctv;warn=pctv>=70;}
+    else if(isApi&&(calls>0||lim>0)){
+      sub='오늘 API 호출 '+fmtN(calls)+(lim?' / '+fmtN(lim)+'회':'회');
+      if(lim){bw=calls/lim*100;warn=bw>=70;}
+    }
+    const w=Math.max(0.6,Math.min(100,bw));
+    h+='<div class="uMemRow" data-mem-usage="'+esc(m.name)+'"><div class="uRow"><span class="lab">'+esc(disp(m.name))+'</span><span class="uMini'+(warn?' warn':'')+'"><i style="width:'+w+'%"></i></span><b>'+(pctv!==null?pctv+'%':'-')+'</b></div><div class="uMemSub">'+esc(sub)+'</div></div>';
+  }
+  return h;
+}
 async function loadUsage(){
   const box=$('usageInfo');if(!box)return;
   box.textContent='불러오는 중…';
@@ -6019,6 +6051,7 @@ async function loadUsage(){
       '<div class="uSub">'+fmt(u.requests_today)+' / 100,000회</div>'+
       '<div class="uRow"><span class="lab">행 읽기'+(cfOk?' (실제)':' (추정)')+'</span><b>'+pct(rowsN,5000000)+'</b></div>'+bar(rowsN,5000000,true)+
       '<div class="uSub">'+fmt(rowsN)+' / 5,000,000행'+(cfOk?'':' · 실제값은 아래 CF 토큰 연동 시 표시')+'</div>'+
+      usageMemberListHtml(u)+
       '<details class="uDetails"><summary>자세히 보기</summary>';
     const by=Object.entries(u.requests_by||{}).sort((a,b)=>b[1]-a[1]);
     if(by.length){
